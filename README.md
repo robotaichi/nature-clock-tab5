@@ -1,9 +1,17 @@
 # Nature Clock (Chrome Extension & M5Stack Tab5 Firmware)
 
-![Nature Clock Thumbnail](./thumbnail.jpg)
+![Nature Clock — 実際の4季節スクリーンショット](./thumbnail.png)
 
 見ているだけで楽しい自然の風景時計 **Nature Clock** のプロジェクトです。  
 元の Chrome 拡張機能版と、**M5Stack Tab5 (ESP32-P4 + ESP32-C6)** 向け完全移植ファームウェア（PlatformIO）を含んでいます。
+
+## スクリーンショット（実際のファームウェア描画出力 / 1280×720）
+
+| 春（朝・虹・桜・家族・鳥・犬猫） | 夏（夕暮れ・飛行機・ホタル・キツネ＆リス） |
+| :---: | :---: |
+| ![Spring](./screenshots/spring.png) | ![Summer Dusk](./screenshots/summer_dusk.png) |
+| **秋（午後・紅葉・落ち葉・馬＆羊）** | **冬（夜・オーロラ・雪景色・フクロウ）** |
+| ![Autumn](./screenshots/autumn.png) | ![Winter Night](./screenshots/winter_night.png) |
 
 ## ディレクトリ構成
 
