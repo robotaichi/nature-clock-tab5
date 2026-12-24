@@ -1,0 +1,47 @@
+/* 基本リセット */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body, html { width: 100%; height: 100%; overflow: hidden; background-color: #000; font-family: 'Noto Sans JP', sans-serif; user-select: none; }
+
+/* キャンバスと時計 */
+#worldCanvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; cursor: pointer; }
+.clock-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 10; display: flex; flex-direction: column; justify-content: center; align-items: center; pointer-events: none; transition: opacity 0.5s ease; }
+.clock-layer svg { width: 95%; max-height: 80%; }
+.city-label { margin-top: -2%; color: #fff; font-size: 2vw; font-weight: 700; text-shadow: 0 2px 4px rgba(0,0,0,0.6); opacity: 0.9; }
+@media (max-width: 600px) { .city-label { font-size: 1rem; } }
+
+/* コントロールボタン (正円にする設定) */
+.controls { position: absolute; bottom: 20px; right: 20px; z-index: 20; display: flex; gap: 15px; transition: opacity 0.5s ease; }
+.icon-btn {
+    background: rgba(0,0,0,0.2);
+    border: 1px solid rgba(255,255,255,0.4);
+    color: #fff;
+    border-radius: 50%; /* 丸く */
+    width: 50px;
+    height: 50px;
+    padding: 0; /* 余白削除 */
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.3s, transform 0.1s;
+}
+.icon-btn:hover { background: rgba(0,0,0,0.5); transform: scale(1.05); }
+.icon-btn svg { width: 24px; height: 24px; pointer-events: none; }
+
+/* UI非表示 */
+.ui-hidden .clock-layer, .ui-hidden .controls { opacity: 0; }
+
+/* モーダル */
+.modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 100; display: flex; justify-content: center; align-items: center; color: #fff; }
+/* 汎用非表示クラス (重要) */
+.hidden { display: none !important; }
+
+.modal-content { background: #333; padding: 30px; border-radius: 12px; text-align: center; min-width: 320px; max-width: 90%; border: 1px solid #555; max-height: 90%; overflow-y: auto; }
+select { padding: 12px; font-size: 16px; margin-bottom: 25px; width: 100%; background: #222; color: #fff; border: 1px solid #555; border-radius: 6px; }
+.close-btn { padding: 12px 30px; cursor: pointer; background: #fff; color: #333; border: none; border-radius: 6px; font-size: 16px; font-weight: bold; }
+
+/* デバッグメニュー */
+.debug-desc { margin-bottom: 15px; font-size: 0.9rem; opacity: 0.8; }
+.debug-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; text-align: left; }
+.debug-btn { padding: 8px; font-size: 12px; background: #444; color: #fff; border: 1px solid #666; cursor: pointer; border-radius: 4px; transition: background 0.2s; }
+.debug-btn:hover { background: #666; }

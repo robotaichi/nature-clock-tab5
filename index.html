@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nature Clock</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@700&family=Roboto+Mono:wght@700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <canvas id="worldCanvas"></canvas>
+    <div class="clock-layer">
+        <svg viewBox="0 0 300 100" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+                <filter id="textShadow">
+                    <feDropShadow dx="1" dy="2" stdDeviation="2" flood-color="rgba(0,0,0,0.6)"/>
+                </filter>
+            </defs>
+            <text id="date-text" x="150" y="23" text-anchor="middle" font-family="'Noto Sans JP', sans-serif" font-weight="bold" font-size="19" fill="#ffffff" filter="url(#textShadow)">----/--/--</text>
+            <text id="time-text" x="150" y="75" text-anchor="middle" font-family="'Roboto Mono', monospace" font-weight="bold" font-size="55" fill="#ffffff" filter="url(#textShadow)" letter-spacing="-2">--:--:--</text>
+        </svg>
+        <div id="city-label" class="city-label"></div>
+    </div>
+
+    <div class="controls">
+        <button id="settings-btn" title="設定" class="icon-btn">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M19.14,12.94c0.04-0.3,0.06-0.61,0.06-0.94c0-0.32-0.02-0.64-0.07-0.94l2.03-1.58c0.18-0.14,0.23-0.41,0.12-0.61 l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41 h-3.84c-0.24,0-0.43,0.17-0.47,0.41L9.25,5.35C8.66,5.59,8.12,5.92,7.63,6.29L5.24,5.33c-0.22-0.08-0.47,0-0.59,0.22L2.74,8.87 C2.62,9.08,2.66,9.34,2.86,9.49l2.03,1.58C4.84,11.36,4.8,11.69,4.8,12s0.02,0.64,0.07,0.94l-2.03,1.58 c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22,0.37,0.29,0.59,0.22l2.39-0.96c0.5,0.38,1.03,0.7,1.62,0.94l0.36,2.54 c0.05,0.24,0.24,0.41,0.48,0.41h3.84c0.24,0,0.44-0.17,0.47-0.41l0.36-2.54c0.59-0.24,1.13-0.56,1.62-0.94l2.39,0.96 c0.22,0.08,0.47,0,0.59-0.22l1.92-3.32c0.12-0.22,0.07-0.47-0.12-0.61L19.14,12.94z M12,15.6c-1.98,0-3.6-1.62-3.6-3.6 s1.62-3.6,3.6-3.6s3.6,1.62,3.6,3.6S13.98,15.6,12,15.6z"/></svg>
+        </button>
+        <button id="fullscreen-btn" title="全画面表示" class="icon-btn">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
+        </button>
+    </div>
+
+    <div id="settings-modal" class="modal hidden">
+        <div class="modal-content">
+            <div id="normal-settings">
+                <h3>設定</h3>
+                <label for="timezone-select">都市・タイムゾーン選択</label>
+                <select id="timezone-select">
+                    <option value="Asia/Tokyo">東京 (JST)</option>
+                    <option value="America/New_York">ニューヨーク (EST/EDT)</option>
+                    <option value="Europe/London">ロンドン (GMT/BST)</option>
+                    <option value="UTC">世界協定時 (UTC)</option>
+                    <option value="Australia/Sydney">シドニー (AEST)</option>
+                    <option value="Pacific/Honolulu">ホノルル (HST)</option>
+                </select>
+                <button id="close-settings" class="close-btn">閉じる</button>
+            </div>
+            <div id="debug-menu" class="hidden">
+                <h3 style="color:#ff5e5e;">DEBUG MODE</h3>
+                <p class="debug-desc">イベントを選択して即時実行</p>
+                <div class="debug-grid" id="debug-buttons"></div>
+                <button id="close-debug" class="close-btn" style="margin-top:15px;">閉じる</button>
+            </div>
+        </div>
+    </div>
+    <script src="script.js"></script>
+</body>
+</html>

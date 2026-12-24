@@ -1,0 +1,1456 @@
+#include "nature_scene.h"
+#include "gfx_utils.h"
+#include <algorithm>
+#include <math.h>
+
+using namespace gfx;
+
+// =========================================================================
+// VOICE & SEASONAL ANIMAL SELECTION
+// =========================================================================
+void NatureScene::playAnimalVoice(AnimalType type, float gain) {
+    if (!sound) return;
+    switch (type) {
+        case ANIMAL_CAT:      sound->triggerSfx(SFX_CAT_MEOW,       gain); break;
+        case ANIMAL_TANUKI:   sound->triggerSfx(SFX_TANUKI,         gain); break;
+        case ANIMAL_FOX:      sound->triggerSfx(SFX_FOX_YIP,        gain); break;
+        case ANIMAL_DOG:      sound->triggerSfx(SFX_DOG_BARK,       gain); break;
+        case ANIMAL_SHEEP:
+        case ANIMAL_GOAT:     sound->triggerSfx(SFX_SHEEP_BAA,      gain); break;
+        case ANIMAL_HORSE:    sound->triggerSfx(SFX_HORSE_NEIGH,    gain); break;
+        case ANIMAL_CHICKEN:
+        case ANIMAL_CHICK:    sound->triggerSfx(SFX_CHICKEN_CLUCK,  gain); break;
+        case ANIMAL_BEAR:     sound->triggerSfx(SFX_BEAR_GROWL,     gain); break;
+        case ANIMAL_SQUIRREL: sound->triggerSfx(SFX_SQUIRREL_CHIRP, gain); break;
+        default: break;
+    }
+}
+
+AnimalType NatureScene::pickSeasonalAnimal(bool isNight) const {
+    if (isNight) {
+        // Nocturnal-friendly wildlife: cat, tanuki, fox, occasional dog/bear (no bear in deep winter!)
+        static const AnimalType NIGHT_POOL[5] = { ANIMAL_CAT, ANIMAL_TANUKI, ANIMAL_FOX, ANIMAL_DOG, ANIMAL_BEAR };
+        int n = (activeSeason == SEASON_WINTER) ? 4 : 5;
+        return NIGHT_POOL[esp_random() % n];
+    }
+    // Daytime seasonal pool
+    if (activeSeason == SEASON_WINTER) {
+        // Bears hibernate in winter; foxes, cats, dogs, sheep, goats, horses & squirrels visit!
+        static const AnimalType WIN_POOL[7] = {
+            ANIMAL_FOX, ANIMAL_CAT, ANIMAL_DOG, ANIMAL_SHEEP, ANIMAL_GOAT, ANIMAL_HORSE, ANIMAL_SQUIRREL
+        };
+        return WIN_POOL[esp_random() % 7];
+    }
+    static const AnimalType DAY_POOL[10] = {
+        ANIMAL_CAT, ANIMAL_TANUKI, ANIMAL_FOX, ANIMAL_DOG, ANIMAL_SHEEP,
+        ANIMAL_GOAT, ANIMAL_HORSE, ANIMAL_CHICKEN, ANIMAL_BEAR, ANIMAL_SQUIRREL
+    };
+    return DAY_POOL[esp_random() % 10];
+}
+
+static float baseScaleForAnimal(AnimalType t) {
+    switch (t) {
+        case ANIMAL_CAT:      return 1.25f;
+        case ANIMAL_TANUKI:   return 1.35f;
+        case ANIMAL_FOX:      return 1.45f;
+        case ANIMAL_DOG:      return 1.42f;
+        case ANIMAL_SHEEP:    return 1.48f;
+        case ANIMAL_GOAT:     return 1.45f;
+        case ANIMAL_HORSE:    return 1.95f;
+        case ANIMAL_CHICKEN:  return 1.05f;
+        case ANIMAL_CHICK:    return 0.62f;
+        case ANIMAL_BEAR:     return 1.92f;
+        case ANIMAL_SQUIRREL: return 0.92f;
+        default:              return 1.25f;
+    }
+}
+
+void NatureScene::spawnGroundAnimal(int typeOverride) {
+    if (animals.size() >= 18) return;
+    bool isN = (currentHourFloat < 6.0f || currentHourFloat >= 18.0f);
+    AnimalType at = (typeOverride >= 0 && typeOverride < ANIMAL_TYPE_COUNT)
+                        ? (AnimalType)typeOverride
+                        : pickSeasonalAnimal(isN);
+
+    // If spawning a Chicken, automatically give her 2-3 adorable Chicks trailing behind!
+    if (at == ANIMAL_CHICKEN && typeOverride < 0 && frand() < 0.65f) {
+        spawnAnimalFamily(ANIMAL_CHICKEN);
+        return;
+    }
+
+    GroundAnimalEnt a;
+    a.entityId = nextAnimalId++;
+    a.type = at;
+    a.variant = (uint8_t)(esp_random() % 6);
+    a.isFemale = (frand() < 0.5f);
+    a.isBaby = (at == ANIMAL_CHICK);
+    a.direction = (frand() < 0.5f) ? 1 : -1;
+    a.faceDir = (float)a.direction;
+    a.scale = baseScaleForAnimal(at) * S;
+    a.x = (a.direction == 1) ? -55.0f * S : (float)W + 55.0f * S;
+    a.y = frand(H * 0.73f, H * 0.87f);
+    a.baseSpeed = ((at == ANIMAL_HORSE) ? frand(52.0f, 74.0f)
+                 : ((at == ANIMAL_SQUIRREL) ? frand(48.0f, 68.0f)
+                 : ((at == ANIMAL_BEAR) ? frand(24.0f, 36.0f) : frand(30.0f, 50.0f)))) * S;
+    a.animTime = frand(0, 6.28f);
+    a.walkBlend = 1.0f;
+    a.tailPhase = frand(0, 6.28f);
+    a.actionState = 0;
+    a.actionTimer = frand(2.2f, 5.2f);
+    float rc = frand();
+    a.catColor = (rc < 0.33f) ? CAT_WHITE : (rc < 0.66f ? CAT_BLACK : CAT_CALICO);
+    animals.push_back(a);
+    playAnimalVoice(at, 0.72f);
+}
+
+// Spawn a Parent + Babies family OR a cozy herd/flock!
+void NatureScene::spawnAnimalFamily(int typeOverride) {
+    if (animals.size() >= 15) return;
+    bool isN = (currentHourFloat < 6.0f || currentHourFloat >= 18.0f);
+    AnimalType at;
+    if (typeOverride >= 0 && typeOverride < ANIMAL_TYPE_COUNT) {
+        at = (AnimalType)typeOverride;
+    } else {
+        static const AnimalType FAM_POOL[7] = {
+            ANIMAL_CHICKEN, ANIMAL_SHEEP, ANIMAL_DOG, ANIMAL_CAT, ANIMAL_FOX, ANIMAL_HORSE, ANIMAL_BEAR
+        };
+        int idx = (int)(esp_random() % (activeSeason == SEASON_WINTER ? 6 : 7));
+        at = FAM_POOL[idx];
+        (void)isN;
+    }
+    if (at == ANIMAL_CHICK) at = ANIMAL_CHICKEN;
+
+    int8_t dir = (frand() < 0.5f) ? 1 : -1;
+    float startX = (dir == 1) ? -55.0f * S : (float)W + 55.0f * S;
+    float baseY = frand(H * 0.74f, H * 0.85f);
+    uint8_t var = (uint8_t)(esp_random() % 6);
+    float spd = ((at == ANIMAL_HORSE) ? 54.0f : (at == ANIMAL_BEAR ? 28.0f : 36.0f)) * S;
+
+    // Leader / Mother
+    GroundAnimalEnt parent;
+    parent.entityId = nextAnimalId++;
+    parent.type = at;
+    parent.variant = var;
+    parent.catColor = (CatColor)(esp_random() % 3);
+    parent.isFemale = true;
+    parent.isBaby = false;
+    parent.direction = dir;
+    parent.faceDir = (float)dir;
+    parent.scale = baseScaleForAnimal(at) * S;
+    parent.x = startX;
+    parent.y = baseY;
+    parent.baseSpeed = spd;
+    parent.animTime = frand(0, 6.28f);
+    parent.walkBlend = 1.0f;
+    parent.tailPhase = frand(0, 6.28f);
+    parent.actionState = 0;
+    parent.actionTimer = frand(3.0f, 6.0f);
+    animals.push_back(parent);
+
+    // 2..3 Babies (or flock-mates for Sheep!) trailing cheerfully in a line
+    int childCount = (at == ANIMAL_CHICKEN || at == ANIMAL_SHEEP) ? 3 : 2;
+    uint32_t prevId = parent.entityId;
+    uint32_t firstBabyId = 0;
+    for (int k = 0; k < childCount && animals.size() < 18; ++k) {
+        GroundAnimalEnt b;
+        b.entityId = nextAnimalId++;
+        b.type = (at == ANIMAL_CHICKEN) ? ANIMAL_CHICK : at;
+        b.variant = (at == ANIMAL_CAT || at == ANIMAL_DOG) ? (uint8_t)(esp_random() % 3) : var;
+        b.catColor = (CatColor)(esp_random() % 3);
+        b.isFemale = (k % 2 == 0);
+        b.isBaby = true;
+        b.followId = prevId;
+        b.followOffset = ((at == ANIMAL_CHICKEN) ? 20.0f : (at == ANIMAL_HORSE || at == ANIMAL_BEAR ? 44.0f : 30.0f)) * S;
+        if (k == 0) firstBabyId = b.entityId;
+        else if (k == 1) {
+            // Link sibling babies so they playfully nuzzle each other when stopping!
+            b.mateId = firstBabyId;
+        }
+        b.direction = dir;
+        b.faceDir = (float)dir;
+        b.scale = (at == ANIMAL_CHICKEN ? baseScaleForAnimal(ANIMAL_CHICK) : baseScaleForAnimal(at) * 0.64f) * S;
+        b.x = startX - dir * b.followOffset * (float)(k + 1);
+        b.y = constrain(baseY + frand(-4.0f, 6.0f) * S, H * 0.72f, H * 0.88f);
+        b.baseSpeed = spd * 1.08f;
+        b.animTime = frand(0, 6.28f);
+        b.walkBlend = 1.0f;
+        b.tailPhase = frand(0, 6.28f);
+        b.actionState = 0;
+        b.actionTimer = frand(2.5f, 5.0f);
+        prevId = b.entityId;
+        animals.push_back(b);
+    }
+    playAnimalVoice(at, 0.75f);
+}
+
+// Spawn an affectionate Male+Female animal pair that walk together, nuzzle cheeks & float hearts!
+void NatureScene::spawnAnimalPair(int typeOverride) {
+    if (animals.size() >= 16) return;
+    AnimalType at;
+    if (typeOverride >= 0 && typeOverride < ANIMAL_TYPE_COUNT && typeOverride != ANIMAL_CHICK) {
+        at = (AnimalType)typeOverride;
+    } else {
+        static const AnimalType PAIR_POOL[8] = {
+            ANIMAL_CAT, ANIMAL_DOG, ANIMAL_FOX, ANIMAL_TANUKI, ANIMAL_SHEEP, ANIMAL_GOAT, ANIMAL_HORSE, ANIMAL_SQUIRREL
+        };
+        at = PAIR_POOL[esp_random() % 8];
+    }
+
+    int8_t dir = (frand() < 0.5f) ? 1 : -1;
+    float y = frand(H * 0.74f, H * 0.85f);
+    float spd = ((at == ANIMAL_HORSE) ? 48.0f : 36.0f) * S;
+
+    GroundAnimalEnt m;
+    m.entityId = nextAnimalId++;
+    m.type = at;
+    m.variant = (uint8_t)(esp_random() % 6);
+    m.catColor = (CatColor)(esp_random() % 3);
+    m.isFemale = false;
+    m.isBaby = false;
+    m.direction = dir;
+    m.faceDir = (float)dir;
+    m.scale = baseScaleForAnimal(at) * S;
+    m.x = (dir == 1) ? -48.0f * S : (float)W + 48.0f * S;
+    m.y = y;
+    m.baseSpeed = spd;
+    m.animTime = frand(0, 6.28f);
+    m.tailPhase = frand(0, 6.28f);
+    m.actionState = 0;
+    m.actionTimer = frand(2.5f, 4.2f);
+
+    GroundAnimalEnt f = m;
+    f.entityId = nextAnimalId++;
+    f.variant = (uint8_t)((m.variant + 1) % 6);
+    f.catColor = (CatColor)((m.catColor + 1) % 3);
+    f.isFemale = true;
+    f.scale = baseScaleForAnimal(at) * 0.92f * S;
+    // Female approaches slightly behind or from the opposite side so they meet in the meadow!
+    bool fromOpposite = (frand() < 0.55f);
+    if (fromOpposite) {
+        f.direction = -dir;
+        f.faceDir = (float)f.direction;
+        f.x = (f.direction == 1) ? -48.0f * S : (float)W + 48.0f * S;
+    } else {
+        f.followId = m.entityId;
+        f.followOffset = 28.0f * S;
+        f.x = m.x - dir * 32.0f * S;
+    }
+    f.y = y + 2.0f * S;
+
+    m.mateId = f.entityId;
+    f.mateId = m.entityId;
+    animals.push_back(m);
+    animals.push_back(f);
+    playAnimalVoice(at, 0.72f);
+}
+
+// =========================================================================
+// VISUAL OWL (PERCHED ON TREE OR FLYING AT NIGHT)
+// =========================================================================
+void NatureScene::spawnOwl(int modeOverride) {
+    owl.active = true;
+    owl.isFlying = (modeOverride == 1) || (modeOverride < 0 && frand() < 0.45f);
+    owl.scale = 1.35f * S;
+    owl.life = 0.0f;
+    owl.wingPhase = 0.0f;
+    owl.blinkTimer = frand(2.0f, 4.5f);
+    owl.headTurn = 0.0f;
+    owl.hootTimer = 1.2f;
+
+    if (owl.isFlying) {
+        bool goRight = (frand() < 0.5f);
+        owl.x = goRight ? -60.0f * S : (float)W + 60.0f * S;
+        owl.y = frand(H * 0.16f, H * 0.38f);
+        owl.vx = (goRight ? 1.0f : -1.0f) * frand(62.0f, 88.0f) * S;
+        owl.vy = 0.0f;
+        owl.maxLife = 24.0f;
+    } else {
+        // Perched cozily on an outer bough of the big tree!
+        owl.x = W * 0.90f - 26.0f * S;
+        owl.y = H * 0.60f - 34.0f * S;
+        owl.vx = 0.0f;
+        owl.vy = 0.0f;
+        owl.maxLife = frand(18.0f, 30.0f);
+    }
+    if (sound) sound->triggerSfx(SFX_OWL_HOOT, 0.85f);
+}
+
+// =========================================================================
+// SEASONAL & TIME-OF-DAY INSECTS
+// =========================================================================
+void NatureScene::spawnInsect(int typeOverride) {
+    if (insects.size() >= 18) return;
+    bool isN = (currentHourFloat < 6.0f || currentHourFloat >= 18.0f);
+    InsectType it;
+
+    if (typeOverride >= 0 && typeOverride <= (int)INSECT_SUZUMUSHI) {
+        it = (InsectType)typeOverride;
+    } else {
+        // Strict authentic seasonal & time-of-day matching!
+        if (activeSeason == SEASON_WINTER || weather == WEATHER_SNOW || isSevereWeather()) return;
+        if (activeSeason == SEASON_SPRING) {
+            if (isN) it = INSECT_CRICKET;
+            else     it = (frand() < 0.65f) ? INSECT_BUTTERFLY : INSECT_LADYBUG;
+        } else if (activeSeason == SEASON_SUMMER) {
+            if (isN) {
+                float r = frand();
+                if (r < 0.35f)      it = INSECT_BEETLE;
+                else if (r < 0.65f) it = INSECT_STAG;
+                else                it = INSECT_CRICKET;
+            } else {
+                float r = frand();
+                if (r < 0.28f)      it = INSECT_BUTTERFLY;
+                else if (r < 0.44f) it = INSECT_LADYBUG;
+                else if (r < 0.68f) it = INSECT_CICADA;
+                else if (r < 0.84f) it = INSECT_GRASSHOPPER;
+                else                it = (frand() < 0.5f) ? INSECT_BEETLE : INSECT_STAG;
+            }
+        } else { // SEASON_AUTUMN
+            if (isN) it = (frand() < 0.55f) ? INSECT_SUZUMUSHI : INSECT_CRICKET;
+            else     it = (frand() < 0.72f) ? INSECT_GRASSHOPPER : INSECT_BUTTERFLY;
+        }
+    }
+
+    InsectEnt ins;
+    ins.type = it;
+    ins.phase = frand(0, 6.283f);
+    ins.life = 0.0f;
+    ins.maxLife = frand(14.0f, 26.0f);
+    ins.colorIdx = (uint8_t)(esp_random() % 4);
+    ins.dir = (frand() < 0.5f) ? 1 : -1;
+    ins.scale = frand(0.9f, 1.2f) * S;
+
+    switch (it) {
+        case INSECT_BUTTERFLY:
+            ins.x = (ins.dir == 1) ? -20.0f * S : (float)W + 20.0f * S;
+            ins.y = frand(H * 0.52f, H * 0.82f);
+            ins.baseY = ins.y;
+            ins.vx = ins.dir * frand(28.0f, 48.0f) * S;
+            ins.vy = 0.0f;
+            ins.state = 0;
+            break;
+        case INSECT_LADYBUG:
+            ins.x = frand(W * 0.12f, W * 0.86f);
+            ins.y = frand(H * 0.82f, H * 0.92f);
+            ins.baseY = ins.y;
+            ins.vx = ins.dir * frand(12.0f, 22.0f) * S;
+            ins.state = 0;
+            break;
+        case INSECT_BEETLE:
+        case INSECT_STAG:
+            // Perched on the big tree trunk (occasionally flies briefly!)
+            ins.x = W * 0.90f + frand(-7.0f, 7.0f) * S;
+            ins.y = H * 0.60f + frand(-4.0f, 18.0f) * S;
+            ins.baseY = ins.y;
+            ins.vx = 0.0f;
+            ins.vy = frand(-4.0f, 4.0f) * S;
+            ins.state = 1; // crawling on tree trunk!
+            break;
+        case INSECT_CICADA:
+            ins.x = W * 0.90f + frand(-6.0f, 6.0f) * S;
+            ins.y = H * 0.60f + frand(-10.0f, 12.0f) * S;
+            ins.baseY = ins.y;
+            ins.state = 1;
+            if (sound) {
+                bool dusk = (currentHourFloat >= 16.0f && currentHourFloat <= 19.2f);
+                sound->triggerSfx(dusk ? SFX_HIGURASHI : SFX_CICADA_DAY, 0.72f);
+            }
+            break;
+        case INSECT_GRASSHOPPER:
+            ins.x = frand(W * 0.10f, W * 0.82f);
+            ins.baseY = frand(H * 0.83f, H * 0.93f);
+            ins.y = ins.baseY;
+            ins.hopTimer = frand(0.6f, 2.2f);
+            ins.state = 1;
+            break;
+        case INSECT_CRICKET:
+        case INSECT_SUZUMUSHI:
+            ins.x = frand(W * 0.08f, W * 0.88f);
+            ins.baseY = frand(H * 0.85f, H * 0.94f);
+            ins.y = ins.baseY;
+            ins.chirpTimer = frand(0.5f, 2.0f);
+            ins.state = 1;
+            if (sound) {
+                sound->triggerSfx((it == INSECT_SUZUMUSHI) ? SFX_SUZUMUSHI : SFX_CRICKET, 0.82f);
+            }
+            break;
+    }
+    insects.push_back(ins);
+}
+
+// =========================================================================
+// ULTRA-RARE UFO + ALIEN PLAY & NEAR-ABDUCTION SCARE EVENTS
+// =========================================================================
+void NatureScene::spawnUfoEvent(bool abductionScare) {
+    ufo = UfoEventState{};
+    ufo.active = true;
+    ufo.isAbductionScare = abductionScare;
+    ufo.phase = 0;
+    bool fromLeft = (frand() < 0.55f);
+    ufo.x = fromLeft ? -140.0f * S : (float)W + 140.0f * S;
+    ufo.y = H * 0.14f;
+    ufo.hoverX = frand(W * 0.36f, W * 0.52f);
+    ufo.hoverY = H * 0.29f;
+    ufo.phaseTimer = 0.0f;
+    ufo.alienX = ufo.hoverX;
+    ufo.alienY = ufo.hoverY + 18.0f * S;
+
+    // Clear current residents and send BOTH Parent AND Child outside ("なんだ？")!
+    house.residents.clear();
+    house.ropeActive = false;
+    float s = S;
+    ResidentStyle pStyle = (frand() < 0.5f) ? STYLE_DAD : STYLE_MOM;
+
+    ResidentEnt first, second;
+    if (abductionScare) {
+        // Parent stands directly under the UFO beam (almost abducted!) while Child watches & reacts beside them!
+        first.style = pStyle;
+        first.isChild = false;
+        first.scale = (pStyle == STYLE_MOM ? 1.96f : 2.12f) * s;
+        first.targetX = ufo.hoverX;
+        first.exitDelay = 0.70f;
+
+        second.style = STYLE_CHILD;
+        second.isChild = true;
+        second.scale = 1.50f * s;
+        second.targetX = ufo.hoverX + 38.0f * s;
+        second.exitDelay = 1.15f;
+    } else {
+        // Child rushes out eagerly right beside the Alien, with Parent coming out right behind!
+        first.style = STYLE_CHILD;
+        first.isChild = true;
+        first.scale = 1.50f * s;
+        first.targetX = ufo.hoverX + 26.0f * s;
+        first.exitDelay = 0.70f;
+
+        second.style = pStyle;
+        second.isChild = false;
+        second.scale = (pStyle == STYLE_MOM ? 1.96f : 2.12f) * s;
+        second.targetX = ufo.hoverX + 52.0f * s;
+        second.exitDelay = 1.15f;
+    }
+
+    auto initWatcher = [&](ResidentEnt& r) {
+        r.action = RES_ACT_UFO_WATCH;
+        r.role = ROLE_NONE;
+        r.partnerIdx = -1;
+        r.doorStepX = house.x;
+        r.insideX = house.x + 7.5f * house.scale;
+        r.x = r.insideX;
+        r.baseY = house.y;
+        r.y = r.baseY;
+        r.state = 0;
+        r.facingLeft = true;
+        r.faceDir = -1.0f;
+        r.timer = 40.0f;
+    };
+    initWatcher(first);
+    initWatcher(second);
+    house.residents.push_back(first);
+    house.residents.push_back(second);
+
+    if (sound) sound->triggerSfx(SFX_UFO_ZOOM, 0.75f);
+}
+
+// =========================================================================
+// PARENT & CHILD SNOWMAN BUILDING + GRADUAL MELTING
+// =========================================================================
+void NatureScene::spawnFamilySnowman() {
+    // Ensure a snowy vibe if triggered in debug
+    if (snowLevel < 0.30f) snowLevel = 0.45f;
+
+    house.residents.clear();
+    house.ropeActive = false;
+    house.doorOpen = 0.0f;
+
+    float spotX = frand(W * 0.36f, W * 0.50f);
+    snowman = SnowmanState{};
+    snowman.active = true;
+    snowman.stage = 0; // Nothing visible yet until Parent & Child reach the snow and start rolling!
+    snowman.x = spotX;
+    snowman.y = house.y;
+    snowman.scale = 1.45f * S;
+    snowman.botX = spotX + 62.0f * S;
+    snowman.botR = 2.4f * snowman.scale;
+    snowman.headX = spotX - 54.0f * S;
+    snowman.headR = 1.8f * snowman.scale;
+    snowman.headY = house.y - snowman.headR;
+    snowman.stageT = 0.0f;
+    snowman.buildProgress = 0.0f;
+    snowman.meltProgress = 0.0f;
+    snowman.scarfColorIdx = (uint8_t)(esp_random() % 3);
+
+    ResidentStyle pStyle = (frand() < 0.5f) ? STYLE_MOM : STYLE_DAD;
+    // Child walks to left snow-rolling start; Parent walks to right snow-rolling start!
+    ResidentEnt child;
+    child.style = STYLE_CHILD; child.isChild = true; child.action = RES_ACT_BUILD_SNOWMAN;
+    child.scale = 1.48f * S; child.doorStepX = house.x; child.insideX = house.x + 7.5f * house.scale;
+    child.x = child.insideX; child.baseY = house.y; child.y = house.y;
+    child.targetX = spotX - 66.0f * S;
+    child.state = 0; child.exitDelay = 0.0f; child.facingLeft = true; child.faceDir = -1.0f;
+
+    ResidentEnt parent;
+    parent.style = pStyle; parent.isChild = false; parent.action = RES_ACT_BUILD_SNOWMAN;
+    parent.scale = (pStyle == STYLE_MOM ? 1.96f : 2.12f) * S;
+    parent.doorStepX = house.x; parent.insideX = house.x + 7.5f * house.scale;
+    parent.x = parent.insideX; parent.baseY = house.y; parent.y = house.y;
+    parent.targetX = spotX + 74.0f * S;
+    parent.state = 0; parent.exitDelay = 0.55f; parent.facingLeft = true; parent.faceDir = -1.0f;
+
+    house.residents.push_back(child);
+    house.residents.push_back(parent);
+}
+
+// =========================================================================
+// UPDATE ALL WILDLIFE, NUZZLING, OWL, INSECTS, UFO & MELTING SNOWMAN
+// =========================================================================
+void NatureScene::updateWildlifeAndSpecials(float dt, bool isNight) {
+    // 1. Update Owl
+    if (owl.active) {
+        owl.life += dt;
+        owl.blinkTimer -= dt;
+        if (owl.blinkTimer < -0.18f) owl.blinkTimer = frand(2.6f, 5.5f);
+        owl.hootTimer -= dt;
+        if (owl.hootTimer <= 0.0f) {
+            owl.hootTimer = frand(6.5f, 12.0f);
+            if (sound) sound->triggerSfx(SFX_OWL_HOOT, 0.75f);
+        }
+        if (owl.isFlying) {
+            owl.wingPhase += dt * 7.2f;
+            owl.x += owl.vx * dt;
+            owl.y += sinf(owl.wingPhase * 0.5f) * 14.0f * S * dt;
+            if (owl.x < -120.0f * S || owl.x > W + 120.0f * S) owl.active = false;
+        } else {
+            owl.headTurn = sinf(owl.life * 0.85f) * 0.8f;
+            if (owl.life >= owl.maxLife || (!isNight && owl.life > 4.0f)) owl.active = false;
+        }
+    }
+
+    // 2. Update Seasonal Insects
+    for (auto& ins : insects) {
+        ins.life += dt;
+        ins.phase += dt * (ins.type == INSECT_BUTTERFLY ? 13.0f : 8.0f);
+        if (ins.life >= ins.maxLife) { ins.alive = false; continue; }
+
+        switch (ins.type) {
+            case INSECT_BUTTERFLY:
+                ins.x += (ins.vx + sinf(ins.phase * 0.25f) * 16.0f * S) * dt;
+                ins.y = ins.baseY + sinf(ins.phase * 0.45f) * 24.0f * S + cosf(ins.phase * 0.22f) * 12.0f * S;
+                if (ins.x < -50.0f * S || ins.x > W + 50.0f * S) ins.alive = false;
+                break;
+            case INSECT_LADYBUG:
+                ins.x += ins.vx * dt;
+                ins.y = ins.baseY + sinf(ins.phase * 0.5f) * 3.5f * S;
+                if (ins.x < W * 0.05f || ins.x > W * 0.94f) { ins.dir = -ins.dir; ins.vx = -ins.vx; }
+                break;
+            case INSECT_BEETLE:
+            case INSECT_STAG:
+                // Slowly crawl up and down the tree trunk!
+                ins.y += ins.vy * dt;
+                if (ins.y < H * 0.54f || ins.y > H * 0.68f) ins.vy = -ins.vy;
+                break;
+            case INSECT_CICADA:
+                // Vibrates on tree trunk; sometimes buzzes away near end of life!
+                if (ins.life > ins.maxLife - 2.5f) {
+                    ins.state = 0;
+                    ins.x -= 130.0f * S * dt;
+                    ins.y -= 42.0f * S * dt;
+                }
+                break;
+            case INSECT_GRASSHOPPER:
+                if (ins.state == 1) {
+                    ins.hopTimer -= dt;
+                    if (ins.hopTimer <= 0.0f) {
+                        ins.state = 2;
+                        if (ins.x < W * 0.14f) ins.dir = 1;
+                        else if (ins.x > W * 0.86f) ins.dir = -1;
+                        else if (frand() < 0.35f) ins.dir = -ins.dir;
+                        ins.vx = ins.dir * frand(65.0f, 105.0f) * S;
+                        ins.vy = -frand(85.0f, 130.0f) * S;
+                    }
+                } else {
+                    ins.x += ins.vx * dt;
+                    ins.y += ins.vy * dt;
+                    ins.vy += 290.0f * S * dt;
+                    if (ins.y >= ins.baseY) {
+                        ins.y = ins.baseY;
+                        ins.state = 1;
+                        ins.hopTimer = frand(0.9f, 2.8f);
+                    }
+                }
+                break;
+            case INSECT_CRICKET:
+            case INSECT_SUZUMUSHI:
+                ins.chirpTimer -= dt;
+                if (ins.chirpTimer <= -1.4f) ins.chirpTimer = frand(1.2f, 3.0f);
+                break;
+        }
+    }
+    insects.erase(std::remove_if(insects.begin(), insects.end(), [](const InsectEnt& e){ return !e.alive; }), insects.end());
+
+    // 3. Update Snowman (physically rolled by Parent & Child -> lifted -> decorated -> persists & slowly melts!)
+    if (snowman.active) {
+        if (snowman.stage < 4) {
+            bool childReady = false, parentReady = false;
+            ResidentEnt* childPtr = nullptr;
+            ResidentEnt* parentPtr = nullptr;
+            for (auto& res : house.residents) {
+                if (!res.alive || res.action != RES_ACT_BUILD_SNOWMAN) continue;
+                if (res.isChild) { childPtr = &res; if (res.state == 4) childReady = true; }
+                else             { parentPtr = &res; if (res.state == 4) parentReady = true; }
+            }
+            if (!childPtr && !parentPtr) {
+                // Builders left early (e.g. storm); keep completed or cancel incomplete
+                if (snowman.stage < 3) snowman.active = false;
+                else { snowman.stage = 4; snowman.buildProgress = 1.0f; }
+            } else if (snowman.stage == 0) {
+                if (childReady && parentReady) {
+                    snowman.stage = 1;
+                    snowman.stageT = 0.0f;
+                    if (sound) sound->triggerSfx(SFX_SNOW_PAT, 0.78f);
+                }
+            } else if (snowman.stage == 1) {
+                // Stage 1: Parent rolls big bottom snowball leftwards; Child rolls smaller head snowball rightwards!
+                snowman.stageT = fminf(1.0f, snowman.stageT + dt * 0.23f);
+                float t = snowman.stageT;
+                float s = snowman.scale;
+                snowman.botX = (snowman.x + 62.0f * S) + (snowman.x - (snowman.x + 62.0f * S)) * t;
+                snowman.botR = (2.4f + 7.2f * t) * s;
+                snowman.botRollAng -= dt * 4.2f;
+
+                snowman.headX = (snowman.x - 54.0f * S) + ((snowman.x - 17.0f * S) - (snowman.x - 54.0f * S)) * t;
+                snowman.headR = (1.8f + 4.8f * t) * s;
+                snowman.headY = snowman.y - snowman.headR * 0.90f;
+                snowman.headRollAng += dt * 4.8f;
+
+                if (parentPtr) {
+                    parentPtr->x = snowman.botX + snowman.botR + 10.5f * S;
+                    parentPtr->facingLeft = true;
+                }
+                if (childPtr) {
+                    childPtr->x = snowman.headX - snowman.headR - 8.5f * S;
+                    childPtr->facingLeft = false;
+                }
+                snowPatSfxTimer -= dt;
+                if (snowPatSfxTimer <= 0.0f) {
+                    snowPatSfxTimer = frand(0.55f, 0.95f);
+                    if (sound) sound->triggerSfx(SFX_SNOW_PAT, 0.72f);
+                    // Subtle snow powder kicking up as they roll!
+                    if (seasonalParticles.size() < 48) {
+                        SeasonalParticle d;
+                        d.kind = PARTICLE_SNOW_DUST;
+                        d.x = snowman.botX + frand(-4.0f, 6.0f) * S;
+                        d.y = snowman.y - frand(2.0f, 6.0f) * S;
+                        d.vx = frand(8.0f, 22.0f) * S;
+                        d.vy = frand(-18.0f, -6.0f) * S;
+                        d.phase = frand(0, 6.28f); d.rotSpeed = 2.0f;
+                        d.size = frand(1.3f, 2.2f) * S;
+                        d.life = 0.0f; d.maxLife = 0.85f;
+                        seasonalParticles.push_back(d);
+                    }
+                }
+                snowman.buildProgress = t * 0.45f;
+                if (snowman.stageT >= 1.0f) {
+                    snowman.stage = 2;
+                    snowman.stageT = 0.0f;
+                    if (sound) sound->triggerSfx(SFX_SNOW_PAT, 0.82f);
+                }
+            } else if (snowman.stage == 2) {
+                // Stage 2: Lift the rolled head snowball smoothly in an arc ("よいしょ！") onto top of base snowball!
+                snowman.stageT = fminf(1.0f, snowman.stageT + dt * 0.55f);
+                float t = snowman.stageT;
+                float smoothT = t * t * (3.0f - 2.0f * t);
+                float startX = snowman.x - 17.0f * S;
+                float startY = snowman.y - snowman.headR * 0.90f;
+                float botTopY = snowman.y - snowman.botR * 1.66f;
+                float endY = botTopY - snowman.headR * 0.65f;
+                float arcLift = sinf(smoothT * 3.14159f) * 14.0f * S;
+                snowman.headX = startX + (snowman.x - startX) * smoothT;
+                snowman.headY = startY + (endY - startY) * smoothT - arcLift;
+                if (childPtr)  { childPtr->x += ((snowman.x - 21.0f * S) - childPtr->x) * fminf(1.0f, dt * 5.0f); childPtr->facingLeft = false; }
+                if (parentPtr) { parentPtr->x += ((snowman.x + 22.0f * S) - parentPtr->x) * fminf(1.0f, dt * 5.0f); parentPtr->facingLeft = true; }
+                snowman.buildProgress = 0.45f + smoothT * 0.25f;
+                if (snowman.stageT >= 1.0f) {
+                    snowman.stage = 3;
+                    snowman.stageT = 0.0f;
+                    if (sound) sound->triggerSfx(SFX_SNOW_PAT, 0.78f);
+                }
+            } else if (snowman.stage == 3) {
+                // Stage 3: Decorate step-by-step (scarf & eyes -> carrot nose & twig arms -> bucket hat!)
+                snowman.stageT = fminf(1.0f, snowman.stageT + dt * 0.34f);
+                if (childPtr)  childPtr->facingLeft = false;
+                if (parentPtr) parentPtr->facingLeft = true;
+                snowPatSfxTimer -= dt;
+                if (snowPatSfxTimer <= 0.0f) {
+                    snowPatSfxTimer = 0.85f;
+                    if (sound) sound->triggerSfx(SFX_SNOW_PAT, 0.62f);
+                }
+                snowman.buildProgress = 0.70f + snowman.stageT * 0.30f;
+                if (snowman.stageT >= 1.0f) {
+                    snowman.stage = 4;
+                    snowman.buildProgress = 1.0f;
+                    if (sound) sound->triggerSfx(SFX_TAG_POP, 0.80f);
+                    // Let builders celebrate for 2.2 seconds before walking home!
+                    if (childPtr)  childPtr->timer = 2.2f;
+                    if (parentPtr) parentPtr->timer = 2.2f;
+                }
+            }
+        } else {
+            // Stage 4: Finished handmade snowman stays persistently and gradually melts when warm!
+            float tempC = getEffectiveTempC();
+            if (weather == WEATHER_SNOW && snowLevel > 0.3f) {
+                snowman.meltProgress = fmaxf(0.0f, snowman.meltProgress - dt * 0.002f);
+            } else if (tempC > 2.5f || activeSeason != SEASON_WINTER) {
+                float meltRate = constrain((tempC - 1.5f) * 0.00045f, 0.0005f, 0.012f);
+                if (weather == WEATHER_RAIN || weather == WEATHER_DRIZZLE) meltRate *= 1.8f;
+                snowman.meltProgress += dt * meltRate;
+                if (snowman.meltProgress >= 1.0f) snowman.active = false;
+            } else {
+                snowman.meltProgress += dt * 0.00025f;
+                if (snowman.meltProgress >= 1.0f) snowman.active = false;
+            }
+        }
+    }
+
+    // 4. Update Ultra-Rare UFO Event State Machine
+    if (ufo.active) {
+        ufo.lightPhase += dt * 6.5f;
+        ufo.phaseTimer += dt;
+        ResidentEnt* human = (!house.residents.empty() && house.residents[0].action == RES_ACT_UFO_WATCH)
+                                 ? &house.residents[0] : nullptr;
+
+        switch (ufo.phase) {
+            case 0: { // Smooth approach to hover spot
+                float dx = ufo.hoverX - ufo.x;
+                float dy = ufo.hoverY - ufo.y;
+                ufo.x += dx * fminf(1.0f, dt * 2.1f);
+                ufo.y += dy * fminf(1.0f, dt * 2.1f);
+                ufo.tilt = constrain(dx * 0.0025f, -0.25f, 0.25f);
+                if (fabsf(dx) < 8.0f * S && ufo.phaseTimer > 1.8f) {
+                    ufo.phase = 1;
+                    ufo.phaseTimer = 0.0f;
+                    ufo.humanQuestionMark = true;
+                }
+                break;
+            }
+            case 1: { // Hover gently while curious Parent & Child walk out ("なんだ？")
+                ufo.y = ufo.hoverY + sinf(ufo.lightPhase * 0.45f) * 5.0f * S;
+                ufo.tilt = sinf(ufo.lightPhase * 0.35f) * 0.06f;
+                bool allArrived = true;
+                for (const auto& res : house.residents) {
+                    if (res.alive && res.action == RES_ACT_UFO_WATCH && res.state < 4) {
+                        allArrived = false;
+                        break;
+                    }
+                }
+                if (allArrived && ufo.phaseTimer > 1.1f) {
+                    ufo.phase = 2;
+                    ufo.phaseTimer = 0.0f;
+                    ufo.humanQuestionMark = false;
+                    if (ufo.isAbductionScare) ufo.humanExclaimMark = true;
+                    if (sound) sound->triggerSfx(SFX_UFO_BEAM, 0.90f);
+                }
+                break;
+            }
+            case 2: { // Yellow tractor beam ("ういーん") -> Alien descends OR Human almost abducted!
+                ufo.y = ufo.hoverY + sinf(ufo.lightPhase * 0.5f) * 3.5f * S;
+                ufo.tilt = 0.0f;
+                if (!ufo.isAbductionScare) {
+                    ufo.beamAlpha = fminf(1.0f, ufo.beamAlpha + dt * 1.6f);
+                    ufo.beamFlicker = 0.92f + 0.08f * sinf(ufo.lightPhase * 3.0f);
+                    float prog = constrain((ufo.phaseTimer - 0.35f) / 2.2f, 0.0f, 1.0f);
+                    ufo.alienAlpha = fminf(1.0f, prog * 2.0f);
+                    ufo.alienX = ufo.x;
+                    ufo.alienY = (ufo.y + 16.0f * S) + (house.y - (ufo.y + 16.0f * S)) * prog;
+                    if (prog >= 1.0f) {
+                        ufo.phase = 3;
+                        ufo.phaseTimer = 0.0f;
+                        if (sound) sound->triggerSfx(SFX_ALIEN_CHIRP, 0.85f);
+                    }
+                } else {
+                    // Near-Abduction Scare: lift human up into the yellow beam, then beam sputters & safely drops them!
+                    if (ufo.phaseTimer < 2.6f) {
+                        ufo.beamAlpha = fminf(1.0f, ufo.beamAlpha + dt * 2.2f);
+                        ufo.beamFlicker = 0.90f + 0.10f * sinf(ufo.lightPhase * 4.0f);
+                        float liftP = constrain((ufo.phaseTimer - 0.25f) / 2.2f, 0.0f, 1.0f);
+                        ufo.humanLiftY = liftP * 68.0f * S + sinf(ufo.phaseTimer * 7.0f) * 3.0f * S;
+                    } else if (ufo.phaseTimer < 3.6f) {
+                        // Beam flickers/sputters! ("あれっ？落ちるー！")
+                        ufo.beamFlicker = (sinf(ufo.phaseTimer * 42.0f) > 0.0f) ? 0.85f : 0.15f;
+                        ufo.humanLiftY = fmaxf(0.0f, ufo.humanLiftY - 125.0f * S * dt);
+                        if (ufo.humanLiftY <= 0.1f && ufo.beamAlpha > 0.05f) {
+                            ufo.beamAlpha = fmaxf(0.0f, ufo.beamAlpha - dt * 4.0f);
+                        }
+                    } else {
+                        ufo.beamAlpha = 0.0f;
+                        ufo.humanLiftY = 0.0f;
+                        ufo.humanExclaimMark = false;
+                        ufo.phase = 3;
+                        ufo.phaseTimer = 0.0f;
+                        if (sound) sound->triggerSfx(SFX_TAG_POP, 0.8f);
+                    }
+                }
+                break;
+            }
+            case 3: { // Alien & Human play joyfully together! (Or human catches breath after near-abduction!)
+                ufo.beamAlpha = fmaxf(0.0f, ufo.beamAlpha - dt * 2.2f);
+                ufo.y = ufo.hoverY + sinf(ufo.lightPhase * 0.45f) * 4.5f * S;
+                if (!ufo.isAbductionScare) {
+                    // Alien & Human jump, dance & wave happily together!
+                    ufo.alienJumpY = fabsf(sinf(ufo.phaseTimer * 5.2f)) * 14.0f * S;
+                    ufo.alienX = ufo.hoverX + sinf(ufo.phaseTimer * 1.8f) * 14.0f * S;
+                    if (fmodf(ufo.phaseTimer, 2.2f) < dt && sound) {
+                        sound->triggerSfx(SFX_ALIEN_CHIRP, 0.78f);
+                    }
+                    if (ufo.phaseTimer >= 5.6f) {
+                        ufo.phase = 4;
+                        ufo.phaseTimer = 0.0f;
+                        ufo.alienJumpY = 0.0f;
+                        if (sound) sound->triggerSfx(SFX_UFO_BEAM, 0.85f);
+                    }
+                } else {
+                    // UFO wobbles sheepishly, then leaves!
+                    ufo.tilt = sinf(ufo.phaseTimer * 9.0f) * 0.14f;
+                    if (ufo.phaseTimer >= 1.8f) {
+                        ufo.phase = 5;
+                        ufo.phaseTimer = 0.0f;
+                        if (sound) sound->triggerSfx(SFX_UFO_ZOOM, 0.85f);
+                    }
+                }
+                break;
+            }
+            case 4: { // Yellow beam returns -> Alien floats back up into UFO!
+                ufo.beamAlpha = fminf(1.0f, ufo.beamAlpha + dt * 2.0f);
+                ufo.beamFlicker = 0.92f + 0.08f * sinf(ufo.lightPhase * 3.0f);
+                ufo.alienX += (ufo.x - ufo.alienX) * fminf(1.0f, dt * 6.0f);
+                float prog = constrain((ufo.phaseTimer - 0.25f) / 2.1f, 0.0f, 1.0f);
+                ufo.alienY = house.y + ((ufo.y + 16.0f * S) - house.y) * prog;
+                ufo.alienAlpha = 1.0f - fmaxf(0.0f, (prog - 0.65f) / 0.35f);
+                if (prog >= 1.0f) {
+                    ufo.alienAlpha = 0.0f;
+                    ufo.phase = 5;
+                    ufo.phaseTimer = 0.0f;
+                    if (sound) sound->triggerSfx(SFX_UFO_ZOOM, 0.90f);
+                }
+                break;
+            }
+            case 5: { // Beam off -> UFO zips away into the sky; Parent & Child walk back home!
+                ufo.beamAlpha = fmaxf(0.0f, ufo.beamAlpha - dt * 3.5f);
+                ufo.tilt = -0.26f;
+                ufo.x -= (140.0f + ufo.phaseTimer * 260.0f) * S * dt;
+                ufo.y -= (65.0f + ufo.phaseTimer * 120.0f) * S * dt;
+                if (ufo.phaseTimer > 0.9f) {
+                    for (auto& res : house.residents) {
+                        if (res.alive && res.action == RES_ACT_UFO_WATCH && res.state == 4) {
+                            res.timer = 0.0f;
+                        }
+                    }
+                }
+                if (ufo.x < -180.0f * S || ufo.y < -120.0f * S || ufo.phaseTimer > 3.5f) {
+                    ufo.active = false;
+                }
+                break;
+            }
+        }
+    }
+}
+
+// =========================================================================
+// DRAWING NEW ANIMALS (DOG, SHEEP, GOAT, HORSE, CHICKEN, CHICK, BEAR, SQUIRREL)
+// =========================================================================
+void NatureScene::drawNewGroundAnimal(uint16_t* fb, const GroundAnimalEnt& a) {
+    float dir = a.faceDir;
+    float s = a.scale;
+    float wb = a.walkBlend;
+    bool isNuzzling = (a.actionState == 3 && a.nuzzleTimer > 0.0f);
+    float nuzzleRub = isNuzzling ? sinf(a.tailPhase * 2.2f) * 1.8f * s : 0.0f;
+
+    float bounce = fabsf(sinf(a.animTime)) * ((a.type == ANIMAL_SQUIRREL || a.type == ANIMAL_CHICK) ? 3.2f : 1.8f) * s * wb;
+    float ox = a.x;
+    float groundY = a.y;
+    float bodyY = groundY - bounce;
+
+    auto tx = [&](float lx) { return ox + lx * dir; };
+    auto ty = [&](float ly) { return bodyY + ly; };
+
+    auto drawLeg = [&](float hipLx, float hipLy, float legLen, float phase, bool isFront, uint16_t col, float thick) {
+        float swing = sinf(a.animTime + phase) * 0.48f * wb;
+        float lift  = fmaxf(0.0f, cosf(a.animTime + phase)) * 0.28f * wb;
+        float upperLen = legLen * 0.52f;
+        float lowerLen = legLen * 0.50f;
+        float upperAng = swing * 0.85f + (isFront ? 0.08f : -0.10f) * wb;
+        float kneeAng  = upperAng + (isFront ? -0.35f : 0.35f) * lift;
+        float hx = tx(hipLx), hy = ty(hipLy);
+        float kx = hx + sinf(upperAng) * upperLen * dir;
+        float ky = hy + cosf(upperAng) * upperLen;
+        float px = kx + sinf(kneeAng) * lowerLen * dir;
+        float py = ky + cosf(kneeAng) * lowerLen - lift * legLen * 0.25f;
+        if (py > groundY) py = groundY;
+        drawLineBlend(fb, W, H, hx, hy, kx, ky, col, 1.0f, thick);
+        drawLineBlend(fb, W, H, kx, ky, px, py, col, 1.0f, fmaxf(1.1f, thick * 0.86f));
+        fillCircleBlend(fb, W, H, px + 0.5f * s * dir, py, thick * 0.48f, col, 1.0f);
+    };
+
+    switch (a.type) {
+        case ANIMAL_DOG: {
+            // 5 charming coat colors: Shiba tan, White, Black-tan, Rich Chocolate Brown, Spotted!
+            static const uint16_t DOG_FUR[5] = {
+                rgb565(222, 162, 86), rgb565(246, 242, 234), rgb565(56, 50, 48),
+                rgb565(132, 82, 48),  rgb565(242, 236, 226)
+            };
+            uint8_t dv = a.variant % 5;
+            uint16_t fur   = DOG_FUR[dv];
+            uint16_t shade = lerp565(fur, rgb565(34, 24, 18), 0.34f);
+            uint16_t cream = (dv == 2) ? rgb565(208, 154, 96) : rgb565(250, 242, 224);
+            uint16_t collar= (dv == 3) ? rgb565(56, 152, 224) : rgb565(225, 58, 58);
+            float legLen = 8.4f * s, legT = fmaxf(1.6f, 2.5f * s);
+            drawLeg(-6.8f * s, -8.0f * s, legLen, 3.14159f, false, shade, legT);
+            drawLeg( 6.4f * s, -8.0f * s, legLen, 0.0f,     true,  shade, legT);
+            // Curled wagging Shiba tail!
+            float wag = sinf(a.tailPhase * 1.8f) * 2.8f * s;
+            drawLineBlend(fb, W, H, tx(-11.0f * s), ty(-12.5f * s), tx(-15.5f * s + wag * 0.5f), ty(-20.0f * s), fur, 1.0f, fmaxf(1.8f, 3.2f * s));
+            fillCircleBlend(fb, W, H, tx(-13.5f * s + wag), ty(-21.0f * s), 2.8f * s, fur, 1.0f);
+            // Body, cream belly, spotted patch for dv==4, collar, head, muzzle, perky ears
+            fillEllipseRot(fb, W, H, tx(0), ty(-11.5f * s), 12.2f * s, 6.4f * s, 0, fur);
+            if (dv == 4) {
+                fillCircleBlend(fb, W, H, tx(-2.5f * s), ty(-13.5f * s), 4.2f * s, rgb565(116, 74, 46), 1.0f);
+                fillCircleBlend(fb, W, H, tx( 3.2f * s), ty(-10.8f * s), 2.8f * s, rgb565(116, 74, 46), 1.0f);
+            }
+            fillEllipseRot(fb, W, H, tx(1.0f * s), ty(-9.2f * s), 8.0f * s, 3.2f * s, 0, cream);
+            drawLineBlend(fb, W, H, tx(6.0f * s), ty(-13.5f * s), tx(10.5f * s), ty(-12.2f * s), collar, 1.0f, fmaxf(1.5f, 2.2f * s));
+            fillCircleBlend(fb, W, H, tx(10.5f * s + nuzzleRub), ty(-17.8f * s), 6.2f * s, fur, 1.0f);
+            fillEllipseRot(fb, W, H, tx(15.5f * s + nuzzleRub), ty(-16.2f * s), 3.6f * s, 2.4f * s, 0, cream);
+            fillCircleBlend(fb, W, H, tx(18.2f * s + nuzzleRub), ty(-16.8f * s), 1.3f * s, rgb565(24, 20, 20), 1.0f);
+            fillCircleBlend(fb, W, H, tx(12.6f * s + nuzzleRub), ty(-18.8f * s), fmaxf(0.9f, 1.1f * s), (dv == 2) ? rgb565(240, 224, 180) : rgb565(26, 22, 22), 1.0f);
+            float e1x[3] = { tx(7.5f * s + nuzzleRub), tx(6.2f * s + nuzzleRub), tx(11.0f * s + nuzzleRub) };
+            float e1y[3] = { ty(-21.8f * s), ty(-27.2f * s), ty(-23.0f * s) };
+            fillPolygonBlend(fb, W, H, e1x, e1y, 3, fur);
+            drawLeg(-6.0f * s, -8.0f * s, legLen, 0.0f,     false, fur, legT);
+            drawLeg( 7.0f * s, -8.0f * s, legLen, 3.14159f, true,  fur, legT);
+            break;
+        }
+        case ANIMAL_SHEEP: {
+            // Fluffy white, warm cream, soft beige, and rare cute dark-wool sheep!
+            uint8_t sv = a.variant % 4;
+            uint16_t wool  = (sv == 3) ? rgb565(68, 62, 60) : (sv == 2 ? rgb565(228, 212, 188) : (sv == 1 ? rgb565(246, 238, 220) : rgb565(248, 246, 240)));
+            uint16_t woolS = lerp565(wool, rgb565(42, 38, 36), 0.22f);
+            uint16_t face  = (sv == 3) ? rgb565(38, 34, 34) : rgb565(56, 50, 48);
+            uint16_t legS  = rgb565(42, 38, 36);
+            float legLen = 7.4f * s, legT = fmaxf(1.5f, 2.1f * s);
+            drawLeg(-7.2f * s, -7.2f * s, legLen, 3.14159f, false, legS, legT);
+            drawLeg( 6.8f * s, -7.2f * s, legLen, 0.0f,     true,  legS, legT);
+            fillEllipseRot(fb, W, H, tx(0), ty(-12.5f * s), 12.8f * s, 8.2f * s, 0, woolS);
+            static const int8_t PUFFS[7][3] = { {-9,-13,6}, {-4,-16,6}, {3,-16,6}, {8,-13,6}, {-6,-10,5}, {0,-11,6}, {5,-10,5} };
+            for (int i = 0; i < 7; ++i) {
+                fillCircleBlend(fb, W, H, tx(PUFFS[i][0] * s), ty(PUFFS[i][1] * s), PUFFS[i][2] * s, wool, 1.0f);
+            }
+            fillCircleBlend(fb, W, H, tx(-13.0f * s), ty(-12.0f * s), 3.2f * s, wool, 1.0f);
+            fillEllipseRot(fb, W, H, tx(13.2f * s + nuzzleRub), ty(-15.2f * s), 5.2f * s, 4.2f * s, 0.15f * dir, face);
+            fillEllipseRot(fb, W, H, tx(10.0f * s + nuzzleRub), ty(-14.5f * s), 2.6f * s, 1.5f * s, -0.5f * dir, face);
+            fillCircleBlend(fb, W, H, tx(11.6f * s + nuzzleRub), ty(-18.6f * s), 3.0f * s, wool, 1.0f);
+            fillCircleBlend(fb, W, H, tx(15.2f * s + nuzzleRub), ty(-16.0f * s), fmaxf(0.8f, 1.0f * s), rgb565(255, 255, 255), 1.0f);
+            drawLeg(-6.4f * s, -7.2f * s, legLen, 0.0f,     false, face, legT);
+            drawLeg( 7.6f * s, -7.2f * s, legLen, 3.14159f, true,  face, legT);
+            break;
+        }
+        case ANIMAL_GOAT: {
+            uint8_t gv = a.variant % 4;
+            uint16_t coat  = (gv == 0) ? rgb565(246, 244, 238) : (gv == 1 ? rgb565(186, 148, 112) : (gv == 2 ? rgb565(220, 206, 188) : rgb565(132, 102, 78)));
+            uint16_t shade = lerp565(coat, rgb565(64, 52, 44), 0.35f);
+            uint16_t horn  = rgb565(128, 108, 90);
+            float legLen = 8.6f * s, legT = fmaxf(1.4f, 2.0f * s);
+            drawLeg(-7.2f * s, -8.2f * s, legLen, 3.14159f, false, shade, legT);
+            drawLeg( 6.8f * s, -8.2f * s, legLen, 0.0f,     true,  shade, legT);
+            drawLineBlend(fb, W, H, tx(-11.5f * s), ty(-13.5f * s), tx(-14.5f * s), ty(-17.5f * s + sinf(a.tailPhase) * 1.4f * s), coat, 1.0f, fmaxf(1.5f, 2.4f * s));
+            fillEllipseRot(fb, W, H, tx(0), ty(-12.2f * s), 11.8f * s, 5.8f * s, 0, coat);
+            drawLineBlend(fb, W, H, tx(7.5f * s), ty(-13.5f * s), tx(11.5f * s + nuzzleRub), ty(-19.0f * s), coat, 1.0f, fmaxf(2.5f, 5.0f * s));
+            fillEllipseRot(fb, W, H, tx(13.5f * s + nuzzleRub), ty(-19.5f * s), 5.0f * s, 3.2f * s, 0.2f * dir, coat);
+            drawLineBlend(fb, W, H, tx(15.2f * s + nuzzleRub), ty(-17.5f * s), tx(15.8f * s + nuzzleRub), ty(-13.8f * s), shade, 1.0f, fmaxf(1.2f, 1.8f * s));
+            drawLineBlend(fb, W, H, tx(11.2f * s + nuzzleRub), ty(-22.0f * s), tx(8.2f * s + nuzzleRub), ty(-26.8f * s), horn, 1.0f, fmaxf(1.2f, 1.8f * s));
+            drawLineBlend(fb, W, H, tx(12.5f * s + nuzzleRub), ty(-22.2f * s), tx(10.0f * s + nuzzleRub), ty(-26.5f * s), horn, 1.0f, fmaxf(1.1f, 1.6f * s));
+            fillCircleBlend(fb, W, H, tx(14.5f * s + nuzzleRub), ty(-20.2f * s), fmaxf(0.8f, 1.0f * s), rgb565(30, 26, 24), 1.0f);
+            drawLeg(-6.4f * s, -8.2f * s, legLen, 0.0f,     false, coat, legT);
+            drawLeg( 7.6f * s, -8.2f * s, legLen, 3.14159f, true,  coat, legT);
+            break;
+        }
+        case ANIMAL_HORSE: {
+            // 6 rich equine coat variations: Bay brown, Chestnut, White, Black, Palomino tan, Pinto brown-white!
+            static const uint16_t HORSE_BODY[6] = {
+                rgb565(142,  76,  38), // 0: 鹿毛 (Rich bay brown)
+                rgb565(184, 104,  48), // 1: 栗毛 (Warm chestnut)
+                rgb565(242, 240, 236), // 2: 白馬/芦毛 (White)
+                rgb565( 48,  44,  46), // 3: 青毛 (Sleek black)
+                rgb565(216, 174, 114), // 4: パロミノ/河原毛 (Golden palomino)
+                rgb565(118,  68,  38)  // 5: ぶち馬/ピント (Brown + white patches)
+            };
+            static const uint16_t HORSE_MANE[6] = {
+                rgb565( 38,  22,  14),
+                rgb565(118,  56,  24),
+                rgb565(198, 194, 188),
+                rgb565( 22,  20,  24),
+                rgb565(242, 232, 206),
+                rgb565( 42,  26,  18)
+            };
+            uint8_t hv = a.variant % 6;
+            uint16_t body  = HORSE_BODY[hv];
+            uint16_t shade = lerp565(body, rgb565(22, 14, 10), 0.36f);
+            uint16_t mane  = HORSE_MANE[hv];
+            float legLen = 12.2f * s, legT = fmaxf(1.5f, 2.2f * s);
+            drawLeg(-8.5f * s, -11.5f * s, legLen, 3.14159f, false, shade, legT);
+            drawLeg( 8.0f * s, -11.5f * s, legLen, 0.0f,     true,  shade, legT);
+            float tSw = sinf(a.tailPhase) * 2.2f * s;
+            drawLineBlend(fb, W, H, tx(-13.0f * s), ty(-16.5f * s), tx(-17.8f * s + tSw), ty(-9.5f * s), mane, 1.0f, fmaxf(1.8f, 3.2f * s));
+            fillEllipseRot(fb, W, H, tx(0), ty(-15.2f * s), 13.8f * s, 6.2f * s, 0, body);
+            if (hv == 5) {
+                // Cute white pinto patches on brown horse!
+                fillCircleBlend(fb, W, H, tx(-3.2f * s), ty(-16.2f * s), 4.6f * s, rgb565(246, 244, 240), 1.0f);
+                fillCircleBlend(fb, W, H, tx( 4.0f * s), ty(-14.2f * s), 3.4f * s, rgb565(246, 244, 240), 1.0f);
+            }
+            drawLineBlend(fb, W, H, tx(8.5f * s), ty(-16.5f * s), tx(14.0f * s + nuzzleRub), ty(-24.8f * s), body, 1.0f, fmaxf(3.2f, 5.8f * s));
+            drawLineBlend(fb, W, H, tx(6.2f * s), ty(-18.2f * s), tx(11.6f * s + nuzzleRub), ty(-26.4f * s), mane, 1.0f, fmaxf(1.8f, 3.0f * s));
+            fillEllipseRot(fb, W, H, tx(17.0f * s + nuzzleRub), ty(-24.2f * s), 5.6f * s, 3.0f * s, 0.32f * dir, body);
+            float ex[3] = { tx(12.5f * s + nuzzleRub), tx(13.6f * s + nuzzleRub), tx(15.2f * s + nuzzleRub) };
+            float ey[3] = { ty(-26.8f * s), ty(-30.5f * s), ty(-26.2f * s) };
+            fillPolygonBlend(fb, W, H, ex, ey, 3, body);
+            fillCircleBlend(fb, W, H, tx(16.6f * s + nuzzleRub), ty(-25.2f * s), fmaxf(0.8f, 1.0f * s), (hv == 3) ? rgb565(220, 210, 190) : rgb565(24, 20, 18), 1.0f);
+            drawLeg(-7.6f * s, -11.5f * s, legLen, 0.0f,     false, body, legT);
+            drawLeg( 8.8f * s, -11.5f * s, legLen, 3.14159f, true,  body, legT);
+            break;
+        }
+        case ANIMAL_CHICKEN: {
+            uint16_t body = (a.variant == 0) ? rgb565(250, 248, 244) : rgb565(186, 118, 66);
+            uint16_t wing = lerp565(body, rgb565(120, 88, 64), 0.25f);
+            uint16_t comb = rgb565(228, 46, 46);
+            uint16_t beak = rgb565(246, 184, 42);
+            float legLen = 5.4f * s, legT = fmaxf(1.1f, 1.5f * s);
+            drawLeg(-1.0f * s, -5.0f * s, legLen, 3.14159f, false, beak, legT);
+            drawLeg( 1.5f * s, -5.0f * s, legLen, 0.0f,     true,  beak, legT);
+            // Plump hen body + fanned tail + bobbing head + red comb & wattle!
+            float peck = sinf(a.animTime * 1.4f) * 1.5f * s * wb;
+            fillEllipseRot(fb, W, H, tx(-8.5f * s), ty(-12.0f * s), 4.6f * s, 3.2f * s, -0.55f * dir, body);
+            fillEllipseRot(fb, W, H, tx(0), ty(-9.2f * s), 8.2f * s, 5.6f * s, 0, body);
+            fillEllipseRot(fb, W, H, tx(-0.5f * s), ty(-9.0f * s), 4.8f * s, 3.0f * s, 0.1f * dir, wing);
+            fillCircleBlend(fb, W, H, tx(7.5f * s + peck + nuzzleRub), ty(-14.6f * s), 4.2f * s, body, 1.0f);
+            fillCircleBlend(fb, W, H, tx(7.2f * s + peck + nuzzleRub), ty(-18.8f * s), 2.1f * s, comb, 1.0f);
+            fillCircleBlend(fb, W, H, tx(9.2f * s + peck + nuzzleRub), ty(-18.0f * s), 1.6f * s, comb, 1.0f);
+            fillCircleBlend(fb, W, H, tx(10.8f * s + peck + nuzzleRub), ty(-12.2f * s), 1.4f * s, comb, 1.0f);
+            float bx[3] = { tx(11.0f * s + peck + nuzzleRub), tx(14.5f * s + peck + nuzzleRub), tx(11.0f * s + peck + nuzzleRub) };
+            float by[3] = { ty(-15.5f * s), ty(-14.2f * s), ty(-13.2f * s) };
+            fillPolygonBlend(fb, W, H, bx, by, 3, beak);
+            fillCircleBlend(fb, W, H, tx(9.2f * s + peck + nuzzleRub), ty(-15.2f * s), fmaxf(0.8f, 0.95f * s), rgb565(24, 20, 20), 1.0f);
+            break;
+        }
+        case ANIMAL_CHICK: {
+            uint16_t yel = rgb565(255, 224, 62);
+            uint16_t org = rgb565(242, 146, 36);
+            drawLineBlend(fb, W, H, tx(-1.2f * s), ty(-4.5f * s), tx(-1.5f * s), groundY, org, 1.0f, fmaxf(1.0f, 1.3f * s));
+            drawLineBlend(fb, W, H, tx( 1.4f * s), ty(-4.5f * s), tx( 1.8f * s), groundY, org, 1.0f, fmaxf(1.0f, 1.3f * s));
+            fillCircleBlend(fb, W, H, tx(0), ty(-7.8f * s), 5.4f * s, yel, 1.0f);
+            fillCircleBlend(fb, W, H, tx(4.2f * s + nuzzleRub), ty(-11.8f * s), 4.0f * s, yel, 1.0f);
+            fillCircleBlend(fb, W, H, tx(8.0f * s + nuzzleRub), ty(-11.5f * s), 1.5f * s, org, 1.0f);
+            fillCircleBlend(fb, W, H, tx(5.5f * s + nuzzleRub), ty(-12.5f * s), fmaxf(0.8f, 0.9f * s), rgb565(24, 20, 20), 1.0f);
+            break;
+        }
+        case ANIMAL_BEAR: {
+            // Warm brown bear, dark chestnut bear, and cozy black bear (ツキノワグマ)!
+            uint8_t bv = a.variant % 3;
+            uint16_t fur   = (bv == 0) ? rgb565(126, 78, 46) : (bv == 1 ? rgb565(88, 54, 34) : rgb565(42, 40, 44));
+            uint16_t shade = lerp565(fur, rgb565(18, 14, 14), 0.36f);
+            uint16_t snout = (bv == 2) ? rgb565(132, 118, 108) : rgb565(178, 138, 104);
+            float legLen = 8.4f * s, legT = fmaxf(2.4f, 4.0f * s);
+            drawLeg(-7.6f * s, -8.0f * s, legLen, 3.14159f, false, shade, legT);
+            drawLeg( 7.2f * s, -8.0f * s, legLen, 0.0f,     true,  shade, legT);
+            fillCircleBlend(fb, W, H, tx(-14.2f * s), ty(-12.5f * s), 2.8f * s, fur, 1.0f); // stubby tail
+            fillEllipseRot(fb, W, H, tx(0), ty(-12.8f * s), 14.5f * s, 9.2f * s, 0, fur);
+            if (bv == 2) {
+                // Iconic white chest crescent of Japanese Asian Black Bear (ツキノワグマ)!
+                fillEllipseRot(fb, W, H, tx(9.0f * s), ty(-12.2f * s), 3.4f * s, 1.8f * s, -0.3f * dir, rgb565(242, 238, 230));
+            }
+            fillCircleBlend(fb, W, H, tx(12.2f * s + nuzzleRub), ty(-17.0f * s), 7.4f * s, fur, 1.0f);
+            fillCircleBlend(fb, W, H, tx(8.4f * s + nuzzleRub),  ty(-23.2f * s), 2.8f * s, fur, 1.0f);
+            fillCircleBlend(fb, W, H, tx(14.8f * s + nuzzleRub), ty(-23.0f * s), 2.8f * s, fur, 1.0f);
+            fillEllipseRot(fb, W, H, tx(17.6f * s + nuzzleRub), ty(-15.5f * s), 3.6f * s, 2.8f * s, 0, snout);
+            fillCircleBlend(fb, W, H, tx(20.0f * s + nuzzleRub), ty(-16.4f * s), 1.4f * s, rgb565(24, 18, 18), 1.0f);
+            fillCircleBlend(fb, W, H, tx(14.8f * s + nuzzleRub), ty(-18.2f * s), fmaxf(0.9f, 1.1f * s), (bv == 2) ? rgb565(230, 210, 175) : rgb565(22, 18, 18), 1.0f);
+            drawLeg(-6.8f * s, -8.0f * s, legLen, 0.0f,     false, fur, legT);
+            drawLeg( 8.0f * s, -8.0f * s, legLen, 3.14159f, true,  fur, legT);
+            break;
+        }
+        case ANIMAL_SQUIRREL: {
+            uint16_t fur   = rgb565(178, 92, 42);
+            uint16_t belly = rgb565(242, 224, 198);
+            uint16_t shade = rgb565(132, 62, 26);
+            // Iconic huge curled fluffy squirrel tail!
+            float tSw = sinf(a.tailPhase * 1.6f) * 2.2f * s;
+            fillEllipseRot(fb, W, H, tx(-9.5f * s + tSw * 0.4f), ty(-13.5f * s), 6.2f * s, 8.8f * s, -0.35f * dir, fur);
+            fillCircleBlend(fb, W, H, tx(-6.0f * s + tSw), ty(-21.2f * s), 5.2f * s, fur, 1.0f);
+            // Little scurrying legs, curved back, bright eye, cute ears
+            float legLen = 5.4f * s, legT = fmaxf(1.2f, 1.8f * s);
+            drawLeg(-4.2f * s, -5.2f * s, legLen, 0.0f,     false, shade, legT);
+            drawLeg( 4.5f * s, -5.2f * s, legLen, 3.14159f, true,  fur,   legT);
+            fillEllipseRot(fb, W, H, tx(0), ty(-8.8f * s), 8.2f * s, 4.8f * s, -0.15f * dir, fur);
+            fillEllipseRot(fb, W, H, tx(1.8f * s), ty(-7.2f * s), 4.8f * s, 2.6f * s, 0, belly);
+            fillCircleBlend(fb, W, H, tx(7.2f * s + nuzzleRub), ty(-13.5f * s), 4.6f * s, fur, 1.0f);
+            fillCircleBlend(fb, W, H, tx(5.5f * s + nuzzleRub), ty(-18.0f * s), 1.9f * s, fur, 1.0f);
+            fillCircleBlend(fb, W, H, tx(9.5f * s + nuzzleRub), ty(-14.2f * s), fmaxf(0.9f, 1.05f * s), rgb565(22, 18, 18), 1.0f);
+            break;
+        }
+        default: break;
+    }
+}
+
+// =========================================================================
+// DRAW OWL, SEASONAL INSECTS, MELTING SNOWMAN & UFO + ALIEN
+// =========================================================================
+void NatureScene::drawOwl(uint16_t* fb) {
+    if (!owl.active) return;
+    float s = owl.scale;
+    uint16_t brown = lerp565(rgb565(132, 98, 72), rgb565(64, 52, 46), nightBlend * 0.55f);
+    uint16_t belly = lerp565(rgb565(224, 208, 184), rgb565(126, 116, 108), nightBlend * 0.50f);
+    uint16_t dark  = rgb565(42, 32, 28);
+    uint16_t eyeY  = rgb565(255, 212, 48);
+
+    if (owl.isFlying) {
+        float dir = (owl.vx >= 0.0f) ? 1.0f : -1.0f;
+        float flap = sinf(owl.wingPhase) * 9.5f * s;
+        // Broad rounded silent owl wings!
+        drawLineBlend(fb, W, H, owl.x, owl.y, owl.x - dir * 13.0f * s, owl.y - flap, brown, 0.95f, 4.8f * s);
+        drawLineBlend(fb, W, H, owl.x, owl.y, owl.x + dir * 11.0f * s, owl.y - flap * 0.85f, dark, 0.90f, 4.2f * s);
+        fillEllipseRot(fb, W, H, owl.x, owl.y, 8.2f * s, 4.6f * s, 0, brown);
+        fillCircleBlend(fb, W, H, owl.x + dir * 7.2f * s, owl.y - 1.0f * s, 4.4f * s, brown, 1.0f);
+        fillCircleBlend(fb, W, H, owl.x + dir * 9.2f * s, owl.y - 1.5f * s, 1.3f * s, eyeY, 1.0f);
+    } else {
+        // Perched cozily on the tree branch!
+        fillEllipseRot(fb, W, H, owl.x, owl.y, 6.8f * s, 9.2f * s, 0, brown);
+        fillEllipseRot(fb, W, H, owl.x, owl.y + 1.4f * s, 4.4f * s, 6.4f * s, 0, belly);
+        float hx = owl.x + owl.headTurn * 1.4f * s, hy = owl.y - 9.2f * s;
+        fillCircleBlend(fb, W, H, hx, hy, 5.6f * s, brown, 1.0f);
+        // Cute ear tufts
+        float e1x[3] = { hx - 5.2f * s, hx - 6.6f * s, hx - 2.2f * s };
+        float e1y[3] = { hy - 3.6f * s, hy - 8.2f * s, hy - 5.0f * s };
+        fillPolygonBlend(fb, W, H, e1x, e1y, 3, brown);
+        float e2x[3] = { hx + 5.2f * s, hx + 6.6f * s, hx + 2.2f * s };
+        float e2y[3] = { hy - 3.6f * s, hy - 8.2f * s, hy - 5.0f * s };
+        fillPolygonBlend(fb, W, H, e2x, e2y, 3, brown);
+        // Facial disc + glowing blinking golden owl eyes + tiny beak!
+        fillCircleBlend(fb, W, H, hx - 2.1f * s, hy - 0.4f * s, 2.2f * s, belly, 0.9f);
+        fillCircleBlend(fb, W, H, hx + 2.1f * s, hy - 0.4f * s, 2.2f * s, belly, 0.9f);
+        if (owl.blinkTimer > 0.0f) {
+            fillGlowAdd(fb, W, H, hx - 2.1f * s, hy - 0.4f * s, 3.8f * s, 255, 210, 60, 0.40f);
+            fillGlowAdd(fb, W, H, hx + 2.1f * s, hy - 0.4f * s, 3.8f * s, 255, 210, 60, 0.40f);
+            fillCircleBlend(fb, W, H, hx - 2.1f * s, hy - 0.4f * s, 1.45f * s, eyeY, 1.0f);
+            fillCircleBlend(fb, W, H, hx + 2.1f * s, hy - 0.4f * s, 1.45f * s, eyeY, 1.0f);
+            fillCircleBlend(fb, W, H, hx - 2.1f * s, hy - 0.4f * s, 0.7f * s, dark, 1.0f);
+            fillCircleBlend(fb, W, H, hx + 2.1f * s, hy - 0.4f * s, 0.7f * s, dark, 1.0f);
+        } else {
+            drawLineBlend(fb, W, H, hx - 3.2f * s, hy - 0.4f * s, hx - 1.0f * s, hy - 0.4f * s, dark, 1.0f, 1.2f);
+            drawLineBlend(fb, W, H, hx + 1.0f * s, hy - 0.4f * s, hx + 3.2f * s, hy - 0.4f * s, dark, 1.0f, 1.2f);
+        }
+        float bkx[3] = { hx - 1.1f * s, hx + 1.1f * s, hx };
+        float bky[3] = { hy + 0.8f * s, hy + 0.8f * s, hy + 3.0f * s };
+        fillPolygonBlend(fb, W, H, bkx, bky, 3, rgb565(228, 178, 72));
+    }
+}
+
+void NatureScene::drawInsects(uint16_t* fb) {
+    if (insects.empty()) return;
+    static const uint16_t BF_COLS[4] = {
+        rgb565(255, 232, 108), rgb565(250, 250, 246), rgb565(126, 206, 255), rgb565(255, 162, 74)
+    };
+    for (const auto& ins : insects) {
+        float s = ins.scale;
+        float fade = fminf(1.0f, fminf(ins.life * 2.0f, (ins.maxLife - ins.life) * 1.5f));
+        if (fade <= 0.02f) continue;
+
+        switch (ins.type) {
+            case INSECT_BUTTERFLY: {
+                float flap = 0.25f + 0.75f * fabsf(sinf(ins.phase));
+                uint16_t col = lerp565(BF_COLS[ins.colorIdx & 3], rgb565(90, 96, 116), nightBlend * 0.65f);
+                fillEllipseRot(fb, W, H, ins.x - 3.6f * s * flap, ins.y - 2.0f * s, 4.4f * s * flap, 3.2f * s, -0.35f, col, 0.92f * fade);
+                fillEllipseRot(fb, W, H, ins.x + 3.6f * s * flap, ins.y - 2.0f * s, 4.4f * s * flap, 3.2f * s,  0.35f, col, 0.92f * fade);
+                fillEllipseRot(fb, W, H, ins.x - 2.6f * s * flap, ins.y + 1.8f * s, 3.0f * s * flap, 2.2f * s,  0.25f, col, 0.85f * fade);
+                fillEllipseRot(fb, W, H, ins.x + 2.6f * s * flap, ins.y + 1.8f * s, 3.0f * s * flap, 2.2f * s, -0.25f, col, 0.85f * fade);
+                drawLineBlend(fb, W, H, ins.x, ins.y - 2.8f * s, ins.x, ins.y + 3.2f * s, rgb565(34, 28, 24), fade, fmaxf(1.0f, 1.2f * s));
+                break;
+            }
+            case INSECT_LADYBUG: {
+                uint16_t red = rgb565(228, 42, 42), blk = rgb565(24, 22, 24);
+                fillCircleBlend(fb, W, H, ins.x, ins.y, 3.6f * s, red, fade);
+                fillCircleBlend(fb, W, H, ins.x + ins.dir * 3.0f * s, ins.y, 1.8f * s, blk, fade);
+                fillCircleBlend(fb, W, H, ins.x - 1.1f * s, ins.y - 1.0f * s, 0.85f * s, blk, fade);
+                fillCircleBlend(fb, W, H, ins.x + 0.6f * s, ins.y + 1.1f * s, 0.85f * s, blk, fade);
+                fillCircleBlend(fb, W, H, ins.x - 1.4f * s, ins.y + 1.2f * s, 0.75f * s, blk, fade);
+                break;
+            }
+            case INSECT_BEETLE: { // カブトムシ (glossy dark mahogany + iconic curved horn!)
+                uint16_t shell = rgb565(76, 36, 22), hi = rgb565(132, 74, 48);
+                fillEllipseRot(fb, W, H, ins.x, ins.y, 3.8f * s, 5.4f * s, 0, shell, fade);
+                fillCircleBlend(fb, W, H, ins.x - 1.0f * s, ins.y - 1.2f * s, 1.3f * s, hi, 0.55f * fade);
+                // Iconic Y-shaped rhinoceros beetle horn pointing up!
+                drawLineBlend(fb, W, H, ins.x, ins.y - 4.5f * s, ins.x, ins.y - 10.2f * s, shell, fade, fmaxf(1.4f, 1.8f * s));
+                drawLineBlend(fb, W, H, ins.x, ins.y - 9.6f * s, ins.x - 2.2f * s, ins.y - 11.4f * s, shell, fade, fmaxf(1.1f, 1.3f * s));
+                drawLineBlend(fb, W, H, ins.x, ins.y - 9.6f * s, ins.x + 2.2f * s, ins.y - 11.4f * s, shell, fade, fmaxf(1.1f, 1.3f * s));
+                break;
+            }
+            case INSECT_STAG: { // クワガタ (glossy obsidian black + twin curved pincers!)
+                uint16_t blk = rgb565(26, 24, 30), hi = rgb565(88, 92, 108);
+                fillEllipseRot(fb, W, H, ins.x, ins.y, 3.6f * s, 5.2f * s, 0, blk, fade);
+                fillCircleBlend(fb, W, H, ins.x - 1.0f * s, ins.y - 1.0f * s, 1.2f * s, hi, 0.5f * fade);
+                // Twin curved stag pincers!
+                drawLineBlend(fb, W, H, ins.x - 1.4f * s, ins.y - 4.6f * s, ins.x - 3.2f * s, ins.y - 8.6f * s, blk, fade, fmaxf(1.2f, 1.5f * s));
+                drawLineBlend(fb, W, H, ins.x - 3.2f * s, ins.y - 8.6f * s, ins.x - 1.2f * s, ins.y - 10.6f * s, blk, fade, fmaxf(1.1f, 1.3f * s));
+                drawLineBlend(fb, W, H, ins.x + 1.4f * s, ins.y - 4.6f * s, ins.x + 3.2f * s, ins.y - 8.6f * s, blk, fade, fmaxf(1.2f, 1.5f * s));
+                drawLineBlend(fb, W, H, ins.x + 3.2f * s, ins.y - 8.6f * s, ins.x + 1.2f * s, ins.y - 10.6f * s, blk, fade, fmaxf(1.1f, 1.3f * s));
+                break;
+            }
+            case INSECT_CICADA: { // セミ (perched on trunk with translucent vibrating wings!)
+                float vib = sinf(ins.phase * 5.0f) * 0.9f * s;
+                fillEllipseRot(fb, W, H, ins.x, ins.y, 2.8f * s, 5.0f * s, 0, rgb565(74, 52, 34), fade);
+                fillEllipseRot(fb, W, H, ins.x - 2.6f * s - vib, ins.y + 1.5f * s, 2.2f * s, 5.8f * s,  0.22f, rgb565(188, 174, 146), 0.65f * fade);
+                fillEllipseRot(fb, W, H, ins.x + 2.6f * s + vib, ins.y + 1.5f * s, 2.2f * s, 5.8f * s, -0.22f, rgb565(188, 174, 146), 0.65f * fade);
+                break;
+            }
+            case INSECT_GRASSHOPPER: { // バッタ (bright green body + angled jumping hind legs!)
+                uint16_t grn = lerp565(rgb565(112, 208, 62), rgb565(42, 92, 34), nightBlend * 0.65f);
+                fillEllipseRot(fb, W, H, ins.x, ins.y - 2.5f * s, 5.6f * s, 2.1f * s, -0.1f * ins.dir, grn, fade);
+                // Bent hind jumping leg
+                drawLineBlend(fb, W, H, ins.x - ins.dir * 2.0f * s, ins.y - 2.0f * s, ins.x - ins.dir * 5.0f * s, ins.y - 6.8f * s, grn, fade, fmaxf(1.2f, 1.5f * s));
+                drawLineBlend(fb, W, H, ins.x - ins.dir * 5.0f * s, ins.y - 6.8f * s, ins.x - ins.dir * 7.2f * s, ins.y, grn, fade, fmaxf(1.0f, 1.3f * s));
+                drawLineBlend(fb, W, H, ins.x + ins.dir * 4.5f * s, ins.y - 3.5f * s, ins.x + ins.dir * 8.0f * s, ins.y - 6.2f * s, grn, fade, 1.0f);
+                break;
+            }
+            case INSECT_CRICKET:
+            case INSECT_SUZUMUSHI: { // コオロギ / 鈴虫 (singing with gentle shimmering acoustic aura!)
+                uint16_t col = (ins.type == INSECT_SUZUMUSHI) ? rgb565(46, 38, 36) : rgb565(82, 54, 34);
+                bool singing = (ins.chirpTimer < 0.0f);
+                fillEllipseRot(fb, W, H, ins.x, ins.y - 2.2f * s, 4.4f * s, 2.2f * s, 0, col, fade);
+                drawLineBlend(fb, W, H, ins.x + ins.dir * 3.5f * s, ins.y - 3.0f * s, ins.x + ins.dir * 9.0f * s, ins.y - 7.0f * s, col, 0.8f * fade, 1.0f);
+                if (singing) {
+                    float ring = fmodf(ins.phase * 0.5f, 1.0f);
+                    fillGlowAdd(fb, W, H, ins.x, ins.y - 3.0f * s, (4.0f + ring * 10.0f) * s, 160, 235, 255, (1.0f - ring) * 0.28f * fade);
+                }
+                break;
+            }
+        }
+    }
+}
+
+void NatureScene::drawSnowman(uint16_t* fb) {
+    if (!snowman.active || snowman.stage == 0) return; // Nothing drawn until Parent & Child actually start rolling snow!
+    float mp = constrain(snowman.meltProgress, 0.0f, 1.0f);
+    float rem = 1.0f - mp;
+    if (rem <= 0.02f) return;
+
+    float s = snowman.scale;
+    float x = snowman.x, y = snowman.y;
+    uint16_t snowCol  = lerp565(rgb565(250, 252, 255), rgb565(174, 196, 222), nightBlend * 0.72f);
+    uint16_t shadeCol = lerp565(rgb565(204, 220, 238), rgb565(112, 134, 166), nightBlend * 0.74f);
+    uint16_t puddleC  = lerp565(rgb565(132, 186, 228), rgb565(46, 72, 108), nightBlend * 0.72f);
+    static const uint16_t SCARF_COLS[3] = { rgb565(222, 54, 58), rgb565(52, 132, 214), rgb565(56, 174, 106) };
+    uint16_t scarfCol = lerp565(SCARF_COLS[snowman.scarfColorIdx % 3], rgb565(42, 36, 48), nightBlend * 0.55f);
+
+    // STAGE 1 & 2: Physically rolling two separate snowballs, then lifting head snowball onto base!
+    if (snowman.stage == 1 || snowman.stage == 2) {
+        // Bottom snowball rolled by Parent (with subtle rotating snow-texture dimple so you SEE it rolling!)
+        float bx = snowman.botX;
+        float br = snowman.botR;
+        float by = y - br * 0.90f;
+        fillEllipseRot(fb, W, H, bx, y + 0.6f * s, br * 0.95f, br * 0.24f, 0, rgb565(18, 30, 38), 0.25f);
+        fillCircleBlend(fb, W, H, bx + 0.7f * s, by + 0.7f * s, br, shadeCol, 0.96f);
+        fillCircleBlend(fb, W, H, bx, by, br * 0.96f, snowCol, 1.0f);
+        if (snowman.stage == 1) {
+            float dx = cosf(snowman.botRollAng) * br * 0.45f;
+            float dy = sinf(snowman.botRollAng) * br * 0.45f;
+            fillCircleBlend(fb, W, H, bx + dx, by + dy, fmaxf(1.2f, br * 0.16f), shadeCol, 0.55f);
+        }
+
+        // Smaller head snowball rolled by Child (and lifted in an arc during Stage 2!)
+        float hx = snowman.headX;
+        float hy = snowman.headY;
+        float hr = snowman.headR;
+        if (snowman.stage == 1) {
+            fillEllipseRot(fb, W, H, hx, y + 0.6f * s, hr * 0.95f, hr * 0.24f, 0, rgb565(18, 30, 38), 0.25f);
+        }
+        fillCircleBlend(fb, W, H, hx + 0.5f * s, hy + 0.5f * s, hr, shadeCol, 0.96f);
+        fillCircleBlend(fb, W, H, hx, hy, hr * 0.96f, snowCol, 1.0f);
+        if (snowman.stage == 1) {
+            float dx = cosf(snowman.headRollAng) * hr * 0.45f;
+            float dy = sinf(snowman.headRollAng) * hr * 0.45f;
+            fillCircleBlend(fb, W, H, hx + dx, hy + dy, fmaxf(1.0f, hr * 0.16f), shadeCol, 0.55f);
+        }
+        return;
+    }
+
+    // STAGE 3 & 4: Stacked snowman being decorated step-by-step, then persisting & slowly melting!
+    // 1. Expanding meltwater puddle beneath snowman as meltProgress increases!
+    if (mp > 0.05f) {
+        float pudRx = (6.0f + mp * 18.0f) * s;
+        float pudRy = (1.6f + mp * 3.8f) * s;
+        float pudA  = constrain((mp - 0.05f) * 1.4f, 0.0f, 0.65f) * fminf(1.0f, rem * 3.0f);
+        fillEllipseRot(fb, W, H, x, y + 0.8f * s, pudRx, pudRy, 0, puddleC, pudA);
+    }
+
+    // 2. Plump bottom snowball (flattens & slumps smoothly as it melts!)
+    float botRx = 9.6f * (0.35f + 0.65f * rem) * (1.0f + mp * 0.28f) * s;
+    float botRy = 8.8f * (0.20f + 0.80f * rem) * s;
+    float botY = y - botRy * 0.88f;
+    fillEllipseRot(fb, W, H, x + 0.8f * s, botY + 0.8f * s, botRx, botRy, 0, shadeCol, 0.95f);
+    fillEllipseRot(fb, W, H, x, botY, botRx * 0.96f, botRy * 0.96f, 0, snowCol, 1.0f);
+
+    // 3. Head snowball + progressive decorations in Stage 3 (100% present in Stage 4, fading smoothly with melt)
+    if (rem > 0.16f) {
+        float headRem = constrain((rem - 0.16f) / 0.84f, 0.0f, 1.0f);
+        float headRx = 6.6f * (0.28f + 0.72f * headRem) * s;
+        float headRy = 6.2f * (0.22f + 0.78f * headRem) * s;
+        float tiltX = mp * 2.8f * s;
+        float headX = x + tiltX;
+        float headY = botY - botRy * 0.78f - headRy * 0.65f;
+
+        fillEllipseRot(fb, W, H, headX + 0.6f * s, headY + 0.6f * s, headRx, headRy, 0, shadeCol, 0.95f);
+        fillEllipseRot(fb, W, H, headX, headY, headRx * 0.95f, headRy * 0.95f, 0, snowCol, 1.0f);
+
+        float decStep = (snowman.stage == 4) ? 1.0f : snowman.stageT;
+        uint16_t coal = rgb565(34, 30, 32);
+        uint16_t twig = rgb565(102, 68, 44);
+
+        // Step A (0.05..0.38): Scarf + coal eyes & buttons
+        if (decStep > 0.05f) {
+            float a1 = constrain((decStep - 0.05f) / 0.25f, 0.0f, 1.0f) * headRem;
+            float neckY = headY + headRy * 0.85f;
+            fillEllipseRot(fb, W, H, headX, neckY, headRx * 0.92f, 1.8f * s * headRem, 0, scarfCol, a1);
+            drawLineBlend(fb, W, H, headX + headRx * 0.45f, neckY, headX + headRx * 0.72f, neckY + 5.2f * s * headRem, scarfCol, a1, fmaxf(1.6f, 2.2f * s));
+            fillCircleBlend(fb, W, H, headX - 2.0f * s * headRem, headY - 1.2f * s * headRem, fmaxf(0.9f, 1.05f * s), coal, a1);
+            fillCircleBlend(fb, W, H, headX + 2.0f * s * headRem, headY - 1.2f * s * headRem, fmaxf(0.9f, 1.05f * s), coal, a1);
+            fillCircleBlend(fb, W, H, x, botY - 2.0f * s * headRem, fmaxf(0.8f, 1.0f * s), coal, a1);
+            fillCircleBlend(fb, W, H, x, botY + 1.5f * s * headRem, fmaxf(0.8f, 1.0f * s), coal, a1);
+        }
+        // Step B (0.38..0.72): Carrot nose + twig arms
+        if (decStep > 0.38f) {
+            float a2 = constrain((decStep - 0.38f) / 0.25f, 0.0f, 1.0f) * headRem;
+            float droop = mp * 5.0f * s;
+            drawLineBlend(fb, W, H, x - botRx * 0.85f, botY - botRy * 0.25f, x - botRx * 1.55f, botY - botRy * 0.75f + droop, twig, a2, fmaxf(1.2f, 1.4f * s));
+            drawLineBlend(fb, W, H, x + botRx * 0.85f, botY - botRy * 0.25f, x + botRx * 1.55f, botY - botRy * 0.75f + droop, twig, a2, fmaxf(1.2f, 1.4f * s));
+            drawLineBlend(fb, W, H, headX, headY + 0.4f * s * headRem, headX + 3.6f * s * headRem, headY + 1.0f * s * headRem, rgb565(246, 134, 36), a2, fmaxf(1.4f, 1.8f * s));
+        }
+        // Step C (0.72..1.00): Red bucket hat on top!
+        if (decStep > 0.72f) {
+            float a3 = constrain((decStep - 0.72f) / 0.22f, 0.0f, 1.0f) * headRem;
+            float hatAng = 0.14f + mp * 0.65f;
+            float hx = headX + sinf(hatAng) * 2.5f * s;
+            float hy = headY - headRy * 0.92f;
+            fillEllipseRot(fb, W, H, hx, hy, headRx * 0.72f, 3.6f * s * headRem, hatAng, rgb565(212, 62, 68), a3);
+        }
+    }
+}
+
+void NatureScene::drawUfoAndAlien(uint16_t* fb) {
+    if (!ufo.active) return;
+    float s = S;
+
+    // 1. Glowing Translucent Yellow Tractor Beam ("ういーん")
+    if (ufo.beamAlpha > 0.02f) {
+        float ba = ufo.beamAlpha * ufo.beamFlicker;
+        float topY = ufo.y + 12.0f * s;
+        float botY = house.y + 6.0f * s;
+        float topHalfW = 14.0f * s;
+        float botHalfW = 54.0f * s;
+        float bx[4] = { ufo.x - topHalfW, ufo.x + topHalfW, ufo.x + botHalfW, ufo.x - botHalfW };
+        float by[4] = { topY, topY, botY, botY };
+        fillPolygonBlend(fb, W, H, bx, by, 4, rgb565(255, 242, 118), ba * 0.34f);
+        // Inner brighter core beam
+        float ix[4] = { ufo.x - topHalfW * 0.55f, ufo.x + topHalfW * 0.55f, ufo.x + botHalfW * 0.52f, ufo.x - botHalfW * 0.52f };
+        fillPolygonBlend(fb, W, H, ix, by, 4, rgb565(255, 252, 185), ba * 0.24f);
+        // Animated floating light rings moving along the beam!
+        for (int k = 0; k < 4; ++k) {
+            float dirSign = (ufo.phase == 4 || ufo.isAbductionScare) ? -1.0f : 1.0f;
+            float prog = fmodf(ufo.lightPhase * 0.22f * dirSign + k * 0.25f + 4.0f, 1.0f);
+            float ry = topY + (botY - topY) * prog;
+            float rw = topHalfW + (botHalfW - topHalfW) * prog;
+            drawLineBlend(fb, W, H, ufo.x - rw * 0.85f, ry, ufo.x + rw * 0.85f, ry, rgb565(255, 255, 200), ba * 0.45f, fmaxf(1.4f, 2.0f * s));
+        }
+        // Bright yellow spotlight pool on the meadow ground!
+        fillEllipseRot(fb, W, H, ufo.x, house.y + 2.0f * s, botHalfW * 0.92f, 9.0f * s, 0, rgb565(255, 244, 132), ba * 0.42f);
+    }
+
+    // 2. Classic Iconic "Grey Alien" Visitor (slender pale silver-grey body, big teardrop head, large slanted glossy black almond eyes!)
+    if (ufo.alienAlpha > 0.02f) {
+        float ax = ufo.alienX;
+        float ay = ufo.alienY - ufo.alienJumpY;
+        float aa = ufo.alienAlpha;
+        float as = 1.72f * s;
+        uint16_t greySkin  = rgb565(196, 206, 212);
+        uint16_t greyShade = rgb565(142, 154, 164);
+        uint16_t greyHi    = rgb565(228, 236, 242);
+        uint16_t eyeBlk    = rgb565(10, 12, 16);
+
+        // Ground shadow when on meadow
+        if (ufo.phase == 3) {
+            fillEllipseRot(fb, W, H, ax, house.y + 1.0f * s, 5.5f * as, 1.6f * as, 0, rgb565(16, 28, 18), 0.35f * aa);
+        }
+
+        // Slender, graceful long alien legs!
+        float legStep = (ufo.phase == 3) ? sinf(ufo.phaseTimer * 5.2f) * 1.4f * as : 0.0f;
+        drawLineBlend(fb, W, H, ax - 1.5f * as, ay - 7.8f * as, ax - 2.4f * as - legStep, ay, greyShade, aa, fmaxf(1.3f, 1.6f * as));
+        drawLineBlend(fb, W, H, ax + 1.5f * as, ay - 7.8f * as, ax + 2.4f * as + legStep, ay, greySkin,  aa, fmaxf(1.3f, 1.6f * as));
+
+        // Long slender arms waving playfully with 3-fingered hands!
+        float wave = sinf(ufo.lightPhase * 2.1f) * 3.4f * as;
+        float lHandX = ax - 7.6f * as, lHandY = ay - 11.2f * as + wave;
+        float rHandX = ax + 7.6f * as, rHandY = ay - 14.8f * as - wave;
+        drawLineBlend(fb, W, H, ax - 2.6f * as, ay - 13.0f * as, ax - 5.2f * as, ay - 11.0f * as + wave * 0.4f, greyShade, aa, fmaxf(1.2f, 1.4f * as));
+        drawLineBlend(fb, W, H, ax - 5.2f * as, ay - 11.0f * as + wave * 0.4f, lHandX, lHandY, greySkin, aa, fmaxf(1.1f, 1.3f * as));
+        drawLineBlend(fb, W, H, ax + 2.6f * as, ay - 13.0f * as, ax + 5.4f * as, ay - 13.2f * as - wave * 0.4f, greySkin, aa, fmaxf(1.2f, 1.4f * as));
+        drawLineBlend(fb, W, H, ax + 5.4f * as, ay - 13.2f * as - wave * 0.4f, rHandX, rHandY, greySkin, aa, fmaxf(1.1f, 1.3f * as));
+        fillCircleBlend(fb, W, H, lHandX, lHandY, 1.0f * as, greySkin, aa);
+        fillCircleBlend(fb, W, H, rHandX, rHandY, 1.0f * as, greySkin, aa);
+
+        // Slender tapered alien torso + thin neck!
+        float txA[4] = { ax - 2.8f * as, ax + 2.8f * as, ax + 1.7f * as, ax - 1.7f * as };
+        float tyA[4] = { ay - 13.8f * as, ay - 13.8f * as, ay - 7.2f * as, ay - 7.2f * as };
+        fillPolygonBlend(fb, W, H, txA, tyA, 4, greyShade, aa);
+        fillEllipseRot(fb, W, H, ax, ay - 10.6f * as, 2.3f * as, 3.2f * as, 0, greySkin, aa * 0.85f);
+        drawLineBlend(fb, W, H, ax, ay - 13.8f * as, ax, ay - 16.4f * as, greyShade, aa, fmaxf(1.2f, 1.5f * as));
+
+        // Iconic oversized inverted-teardrop "Grey Alien" head (broad smooth dome + narrow tapered chin!)
+        float headY = ay - 20.6f * as;
+        fillEllipseRot(fb, W, H, ax, headY - 1.1f * as, 5.2f * as, 4.4f * as, 0, greySkin, aa); // broad domed cranium
+        float chinX[3] = { ax - 4.7f * as, ax + 4.7f * as, ax };
+        float chinY[3] = { headY - 0.2f * as, headY - 0.2f * as, headY + 4.8f * as };
+        fillPolygonBlend(fb, W, H, chinX, chinY, 3, greySkin, aa); // classic pointed tapered chin!
+        fillCircleBlend(fb, W, H, ax, headY + 4.0f * as, 1.4f * as, greySkin, aa); // soft rounded chin tip
+        // Soft metallic forehead sheen
+        fillEllipseRot(fb, W, H, ax - 1.4f * as, headY - 3.2f * as, 2.2f * as, 1.1f * as, -0.2f, greyHi, aa * 0.65f);
+
+        // Signature large slanted glossy pitch-black almond eyes + crisp specular highlights!
+        fillEllipseRot(fb, W, H, ax - 2.15f * as, headY + 0.35f * as, 1.95f * as, 1.25f * as,  0.46f, eyeBlk, aa);
+        fillEllipseRot(fb, W, H, ax + 2.15f * as, headY + 0.35f * as, 1.95f * as, 1.25f * as, -0.46f, eyeBlk, aa);
+        fillCircleBlend(fb, W, H, ax - 2.7f * as, headY - 0.15f * as, 0.55f * as, rgb565(255, 255, 255), aa * 0.92f);
+        fillCircleBlend(fb, W, H, ax + 1.6f * as, headY - 0.15f * as, 0.55f * as, rgb565(255, 255, 255), aa * 0.92f);
+        // Subtle tiny slit mouth
+        drawLineBlend(fb, W, H, ax - 0.9f * as, headY + 3.0f * as, ax + 0.9f * as, headY + 3.0f * as, rgb565(88, 98, 108), aa * 0.8f, fmaxf(0.8f, 0.9f * as));
+    }
+
+    // 3. Classic Metallic Saucer UFO with Glowing Cyan Dome & Spinning Colorful Rim Lights!
+    float ux = ufo.x, uy = ufo.y;
+    fillGlowAdd(fb, W, H, ux, uy + 4.0f * s, 54.0f * s, 120, 235, 255, 0.28f);
+    // Cyan glass dome
+    fillUpperSemiCircle(fb, W, H, ux, uy - 2.0f * s, 22.0f * s, rgb565(132, 232, 255), 0.88f);
+    fillCircleBlend(fb, W, H, ux - 7.0f * s, uy - 12.0f * s, 5.0f * s, rgb565(235, 252, 255), 0.72f);
+    // Metallic saucer body (two-tone silver + underside shadow)
+    fillEllipseRot(fb, W, H, ux, uy + 4.0f * s, 44.0f * s, 11.5f * s, ufo.tilt, rgb565(108, 122, 142), 1.0f);
+    fillEllipseRot(fb, W, H, ux, uy + 1.5f * s, 42.0f * s, 9.0f * s,  ufo.tilt, rgb565(198, 210, 226), 1.0f);
+    // Underside emitter lens
+    fillEllipseRot(fb, W, H, ux, uy + 11.5f * s, 14.0f * s, 4.0f * s, ufo.tilt,
+                   ufo.beamAlpha > 0.05f ? rgb565(255, 248, 150) : rgb565(140, 220, 240), 0.95f);
+    // Rotating colorful rim lights!
+    static const uint16_t RIM_COLS[4] = {
+        rgb565(255, 92, 118), rgb565(255, 232, 82), rgb565(82, 246, 178), rgb565(96, 198, 255)
+    };
+    for (int i = 0; i < 6; ++i) {
+        float ang = fmodf(ufo.lightPhase * 0.55f + i * (3.14159f / 3.0f), 6.2831853f);
+        if (sinf(ang) < -0.15f) continue; // front side of saucer
+        float lx = ux + cosf(ang) * 34.0f * s;
+        float ly = uy + 2.5f * s + sinf(ang) * 4.5f * s + cosf(ang) * sinf(ufo.tilt) * 34.0f * s;
+        fillCircleBlend(fb, W, H, lx, ly, 3.0f * s, RIM_COLS[i & 3], 0.98f);
+    }
+}
