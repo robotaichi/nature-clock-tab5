@@ -746,16 +746,17 @@ void UiManager::drawSceneClock(M5Canvas& canvas, const SystemTelemetry& tel) {
             else if (wifiOk)                                 wifi565 = rgb565(74, 222, 128);
             else if (hasSsid)                                wifi565 = rgb565(56, 189, 248);
 
-            float wx = (float)(curLeftX - (int)(8 * U));
-            float wy = (float)(by + bh - (int)(3.0f * U));
+            // Exact optical vertical centering with battery ([by .. by+bh], center = by + bh*0.5)!
+            float wx = (float)curLeftX - 7.5f * U;
+            float wy = (float)by + (float)bh * 0.5f + 3.8f * U;
             uint16_t sh565 = rgb565(16, 22, 32);
             float wThick = fmaxf(1.4f, 1.8f * U);
             fillCircleBlend(fb, cw, ch, wx + 1.0f, wy + 1.0f, fmaxf(1.2f, 1.6f * U), sh565, 0.7f * uiAlpha);
-            drawFastArc(wx + 1.0f, wy + 1.0f, 5.2f * U, 225.0f, 315.0f, sh565, wThick);
-            drawFastArc(wx + 1.0f, wy + 1.0f, 9.2f * U, 225.0f, 315.0f, sh565, wThick);
+            drawFastArc(wx + 1.0f, wy + 1.0f, 5.6f * U, 225.0f, 315.0f, sh565, wThick);
+            drawFastArc(wx + 1.0f, wy + 1.0f, 10.2f * U, 225.0f, 315.0f, sh565, wThick);
             fillCircleBlend(fb, cw, ch, wx, wy, fmaxf(1.2f, 1.6f * U), wifi565, uiAlpha);
-            drawFastArc(wx, wy, 5.2f * U, 225.0f, 315.0f, wifi565, wThick);
-            drawFastArc(wx, wy, 9.2f * U, 225.0f, 315.0f, wifi565, wThick);
+            drawFastArc(wx, wy, 5.6f * U, 225.0f, 315.0f, wifi565, wThick);
+            drawFastArc(wx, wy, 10.2f * U, 225.0f, 315.0f, wifi565, wThick);
             if (!hasSsid && wst != WIFI_SCANNING) {
                 drawLineBlend(fb, cw, ch, wx - 7.0f * U, wy - 9.0f * U, wx + 7.0f * U, wy + 1.0f * U, rgb565(203, 213, 225), uiAlpha, fmaxf(1.1f, 1.2f * U));
             }
