@@ -571,11 +571,11 @@ void UiManager::drawSceneClock(M5Canvas& canvas, const SystemTelemetry& tel) {
         uint32_t shCol = 0x0C1016U;
         int cx = cw / 2;
 
-        // 1. Ultra-Crisp 8-bit Antialiased Date (subtly enlarged ~8% for comfortable reading!)
+        // 1. Ultra-Crisp 8-bit Antialiased Date
         uint32_t tc0 = micros();
-        int dateY = (int)(76 * U);
+        int dateY = (int)(70 * U);
         if (!drawSmoothClockText(fb, cw, ch, CLOCK_SUB_FONT, g_dateCache, dateStr,
-                                 cx, dateY, 0.54f * U, cw * 0.80f, uiAlpha,
+                                 cx, dateY, 0.57f * U, cw * 0.84f, uiAlpha,
                                  1.5f * U, 2.2f * U, 145)) {
             const lgfx::IFont* dateFont = (cw >= 960) ? (const lgfx::IFont*)&fonts::lgfxJapanGothicP_40
                                                       : (const lgfx::IFont*)&fonts::lgfxJapanGothicP_32;
@@ -593,14 +593,14 @@ void UiManager::drawSceneClock(M5Canvas& canvas, const SystemTelemetry& tel) {
         uint32_t tc1 = micros();
 
         // 2. Ultra-High-Res Per-Glyph Cached Clock Time (ZERO per-second resampling spikes, single-pass composite!)
-        int timeY = (int)(170 * U);
+        int timeY = (int)(166 * U);
         if (!drawSmoothTimeCached(fb, cw, ch, timeStr,
-                                  cx, timeY, 0.64f * U, cw * 0.84f, uiAlpha,
-                                  2.6f * U, 3.6f * U, 155)) {
+                                  cx, timeY, 0.72f * U, cw * 0.90f, uiAlpha,
+                                  2.8f * U, 3.8f * U, 155)) {
             canvas.setFont(&fonts::DejaVu72);
             canvas.setTextSize(1.0f, 1.0f);
             int baseTimeW = max(1, (int)canvas.textWidth(timeStr));
-            float timeScale = fminf(2.02f * U, (cw * 0.82f) / (float)baseTimeW);
+            float timeScale = fminf(2.26f * U, (cw * 0.88f) / (float)baseTimeW);
             canvas.setTextSize(timeScale, timeScale);
             canvas.setTextDatum(middle_center);
             canvas.setTextColor(shCol);
@@ -611,9 +611,9 @@ void UiManager::drawSceneClock(M5Canvas& canvas, const SystemTelemetry& tel) {
         uint32_t tc2 = micros();
 
         // 3. Ultra-Crisp Cached City + Real-Time Weather/Temp (NEVER re-rasterizes Flash font per frame!)
-        int cityY = (int)(264 * U);
+        int cityY = (int)(266 * U);
         if (!drawSmoothClockText(fb, cw, ch, CLOCK_SUB_FONT, g_cityCache, cityLine,
-                                 cx, cityY, 0.46f * U, cw * 0.82f, uiAlpha,
+                                 cx, cityY, 0.48f * U, cw * 0.86f, uiAlpha,
                                  1.4f * U, 2.0f * U, 145)) {
             // Fast 1-line cached 4:4 fallback for any Japanese city/weather character missing from CLOCK_SUB_FONT!
             static uint8_t* s_cityPackBuf = nullptr;
