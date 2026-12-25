@@ -70,7 +70,7 @@ void NatureScene::init(int w, int h) {
         sinLut[i] = sinf((float)i * (6.2831853f / 1024.0f));
     }
     precomputeTerrain();
-    precomputeTree(W * 0.90f, H * 0.60f, 1.55f * S);
+    precomputeTree(W * 0.91f, H * 0.60f, 1.55f * S);
 
     stars.clear();
     stars.reserve(150);
@@ -99,13 +99,20 @@ void NatureScene::init(int w, int h) {
         moonPhase = 0.25f;
     }
 
-    house.x = W * 0.74f;
-    house.y = H * 0.65f;
-    house.scale = 1.45f * S;
+    house.x = W * 0.72f;
+    house.y = H * 0.675f;
+    house.scale = 1.65f * S;
     house.doorOpen = 0.0f;
     house.bedTime = frand(21.0f, 24.0f);
     house.wakeTime = frand(4.0f, 6.0f);
     house.residents.clear();
+    resetSnowZones(0.0f);
+
+    // Initialize 3 natural lawn puddles (appear smoothly during & right after rain!)
+    puddles[0] = { W * 0.44f, H * 0.735f, 26.0f * S, 6.8f * S, 0.0f, 0.0f };
+    puddles[1] = { W * 0.28f, H * 0.765f, 20.0f * S, 5.4f * S, 0.0f, 2.1f };
+    puddles[2] = { W * 0.59f, H * 0.720f, 17.0f * S, 4.6f * S, 0.0f, 4.2f };
+    puddleLevel = 0.0f;
 
     grassBlades.clear();
     // Keep blade count ~240-270 across ALL resolutions (scales blade thickness smoothly -> 2.5x faster at HD!)
@@ -150,35 +157,32 @@ void NatureScene::precomputeTerrain() {
 
     sampleBezierCurve(0, H * 0.6f, W * 0.3f, H * 0.5f, W * 0.7f, H * 0.65f, (float)W, H * 0.55f, hillBackY, H);
     sampleBezierCurve(0, H * 0.75f, W * 0.4f, H * 0.65f, W * 0.6f, H * 0.8f, (float)W, H * 0.7f, hillFrontY, H);
-    sampleBezierCurve(W * 0.1f, H * 0.6f, W * 0.3f, H * 0.25f, W * 0.5f, H * 0.25f, W * 0.7f, H * 0.6f, mtn1Y, (int)(H * 0.6f) + 1);
-    sampleBezierCurve(W * 0.05f, H * 0.6f, W * 0.2f, H * 0.4f, W * 0.35f, H * 0.4f, W * 0.5f, H * 0.6f, mtn2Y, (int)(H * 0.6f) + 1);
+    // Single majestic snow-capped mountain (removed the smaller left mountain for a grander horizon!)
+    sampleBezierCurve(W * 0.06f, H * 0.6f, W * 0.26f, H * 0.23f, W * 0.46f, H * 0.23f, W * 0.66f, H * 0.6f, mtn1Y, (int)(H * 0.6f) + 1);
+    for (int i = 0; i < W; ++i) mtn2Y[i] = H + 10;
 
     int mtnBaseY = (int)(H * 0.6f);
-    int m1x0 = (int)(W * 0.1f),  m1x1 = (int)(W * 0.7f);
-    int m2x0 = (int)(W * 0.05f), m2x1 = (int)(W * 0.5f);
-    float m1PeakX = W * 0.40f;
-    float m2PeakX = W * 0.275f;
+    int m1x0 = (int)(W * 0.06f), m1x1 = (int)(W * 0.66f);
+    float m1PeakX = W * 0.36f;
 
-    // Organic jagged alpine snowline + sunlit/shaded ridge topography per column (precomputed once = ZERO runtime cost!)
+    // Natural organic alpine snowdrifts & subtle gully/ridge shading (ZERO unnatural half-split down the peak!)
     // Layers:
     //  0: back hill
-    //  1: mtn1 sunlit rock, 2: mtn1 shaded rock, 3: mtn1 frost/dappled snow transition, 4: mtn1 sunlit snow, 5: mtn1 shaded snow
-    //  6: mtn2 sunlit rock, 7: mtn2 shaded rock, 8: mtn2 frost/dappled snow transition, 9: mtn2 sunlit snow, 10: mtn2 shaded snow
-    // 11: front hill
-    static float ridgeNoise1[SCREEN_W], ridgeNoise2[SCREEN_W];
-    static int16_t snow1Line[SCREEN_W], snow2Line[SCREEN_W];
+    //  1: mtn1 sunlit rock, 2: mtn1 soft-shaded rock rib, 3: mtn1 feathered frost-rock blend,
+    //  4: mtn1 bright alpine snow, 5: mtn1 soft gully/contour snow shade
+    //  11: front hill
+    static float ridgeNoise1[SCREEN_W];
+    static float gullyWave1[SCREEN_W];
+    static int16_t snow1Line[SCREEN_W];
     for (int x = 0; x < W; ++x) {
         float fx = (float)x / S;
-        // Multi-octave organic gully/ridge waves so snow fingers reach down gullies while rocky ribs poke up!
-        float n1 = sinf(fx * 0.028f + 0.4f) * 14.0f + sinf(fx * 0.071f + 1.9f) * 8.5f + cosf(fx * 0.155f) * 4.5f;
-        float n2 = sinf(fx * 0.036f + 2.2f) * 11.0f + cosf(fx * 0.088f + 0.7f) * 6.5f + sinf(fx * 0.19f) * 3.5f;
+        // Multi-octave organic alpine snow fingers reaching naturally down gullies across the whole face!
+        float n1 = sinf(fx * 0.022f + 0.5f) * 15.0f + sinf(fx * 0.058f + 1.8f) * 9.5f
+                 + cosf(fx * 0.128f + 0.4f) * 5.0f + sinf(fx * 0.24f) * 2.5f;
         ridgeNoise1[x] = n1;
-        ridgeNoise2[x] = n2;
-        // Organic snowline slopes slightly lower on the cooler shaded right side & dips into gullies
-        float shadeBias1 = ((float)x > m1PeakX) ? 10.0f : -4.0f;
-        float shadeBias2 = ((float)x > m2PeakX) ?  8.0f : -3.0f;
-        snow1Line[x] = (int16_t)(H * 0.475f + (n1 + shadeBias1) * S);
-        snow2Line[x] = (int16_t)(H * 0.525f + (n2 + shadeBias2) * S);
+        gullyWave1[x] = sinf(fx * 0.042f + 0.9f) + 0.55f * cosf(fx * 0.095f + 2.3f);
+        float dx1 = ((float)x - m1PeakX) / fmaxf(1.0f, (float)(m1x1 - m1x0));
+        snow1Line[x] = (int16_t)(H * 0.468f + (n1 + dx1 * 10.0f) * S);
     }
 
     firstTerrainY = H;
@@ -189,32 +193,21 @@ void NatureScene::precomputeTerrain() {
         terrainSpans[y].clear();
         bool anyTerrain = false;
         bool allTerrain = true;
+        float fy = (float)y / S;
         for (int x = 0; x < W; ++x) {
             uint8_t layer = 255;
             if (y >= hillFrontY[x]) {
                 layer = 11;
-            } else if (y <= mtnBaseY && x >= m2x0 && x <= m2x1 && y >= mtn2Y[x]) {
-                int depthFromRidge = y - mtn2Y[x];
-                // Ridge shadow undulates organically from peak down the right face
-                float ridgeSplit = m2PeakX + ridgeNoise2[x] * 1.4f * S + (float)depthFromRidge * 0.22f;
-                bool shaded = ((float)x > ridgeSplit);
-                int sLine = snow2Line[x];
-                if (y < sLine - (int)(3.0f * S)) {
-                    layer = shaded ? 10 : 9;
-                } else if (y < sLine + (int)(11.0f * S)) {
-                    layer = 8; // feathered frosted snow-rock transition band
-                } else {
-                    layer = shaded ? 7 : 6;
-                }
             } else if (y <= mtnBaseY && x >= m1x0 && x <= m1x1 && y >= mtn1Y[x]) {
-                int depthFromRidge = y - mtn1Y[x];
-                float ridgeSplit = m1PeakX + ridgeNoise1[x] * 1.8f * S + (float)depthFromRidge * 0.28f;
-                bool shaded = ((float)x > ridgeSplit);
-                int sLine = snow1Line[x];
-                if (y < sLine - (int)(3.0f * S)) {
-                    layer = shaded ? 5 : 4;
-                } else if (y < sLine + (int)(13.0f * S)) {
-                    layer = 3; // feathered frosted snow-rock transition band
+                float slopeH = (float)(y - mtn1Y[x]) / fmaxf(1.0f, (float)(mtnBaseY - mtn1Y[x]));
+                float relief = gullyWave1[x] + 0.45f * cosf(fy * 0.08f + (float)x * 0.015f);
+                float shadeScore = relief * 0.55f + (((float)x - m1PeakX) / fmaxf(1.0f, (float)(m1x1 - m1x0))) * 0.85f;
+                bool shaded = (shadeScore > 0.38f);
+                int sLine = snow1Line[x] + (int)(cosf(fy * 0.12f + (float)x * 0.035f) * 4.0f * S);
+                if (y < sLine - (int)(5.0f * S)) {
+                    layer = (shaded && slopeH > 0.18f) ? 5 : 4;
+                } else if (y < sLine + (int)(14.0f * S)) {
+                    layer = 3; // soft feathered frost-snow transition
                 } else {
                     layer = shaded ? 2 : 1;
                 }
@@ -334,24 +327,51 @@ void NatureScene::precomputeTree(float x, float y, float scale) {
         }
     }
 
-    // Encode (mask, snowMask) into compact zero-overdraw TreeSpan runs!
+    // Encode (mask, snowMask, boughIdx) into compact zero-overdraw TreeSpan runs!
+    // boughIdx: 0=crown(top), 1=left bough, 2=right bough, 3=lower bough (for real per-bough snow weight & gravity rebound!)
     for (int yy = 0; yy < bh; ++yy) {
+        int absY = yMin + yy;
         int xx = 0;
         while (xx < bw) {
             uint8_t v = mask[yy * bw + xx];
             uint8_t sv = snowMask[yy * bw + xx];
             if (v == 0) { ++xx; continue; }
+            auto calcBough = [&](int ax) -> uint8_t {
+                if (v == 1) return 0;
+                if (absY < (int)(y - 31.0f * scale)) return 0; // crown
+                if (absY > (int)(y - 17.0f * scale)) return 3; // lower boughs
+                return (ax < (int)x) ? 1 : 2;                  // left vs right upper bough
+            };
+            uint8_t bIdx = calcBough(xMin + xx);
             int sx0 = xx;
-            while (xx < bw && mask[yy * bw + xx] == v && snowMask[yy * bw + xx] == sv) ++xx;
+            while (xx < bw && mask[yy * bw + xx] == v && snowMask[yy * bw + xx] == sv && calcBough(xMin + xx) == bIdx) ++xx;
             treeSpans.push_back({
-                (int16_t)(yMin + yy),
+                (int16_t)absY,
                 (int16_t)(xMin + sx0),
                 (int16_t)(xMin + xx - 1),
                 v == 1,
                 (uint8_t)(v >= 2 ? v - 2 : 0),
-                (uint8_t)(v == 1 ? 0 : sv)
+                (uint8_t)(v == 1 ? 0 : sv),
+                bIdx
             });
         }
+    }
+}
+
+void NatureScene::resetSnowZones(float baseLoad) {
+    // 4 tree boughs + 2 second-story roof slopes with realistic individual snow capacities
+    static const float CAPS[6]  = { 0.88f, 0.84f, 0.94f, 0.90f, 0.92f, 0.96f };
+    static const float OFFX[6]  = {   0.0f, -24.0f,  20.0f, -14.0f, -30.0f,  30.0f };
+    static const float OFFY[6]  = { -38.0f, -24.0f, -24.0f, -14.0f, -92.0f, -92.0f };
+    float clamped = constrain(baseLoad, 0.0f, 0.62f); // Start safely below critical gravity overload!
+    for (int i = 0; i < 6; ++i) {
+        snowZones[i].load     = clamped * (0.85f + 0.05f * (float)(i % 3));
+        snowZones[i].capacity = CAPS[i];
+        snowZones[i].sag      = 0.0f;
+        snowZones[i].sagVel   = 0.0f;
+        snowZones[i].offX     = OFFX[i];
+        snowZones[i].offY     = OFFY[i];
+        snowZones[i].isRoof   = (i >= 4);
     }
 }
 
@@ -368,29 +388,31 @@ void NatureScene::getCelestialPosition(float hF, float rRatio, float timeOffset,
     vis = true;
 }
 
-// 15 Rich Time-of-Day Keyframes + Weather atmospheric sky overlays!
+// Realistic 4-Band Atmospheric Scattering Sky (Zenith -> Upper -> Mid Twilight Band -> Horizon Glow!)
+// Captures authentic Sunrise, Noon, Golden Hour, Crimson Sunset (夕焼け), Magic Hour (黄昏), Blue Hour & Deep Night!
 void NatureScene::updateSkyLut(float hF) {
-    struct Keyframe { float h; uint8_t tr, tg, tb; uint8_t br, bg, bb; };
-    static const Keyframe KF[] = {
-        {  0.0f,   10,  20,  32,   28,  52,  76 }, // Midnight deep indigo
-        {  3.5f,   12,  22,  38,   30,  54,  78 }, // Deep night
-        {  4.5f,   22,  32,  56,   46,  66,  98 }, // Pre-dawn blue
-        {  5.25f,  58,  64, 102,  168, 122, 134 }, // Early rose dawn
-        {  6.0f,  245,  95, 112,  255, 196, 112 }, // Sunrise coral-gold
-        {  6.75f,  96, 178, 236,  168, 224, 250 }, // Fresh early morning
-        {  8.5f,   76, 196, 244,   64, 152, 240 }, // Crisp morning
-        { 12.0f,   66, 164, 254,    8, 236, 254 }, // High noon azure
-        { 15.5f,   82, 198, 242,   54, 138, 236 }, // Clear afternoon
-        { 16.75f, 226, 146,  72,  248, 206,  92 }, // Golden hour
-        { 17.6f,  238,  86,  90,  255, 146,  96 }, // Crimson sunset
-        { 18.35f,  64,  48,  98,  158,  96, 126 }, // Violet magic hour / twilight
-        { 19.2f,   22,  32,  54,   42,  64,  92 }, // Dusk
-        { 21.0f,   14,  26,  40,   34,  62,  86 }, // Evening night
-        { 24.0f,   10,  20,  32,   28,  52,  76 }  // Midnight wrap
+    struct SkyBand { float h; uint8_t c[4][3]; }; // [0]=zenith(0%), [1]=upper(34%), [2]=mid(68%), [3]=horizon(100%)
+    static const SkyBand KF[] = {
+        {  0.00f, {{  8, 15, 28}, { 12, 22, 42}, { 18, 34, 60}, { 28, 48, 76}} }, // Midnight deep indigo
+        {  3.75f, {{ 10, 18, 34}, { 15, 26, 48}, { 22, 38, 66}, { 34, 54, 82}} }, // Pre-dawn quiet night
+        {  4.65f, {{ 18, 28, 56}, { 34, 42, 82}, { 72, 58, 96}, {122, 84,108}} }, // Astronomical dawn (indigo->rose)
+        {  5.35f, {{ 32, 50, 98}, { 88, 76,128}, {204,116,126}, {252,174,118}} }, // Early rose-gold dawn
+        {  6.05f, {{ 56,112,188}, {132,148,204}, {246,162,126}, {255,214,136}} }, // Sunrise peach & gold
+        {  6.90f, {{ 58,144,224}, { 98,178,240}, {154,212,248}, {214,236,248}} }, // Crisp early morning
+        {  9.00f, {{ 46,136,232}, { 74,168,244}, {118,204,252}, {178,228,254}} }, // Bright clear morning
+        { 12.20f, {{ 38,124,228}, { 64,162,246}, {112,202,254}, {172,226,254}} }, // High noon azure
+        { 15.20f, {{ 52,134,224}, { 88,166,236}, {146,198,240}, {210,224,230}} }, // Afternoon softening
+        { 16.40f, {{ 54,112,196}, {114,138,194}, {214,166,122}, {254,212,126}} }, // Golden hour warmth
+        { 17.25f, {{ 42, 66,132}, {116, 78,136}, {232,108, 92}, {255,176, 86}} }, // Deepening sunset (夕焼け)
+        { 17.85f, {{ 28, 42, 96}, { 94, 56,114}, {212, 84, 96}, {254,142, 82}} }, // Crimson sunset climax!
+        { 18.45f, {{ 18, 28, 68}, { 56, 42, 92}, {136, 72,110}, {214,112, 98}} }, // Magic hour / Belt of Venus (黄昏)
+        { 19.10f, {{ 14, 22, 48}, { 28, 36, 72}, { 58, 56, 94}, { 96, 76,104}} }, // Blue hour dusk (夕暮れ)
+        { 20.00f, {{ 10, 18, 34}, { 16, 28, 50}, { 26, 42, 68}, { 38, 58, 86}} }, // Evening nightfall
+        { 24.00f, {{  8, 15, 28}, { 12, 22, 42}, { 18, 34, 60}, { 28, 48, 76}} }  // Midnight wrap
     };
     const int N = sizeof(KF) / sizeof(KF[0]);
-    const Keyframe* k1 = &KF[0];
-    const Keyframe* k2 = &KF[N - 1];
+    const SkyBand* k1 = &KF[0];
+    const SkyBand* k2 = &KF[N - 1];
     for (int i = 0; i < N - 1; ++i) {
         if (hF >= KF[i].h && hF < KF[i + 1].h) {
             k1 = &KF[i];
@@ -399,53 +421,78 @@ void NatureScene::updateSkyLut(float hF) {
         }
     }
     float t = (k2->h > k1->h) ? (hF - k1->h) / (k2->h - k1->h) : 0.0f;
-    float tr = k1->tr + (k2->tr - k1->tr) * t;
-    float tg = k1->tg + (k2->tg - k1->tg) * t;
-    float tb = k1->tb + (k2->tb - k1->tb) * t;
-    float br = k1->br + (k2->br - k1->br) * t;
-    float bg = k1->bg + (k2->bg - k1->bg) * t;
-    float bb = k1->bb + (k2->bb - k1->bb) * t;
+    // Smooth cosine easing between twilight keyframes so transitions feel seamless & silky!
+    t = t * t * (3.0f - 2.0f * t);
 
-    // Subtle seasonal sky warmth/crispness
+    float band[4][3];
+    for (int b = 0; b < 4; ++b) {
+        for (int ch = 0; ch < 3; ++ch) {
+            band[b][ch] = k1->c[b][ch] + (k2->c[b][ch] - k1->c[b][ch]) * t;
+        }
+    }
+
+    // Subtle seasonal air tint
     if (activeSeason == SEASON_AUTUMN && nightBlend < 0.7f) {
-        float w = (1.0f - nightBlend) * 0.12f;
-        br += (240.0f - br) * w; bg += (195.0f - bg) * w; bb += (160.0f - bb) * w;
+        float w = (1.0f - nightBlend) * 0.14f;
+        band[2][0] += (242.0f - band[2][0]) * w; band[2][1] += (196.0f - band[2][1]) * w; band[2][2] += (158.0f - band[2][2]) * w;
+        band[3][0] += (248.0f - band[3][0]) * w; band[3][1] += (204.0f - band[3][1]) * w; band[3][2] += (162.0f - band[3][2]) * w;
     } else if (activeSeason == SEASON_WINTER && nightBlend < 0.7f) {
         float w = (1.0f - nightBlend) * 0.14f;
-        tr += (170.0f - tr) * w; tg += (200.0f - tg) * w; tb += (230.0f - tb) * w;
+        for (int b = 0; b < 4; ++b) {
+            band[b][0] += (174.0f - band[b][0]) * w;
+            band[b][1] += (204.0f - band[b][1]) * w;
+            band[b][2] += (234.0f - band[b][2]) * w;
+        }
     }
 
-    // Overcast / Cloudy tint
-    if (cloudyBlend > 0.001f) {
-        float ovTR = 110.0f * (1.0f - nightBlend * 0.72f), ovTG = 122.0f * (1.0f - nightBlend * 0.72f), ovTB = 138.0f * (1.0f - nightBlend * 0.68f);
-        float ovBR = 158.0f * (1.0f - nightBlend * 0.72f), ovBG = 168.0f * (1.0f - nightBlend * 0.72f), ovBB = 180.0f * (1.0f - nightBlend * 0.68f);
-        tr += (ovTR - tr) * cloudyBlend; tg += (ovTG - tg) * cloudyBlend; tb += (ovTB - tb) * cloudyBlend;
-        br += (ovBR - br) * cloudyBlend; bg += (ovBG - bg) * cloudyBlend; bb += (ovBB - bb) * cloudyBlend;
-    }
-    // Foggy milky sky tint
-    if (fogBlend > 0.001f) {
-        float fgTR = 155.0f * (1.0f - nightBlend * 0.65f), fgTG = 166.0f * (1.0f - nightBlend * 0.65f), fgTB = 175.0f * (1.0f - nightBlend * 0.62f);
-        float fgBR = 212.0f * (1.0f - nightBlend * 0.62f), fgBG = 220.0f * (1.0f - nightBlend * 0.62f), fgBB = 226.0f * (1.0f - nightBlend * 0.60f);
-        tr += (fgTR - tr) * fogBlend; tg += (fgTG - tg) * fogBlend; tb += (fgTB - tb) * fogBlend;
-        br += (fgBR - br) * fogBlend; bg += (fgBG - bg) * fogBlend; bb += (fgBB - bb) * fogBlend;
-    }
-    // Rain / Drizzle sky tint
-    if (rainSkyBlend > 0.001f) {
-        float rTR = 44.0f * (1.0f - nightBlend * 0.55f), rTG = 62.0f * (1.0f - nightBlend * 0.55f), rTB = 80.0f * (1.0f - nightBlend * 0.50f);
-        float rBR = 76.0f * (1.0f - nightBlend * 0.55f), rBG = 155.0f * (1.0f - nightBlend * 0.55f), rBB = 170.0f * (1.0f - nightBlend * 0.50f);
-        tr += (rTR - tr) * rainSkyBlend; tg += (rTG - tg) * rainSkyBlend; tb += (rTB - tb) * rainSkyBlend;
-        br += (rBR - br) * rainSkyBlend; bg += (rBG - bg) * rainSkyBlend; bb += (rBB - bb) * rainSkyBlend;
-    }
-    // Thunderstorm dark dramatic sky
-    if (stormSkyBlend > 0.001f) {
-        tr += (18.0f - tr) * stormSkyBlend; tg += (24.0f - tg) * stormSkyBlend; tb += (36.0f - tb) * stormSkyBlend;
-        br += (44.0f - br) * stormSkyBlend; bg += (56.0f - bg) * stormSkyBlend; bb += (74.0f - bb) * stormSkyBlend;
-    }
+    // Apply atmospheric weather overlays consistently across all 4 altitude bands!
+    auto blendAllBands = [&](float topR, float topG, float topB, float botR, float botG, float botB, float amt) {
+        if (amt <= 0.001f) return;
+        static const float POS[4] = { 0.0f, 0.34f, 0.68f, 1.0f };
+        for (int b = 0; b < 4; ++b) {
+            float p = POS[b];
+            float tr = topR + (botR - topR) * p;
+            float tg = topG + (botG - topG) * p;
+            float tb = topB + (botB - topB) * p;
+            band[b][0] += (tr - band[b][0]) * amt;
+            band[b][1] += (tg - band[b][1]) * amt;
+            band[b][2] += (tb - band[b][2]) * amt;
+        }
+    };
 
-    float invH = 1.0f / (float)(H - 1);
+    float dayF = 1.0f - nightBlend * 0.76f;
+    blendAllBands(114.0f * dayF, 122.0f * dayF, 134.0f * (1.0f - nightBlend * 0.72f),
+                  162.0f * dayF, 168.0f * dayF, 178.0f * (1.0f - nightBlend * 0.70f), cloudyBlend);
+    blendAllBands(134.0f * dayF, 144.0f * dayF, 158.0f * (1.0f - nightBlend * 0.70f),
+                  186.0f * dayF, 194.0f * dayF, 204.0f * (1.0f - nightBlend * 0.68f), snowSkyBlend);
+    blendAllBands(155.0f * (1.0f - nightBlend * 0.65f), 166.0f * (1.0f - nightBlend * 0.65f), 175.0f * (1.0f - nightBlend * 0.62f),
+                  212.0f * (1.0f - nightBlend * 0.62f), 220.0f * (1.0f - nightBlend * 0.62f), 226.0f * (1.0f - nightBlend * 0.60f), fogBlend);
+    blendAllBands( 64.0f * (1.0f - nightBlend * 0.65f),  74.0f * (1.0f - nightBlend * 0.65f),  88.0f * (1.0f - nightBlend * 0.60f),
+                  112.0f * (1.0f - nightBlend * 0.65f), 122.0f * (1.0f - nightBlend * 0.65f), 136.0f * (1.0f - nightBlend * 0.60f), rainSkyBlend);
+    blendAllBands( 18.0f,  24.0f,  36.0f,  44.0f,  56.0f,  74.0f, stormSkyBlend);
+
+    // Horizon sits naturally at H * 0.64 (where mountains meet sky), so map 4 bands smoothly across 0..H*0.68!
+    float horizonY = (float)H * 0.68f;
     for (int y = 0; y < H; ++y) {
-        float f = y * invH;
-        skyLut[y] = rgb565f(tr + (br - tr) * f, tg + (bg - tg) * f, tb + (bb - tb) * f);
+        float u = constrain((float)y / horizonY, 0.0f, 1.0f);
+        float r, g, b;
+        if (u < 0.34f) {
+            float f = u / 0.34f;
+            r = band[0][0] + (band[1][0] - band[0][0]) * f;
+            g = band[0][1] + (band[1][1] - band[0][1]) * f;
+            b = band[0][2] + (band[1][2] - band[0][2]) * f;
+        } else if (u < 0.68f) {
+            float f = (u - 0.34f) / 0.34f;
+            r = band[1][0] + (band[2][0] - band[1][0]) * f;
+            g = band[1][1] + (band[2][1] - band[1][1]) * f;
+            b = band[1][2] + (band[2][2] - band[1][2]) * f;
+        } else {
+            float f = (u - 0.68f) / 0.32f;
+            r = band[2][0] + (band[3][0] - band[2][0]) * f;
+            g = band[2][1] + (band[3][1] - band[2][1]) * f;
+            b = band[2][2] + (band[3][2] - band[2][2]) * f;
+        }
+        skyLut[y] = rgb565f(r, g, b);
     }
 }
 
@@ -459,12 +506,12 @@ void NatureScene::triggerWindGust(float strength) {
     windGustBoost = fmaxf(windGustBoost, strength);
     targetWindSpeed = fmaxf(targetWindSpeed, strength);
     if (sound) sound->triggerSfx(SFX_WIND_GUST, constrain(strength * 0.45f, 0.45f, 1.0f));
-    // Immediately shake loose a realistic flurry of leaves/petals & snow clumps from the tree!
+    // Immediately shake loose a realistic flurry of leaves/petals & push heavily loaded snow boughs!
     int leafCnt = (activeSeason == SEASON_WINTER && snowLevel > 0.35f) ? 2 : (4 + (int)(esp_random() % 4));
-    for (int i = 0; i < leafCnt && seasonalParticles.size() < 52; ++i) {
+    for (int i = 0; i < leafCnt && seasonalParticles.size() < 48; ++i) {
         SeasonalParticle sp;
         sp.kind = (activeSeason == SEASON_SPRING) ? PARTICLE_SAKURA : PARTICLE_LEAF;
-        sp.x = W * 0.90f + frand(-40.0f, 26.0f) * S;
+        sp.x = W * 0.91f + frand(-40.0f, 26.0f) * S;
         sp.y = H * 0.56f - frand(8.0f, 44.0f) * S;
         sp.vx = frand(-130.0f, -65.0f) * S * fmaxf(0.8f, strength * 0.65f);
         sp.vy = frand(-12.0f, 26.0f) * S;
@@ -476,8 +523,11 @@ void NatureScene::triggerWindGust(float strength) {
         sp.colorIdx = (uint8_t)(esp_random() % 3);
         seasonalParticles.push_back(sp);
     }
-    if (snowLevel > 0.22f) {
-        snowShedTimer = 0.0f; // Trigger immediate snow clump shedding from tree/roof!
+    // A strong gust can tip heavily-laden snow boughs past their gravity limit!
+    if (snowLevel > 0.25f) {
+        for (int i = 0; i < 6; ++i) {
+            if (snowZones[i].load > 0.55f) snowZones[i].load += strength * 0.14f;
+        }
     }
 }
 
@@ -502,33 +552,62 @@ void NatureScene::setWeather(WeatherType type, bool fromRealApi) {
 
     precipitations.clear();
 
-    // Populate clouds immediately for cloudy / partly cloudy / storm / typhoon weather
+    // Populate realistic clouds immediately for cloudy / drizzle / rain / snow / storm / typhoon!
     if (type == WEATHER_PARTLY_CLOUDY) {
         while (clouds.size() < 4) {
             spawnCloud(false, false);
             clouds.back().x = frand(0, (float)W);
         }
-    } else if (type == WEATHER_CLOUDY || type == WEATHER_THUNDERSTORM || type == WEATHER_TYPHOON) {
-        bool dark = (type == WEATHER_THUNDERSTORM || type == WEATHER_TYPHOON);
-        size_t targetClouds = (type == WEATHER_TYPHOON) ? 9 : 7;
+        for (auto& c : clouds) c.isDark = false;
+    } else if (type == WEATHER_CLOUDY || type == WEATHER_DRIZZLE || type == WEATHER_RAIN ||
+               type == WEATHER_SNOW || type == WEATHER_THUNDERSTORM || type == WEATHER_TYPHOON) {
+        bool dark = (type == WEATHER_DRIZZLE || type == WEATHER_RAIN ||
+                     type == WEATHER_THUNDERSTORM || type == WEATHER_TYPHOON);
+        size_t targetClouds = (type == WEATHER_TYPHOON || type == WEATHER_THUNDERSTORM) ? 8 : 7;
         while (clouds.size() < targetClouds) {
             spawnCloud(false, dark);
-            clouds.back().x = frand(0, (float)W);
+            clouds.back().x = frand(-40.0f * S, (float)W + 40.0f * S);
+            clouds.back().y = frand(12.0f * S, H * 0.26f);
         }
-        for (auto& c : clouds) {
+        // Spread clouds evenly across the sky so rain/overcast has proper rain-cloud coverage!
+        for (size_t ci = 0; ci < clouds.size(); ++ci) {
+            auto& c = clouds[ci];
             c.isDark = dark;
+            c.isHeart = false;
+            if (c.cloudStyle == 0) c.cloudStyle = 2;
+            c.opacity = dark ? frand(0.66f, 0.90f) : frand(0.55f, 0.80f);
             if (type == WEATHER_TYPHOON) c.speed = frand(48.0f, 82.0f) * S;
         }
     } else if (type == WEATHER_CLEAR) {
         for (auto& c : clouds) c.isDark = false;
     }
 
+    // Natural animal & wildlife response when rain starts: animals seek shelter (hurry off-screen) & insects vanish!
+    if (type == WEATHER_DRIZZLE || type == WEATHER_RAIN ||
+        type == WEATHER_THUNDERSTORM || type == WEATHER_TYPHOON) {
+        insects.clear();
+        fireflies.clear();
+        for (auto& a : animals) {
+            a.actionState = 0;
+            a.nuzzleTimer = 0.0f;
+            a.actionTimer = 99.0f;
+            a.direction = (a.x < W * 0.5f) ? -1 : 1;
+            a.baseSpeed = fmaxf(a.baseSpeed, 64.0f * S);
+        }
+        // Cozy indoor lights turn on automatically in rain!
+        house.isLightsOn = true;
+        if (house.silhouetteTimer <= 0.0f && house.residents.empty()) {
+            house.silhouetteType = (uint8_t)((esp_random() % 3) + 1);
+            house.silhouetteTimer = frand(12.0f, 24.0f);
+        }
+    }
+
     int count = 0;
-    if (type == WEATHER_DRIZZLE)           count = 45;
-    else if (type == WEATHER_RAIN)         count = 100;
-    else if (type == WEATHER_SNOW)         count = 110;
-    else if (type == WEATHER_THUNDERSTORM) count = 140;
-    else if (type == WEATHER_TYPHOON)      count = 200;
+    if (type == WEATHER_DRIZZLE)           count = 42;
+    else if (type == WEATHER_RAIN)         count = 88;
+    else if (type == WEATHER_SNOW)         count = 96;
+    else if (type == WEATHER_THUNDERSTORM) count = 120;
+    else if (type == WEATHER_TYPHOON)      count = 165;
 
     if (count > 0) {
         precipitations.reserve(count);
@@ -606,7 +685,7 @@ void NatureScene::spawnMeteorShower() {
 }
 
 void NatureScene::spawnCloud(bool forceHeart, bool dark) {
-    if (clouds.size() > 14) return;
+    if (clouds.size() > 9) return;
     CloudEnt c;
     c.isHeart = forceHeart || (!dark && frand() < 0.001f);
     c.isDark = dark;
@@ -680,8 +759,8 @@ void NatureScene::spawnCloud(bool forceHeart, bool dark) {
             };
         }
     } else {
-        // Asymmetric billowy cumulus / stratocumulus / storm bank!
-        int cnt = 8 + (int)(esp_random() % 5); // 8..12 puffs
+        // Asymmetric billowy cumulus / stratocumulus / storm bank (6..8 puffs for smooth look + fast 30fps!)
+        int cnt = 6 + (int)(esp_random() % 3); // 6..8 puffs
         c.puffCount = (uint8_t)cnt;
         float span = (c.cloudStyle == 2 || c.cloudStyle == 3) ? frand(95.0f, 165.0f) : frand(55.0f, 115.0f);
         float peakBias = frand(-0.32f, 0.32f); // Random off-center cumulus peak!
@@ -723,66 +802,148 @@ float NatureScene::getEffectiveTempC() const {
     return base + diurnal;
 }
 
-void NatureScene::spawnBirds(int countOverride, int pattern) {
-    if (birds.size() > 36) return;
+void NatureScene::spawnBirdSpecies(uint8_t species, int countOverride) {
+    if (birds.size() > 28) return;
     bool isN = (currentHourFloat < 6.0f || currentHourFloat >= 18.0f);
-    int count = (countOverride > 0) ? countOverride : ((int)(esp_random() % 5) + 1);
     bool isRight = frand() < 0.5f;
     int dir = isRight ? 1 : -1;
     float sX = isRight ? -65.0f * S : (float)W + 65.0f * S;
-    float baseSpeed = frand(55.0f, 92.0f) * S;
 
-    bool isV = (pattern == 2) || (pattern == 0 && count == 5);
-    uint8_t flockSpecies = isV ? 2 : (uint8_t)(esp_random() % 2); // V-formation = migratory geese, others = swallows/gulls
-    if (sound) sound->triggerSfx(SFX_BIRD_CHIRP, isV ? 0.85f : 0.70f);
-
-    if (isV) {
-        float ox = 34.0f * S, oy = 18.0f * S;
-        float baseY = frand(H * 0.14f, H * 0.34f);
-        float sp = baseSpeed * dir;
-        auto addB = [&](float x, float y, float phaseOff, float scMul) {
+    if (species == BIRD_SWAN) {
+        // Rare majestic white Swans flying in a graceful pair or 3-5 bird V-formation!
+        int cnt = (countOverride > 0) ? countOverride : (3 + (int)(esp_random() % 3));
+        float baseY = frand(H * 0.14f, H * 0.28f);
+        float sp = frand(52.0f, 68.0f) * S * dir;
+        float ox = 38.0f * S, oy = 18.0f * S;
+        if (sound) sound->triggerSfx(SFX_SWAN_CALL, 0.85f);
+        for (int i = 0; i < cnt; ++i) {
+            int rank = (i + 1) / 2;
+            float side = (i == 0) ? 0.0f : ((i & 1) ? -1.0f : 1.0f);
             BirdEnt b;
-            b.x = x; b.y = y; b.vy = 0.0f; b.cruiseY = y;
-            b.speed = sp;
-            b.delay = 0.0f;
-            b.wingPhase = phaseOff;
-            b.flapFreq = frand(9.5f, 11.5f);
-            b.glideTimer = frand(-2.8f, -1.2f); // start flapping
-            b.glideBlend = 0.0f;
-            b.scale = scMul * S;
-            b.species = 2;
-            b.isNight = isN;
-            b.visible = false;
-            b.alive = true;
-            birds.push_back(b);
-        };
-        addB(sX,               baseY,           0.0f, 1.15f);
-        addB(sX - ox * dir,    baseY - oy,      0.9f, 1.05f);
-        addB(sX - ox * dir,    baseY + oy,      1.6f, 1.05f);
-        addB(sX - ox * 2 * dir,baseY - oy * 2,  2.4f, 0.96f);
-        addB(sX - ox * 2 * dir,baseY + oy * 2,  3.1f, 0.96f);
-    } else {
-        float baseY = frand(H * 0.14f, H * 0.38f);
-        for (int i = 0; i < count; ++i) {
-            float depthScale = frand(0.85f, 1.28f);
-            BirdEnt b;
-            b.x = sX - dir * frand(0.0f, 55.0f) * S;
-            b.y = constrain(baseY + frand(-34.0f, 34.0f) * S, H * 0.09f, H * 0.46f);
+            b.x = sX - ox * rank * dir;
+            b.y = baseY + oy * rank * side;
             b.cruiseY = b.y;
             b.vy = 0.0f;
-            b.speed = baseSpeed * (0.85f + depthScale * 0.2f) * dir;
-            b.delay = (i == 0) ? 0.0f : frand(0.08f, 0.65f);
-            b.wingPhase = frand(0.0f, 6.283f);
-            b.flapFreq = (flockSpecies == 0) ? frand(13.0f, 16.5f) : frand(10.0f, 12.5f);
-            b.glideTimer = frand(-2.5f, 0.4f);
-            b.glideBlend = (b.glideTimer > 0.0f) ? 1.0f : 0.0f;
-            b.scale = depthScale * S;
-            b.species = flockSpecies;
+            b.speed = sp;
+            b.delay = 0.0f;
+            b.wingPhase = i * 0.85f;
+            b.flapFreq = frand(6.8f, 7.8f); // Slow, powerful majestic swan wingbeats!
+            b.glideTimer = -99.0f;          // Swans NEVER stiffly glide; steady rhythmic wingbeats!
+            b.glideBlend = 0.0f;
+            b.scale = (1.28f - rank * 0.06f) * S;
+            b.species = BIRD_SWAN;
             b.isNight = isN;
+            b.callTimer = frand(3.5f, 7.0f);
             b.visible = false;
             b.alive = true;
             birds.push_back(b);
         }
+        return;
+    }
+
+    if (species == BIRD_UGUISU) {
+        // Agile olive-green Japanese Bush Warbler ("ホーホケキョ！") flitting gracefully near canopy & sky!
+        int cnt = (countOverride > 0) ? countOverride : (1 + (int)(esp_random() % 2));
+        float baseY = frand(H * 0.28f, H * 0.46f);
+        if (sound) sound->triggerSfx(SFX_UGUISU_CALL, 0.85f);
+        for (int i = 0; i < cnt; ++i) {
+            BirdEnt b;
+            b.x = sX - dir * i * 26.0f * S;
+            b.y = baseY + frand(-14.0f, 14.0f) * S;
+            b.cruiseY = b.y;
+            b.vy = 0.0f;
+            b.speed = frand(64.0f, 82.0f) * S * dir;
+            b.delay = i * 0.25f;
+            b.wingPhase = frand(0.0f, 6.283f);
+            b.flapFreq = frand(15.5f, 18.0f); // Quick lively warbler wingbeats!
+            b.glideTimer = -1.6f;
+            b.glideBlend = 0.0f;
+            b.scale = frand(0.82f, 0.96f) * S;
+            b.species = BIRD_UGUISU;
+            b.isNight = isN;
+            b.callTimer = (i == 0) ? frand(3.2f, 5.5f) : 99.0f;
+            b.visible = false;
+            b.alive = true;
+            birds.push_back(b);
+        }
+        return;
+    }
+
+    // Main daytime birds: Sparrow (スズメ), Crow (カラス), or Friendly Pigeon (ハト!)
+    bool isCrow   = (species == BIRD_CROW);
+    bool isPigeon = (species == BIRD_PIGEON);
+    int cnt = (countOverride > 0) ? countOverride
+            : (isCrow ? (1 + (int)(esp_random() % 3))
+            : (isPigeon ? (2 + (int)(esp_random() % 3)) : (2 + (int)(esp_random() % 4))));
+    float baseY = isCrow ? frand(H * 0.14f, H * 0.34f)
+                : (isPigeon ? frand(H * 0.18f, H * 0.38f) : frand(H * 0.22f, H * 0.44f));
+    float baseSpeed = (isCrow ? frand(56.0f, 76.0f) : (isPigeon ? frand(58.0f, 78.0f) : frand(66.0f, 90.0f))) * S;
+
+    // Natural bird behavior: instead of flying across endlessly, many birds descend gracefully from the sky
+    // to land & forage on the meadow, then later take off and fly away!
+    float landProb = isPigeon ? 0.72f : (isCrow ? 0.42f : 0.55f);
+    bool wantDescendAndLand = (!isN && !isRainyWeather() && frand() < landProb);
+    float clusterLandX = frand(W * 0.20f, W * 0.60f);
+    float clusterLandY = frand(H * 0.72f, H * 0.83f);
+
+    if (sound) {
+        SoundEffectId sid = isPigeon ? SFX_PIGEON_COO : (isCrow ? SFX_CROW_CAW : SFX_SPARROW_CHIRP);
+        sound->triggerSfx(sid, isCrow ? 0.78f : 0.74f);
+    }
+
+    for (int i = 0; i < cnt; ++i) {
+        float depthScale = isCrow ? frand(1.06f, 1.26f) : (isPigeon ? frand(0.98f, 1.14f) : frand(0.76f, 0.96f));
+        BirdEnt b;
+        b.x = sX - dir * frand(0.0f, 52.0f) * S;
+        b.y = constrain(baseY + frand(-24.0f, 24.0f) * S, H * 0.09f, H * 0.46f);
+        b.cruiseY = b.y;
+        b.speed = baseSpeed * (0.88f + frand(0.0f, 0.22f)) * dir;
+        b.delay = (i == 0) ? 0.0f : frand(0.08f, 0.55f);
+        b.visible = false;
+        b.isForaging = false;
+
+        if (wantDescendAndLand) {
+            b.flightState = 1; // Fly in from sky -> descend & land smoothly on the meadow!
+            b.landX = constrain(clusterLandX + (i - cnt * 0.5f) * 20.0f * S + frand(-8.0f, 8.0f) * S, W * 0.14f, W * 0.68f);
+            b.landY = constrain(clusterLandY + frand(-10.0f, 12.0f) * S, H * 0.71f, H * 0.85f);
+            b.forageTimer = isPigeon ? frand(12.0f, 22.0f) : frand(8.0f, 16.0f);
+        } else {
+            b.flightState = 0; // Cruise across sky
+        }
+
+        b.vy = 0.0f;
+        b.wingPhase = frand(0.0f, 6.283f);
+        b.flapFreq = isCrow ? frand(9.2f, 11.2f) : (isPigeon ? frand(11.8f, 14.0f) : frand(16.5f, 20.0f));
+        b.glideTimer = -2.4f;
+        b.glideBlend = 0.0f;
+        b.scale = depthScale * S;
+        b.species = isPigeon ? BIRD_PIGEON : (isCrow ? BIRD_CROW : BIRD_SPARROW);
+        b.isNight = isN;
+        b.callTimer = (i == 0) ? frand(3.0f, 6.5f) : 99.0f;
+        b.alive = true;
+        birds.push_back(b);
+    }
+}
+
+void NatureScene::spawnBirds(int countOverride, int pattern) {
+    if (pattern == 2) {
+        // Rare V-formation -> White Swans!
+        spawnBirdSpecies(BIRD_SWAN, countOverride > 0 ? countOverride : 5);
+        return;
+    }
+    float r = frand();
+    // Rare White Swans (~4% chance with cooldown!)
+    if (swanCooldown <= 0.0f && r < 0.04f) {
+        swanCooldown = 1200.0f;
+        spawnBirdSpecies(BIRD_SWAN, 0);
+    } else if ((activeSeason == SEASON_SPRING || currentHourFloat < 9.5f) && r < 0.20f) {
+        spawnBirdSpecies(BIRD_UGUISU, countOverride);
+    } else if (r < 0.50f) {
+        spawnBirdSpecies(BIRD_SPARROW, countOverride);
+    } else if (r < 0.76f) {
+        spawnBirdSpecies(BIRD_CROW, countOverride);
+    } else {
+        spawnBirdSpecies(BIRD_PIGEON, countOverride);
     }
 }
 
@@ -882,9 +1043,94 @@ void NatureScene::spawnConstellation(int month1Based, int dayOfMonth, int forceI
 }
 
 void NatureScene::triggerWindowSilhouette() {
-    house.silhouetteType = (uint8_t)((esp_random() % 3) + 1);
-    house.silhouetteTimer = frand(5.0f, 15.0f);
+    house.silhouetteType = 3;
+    house.silhouetteTimer = frand(12.0f, 22.0f);
+    house.upstairsSilType = 3;
+    house.upstairsSilTimer = frand(12.0f, 22.0f);
+    house.sil1FActivityL = (uint8_t)(esp_random() % 3);
+    house.sil1FActivityR = (uint8_t)(esp_random() % 3);
+    house.sil2FActivityL = (uint8_t)(esp_random() % 2);
+    house.sil2FActivityR = (uint8_t)(esp_random() % 2);
     house.isLightsOn = true;
+}
+
+void NatureScene::spawnBalconyVisit() {
+    house.balconyActive = true;
+    house.balconyPhase = 0;
+    house.balconyDoorOpen = 0.0f;
+    house.balconyX = 0.0f;
+    house.balconyTargetX = (frand() < 0.5f) ? frand(-34.0f, -14.0f) : frand(14.0f, 34.0f);
+    house.balconyStyle = (ResidentStyle)(esp_random() % 3);
+    if (currentHourFloat >= 5.5f && currentHourFloat <= 9.5f) {
+        house.balconyActivity = (frand() < 0.6f) ? 1 : 2; // Morning stretch or warm coffee!
+    } else if (currentHourFloat >= 18.0f || currentHourFloat < 5.5f) {
+        house.balconyActivity = (frand() < 0.65f) ? 0 : 2; // Stargazing or warm night tea!
+    } else {
+        house.balconyActivity = (uint8_t)(esp_random() % 4);
+    }
+    house.balconyTimer = frand(8.0f, 15.0f);
+    house.balconyAnimT = 0.0f;
+    house.isLightsOn = true;
+}
+
+void NatureScene::triggerBalconyLaundry() {
+    if (isRainyWeather() || weather == WEATHER_SNOW || isSevereWeather()) return;
+    house.laundryState = 1; // Mom steps out to hang futon & laundry in the sun!
+    house.laundryType = (uint8_t)(esp_random() % 3); // 0:futon, 1:clothes, 2:both!
+    house.laundryProgress = 0.0f;
+    house.laundryDryTimer = frand(45.0f, 80.0f);
+    house.balconyActive = true;
+    house.balconyPhase = 0;
+    house.balconyDoorOpen = 0.0f;
+    house.balconyX = 0.0f;
+    house.balconyTargetX = -24.0f;
+    house.balconyStyle = STYLE_MOM;
+    house.balconyActivity = 4; // Hanging out futon / laundry!
+    house.balconyTimer = 5.5f;
+    house.balconyAnimT = 0.0f;
+}
+
+static ResidentEnt makeResident(const HouseState& h, ResidentStyle style, ResidentAction act, float exitDelaySec, int screenW);
+
+bool NatureScene::isDoorHit1280(int tx, int ty) const {
+    float invS = (S > 0.01f) ? (1.0f / S) : 1.0f;
+    float dx = house.x * invS;
+    float dy = house.y * invS;
+    float ds = house.scale * invS;
+    float doorW = 21.5f * ds;
+    float doorH = 38.0f * ds;
+    float doorX = dx - doorW * 0.5f;
+    float doorY = dy - doorH;
+    // Strictly front door area only (small 6px finger comfort margin around the door frame)
+    return (tx >= (int)(doorX - 6.0f) && tx <= (int)(doorX + doorW + 6.0f) &&
+            ty >= (int)(doorY - 6.0f) && ty <= (int)(doorY + doorH + 6.0f));
+}
+
+bool NatureScene::handleDoorKnockTap() {
+    if (sound) sound->triggerSfx(SFX_DOOR_KNOCK, 0.95f);
+    house.doorKnockFxTimer = 0.42f;
+    if (house.doorKnockWindow > 0.0f) {
+        house.doorKnockCount++;
+    } else {
+        house.doorKnockCount = 1;
+    }
+    house.doorKnockWindow = 1.45f; // 2 consecutive knocks within 1.45 seconds!
+
+    if (house.doorKnockCount >= 2) {
+        house.doorKnockCount = 0;
+        house.doorKnockWindow = 0.0f;
+        house.isLightsOn = true;
+        if (house.residents.empty() && !santa.active) {
+            // Someone answers the door, steps out, looks around & waves warmly to the viewer!
+            ResidentStyle st = (ResidentStyle)(esp_random() % 3);
+            ResidentEnt greeter = makeResident(house, st, RES_ACT_WALK_L, 0.0f, W);
+            greeter.targetX = house.x - 42.0f * house.scale;
+            greeter.wantsToWave = true;
+            house.residents.push_back(greeter);
+        }
+        return true;
+    }
+    return false;
 }
 
 void NatureScene::clearAllEvents() {
@@ -910,15 +1156,29 @@ void NatureScene::clearAllEvents() {
     owl.active = false;
     ufo.active = false;
     snowman.active = false;
+    santa.active = false;
+    santa.sparkles.clear();
     house.residents.clear();
     house.doorOpen = 0.0f;
     house.prevDoorWantOpen = false;
     house.ropeActive = false;
     house.tagSparkleTimer = 0.0f;
     house.silhouetteTimer = 0.0f;
+    house.upstairsSilTimer = 0.0f;
+    house.balconyActive = false;
+    house.balconyDoorOpen = 0.0f;
+    house.laundryState = 0;
+    house.laundryProgress = 0.0f;
+    house.christmasMorningDebug = false;
+    house.christmasMorningActive = false;
+    house.christmasPresentsPlaced = false;
+    debugFestival = FEST_NONE;
+    activeFestival = FEST_NONE;
+    puddleLevel = 0.0f;
     constellation.active = false;
     aurora.active = false;
     rainbow.active = false;
+    resetSnowZones(0.0f);
 }
 
 static ResidentEnt makeResident(const HouseState& h, ResidentStyle style, ResidentAction act, float exitDelaySec, int screenW) {
@@ -929,10 +1189,10 @@ static ResidentEnt makeResident(const HouseState& h, ResidentStyle style, Reside
     r.action = act;
     r.role = ROLE_NONE;
     r.partnerIdx = -1;
-    // Larger, clearly readable charming human scale!
-    r.scale = (style == STYLE_CHILD ? 1.48f : (style == STYLE_MOM ? 1.96f : 2.12f)) * s;
-    r.doorStepX = h.x;
-    r.insideX = h.x + 7.5f * h.scale;
+    // Natural human height proportioned accurately to the tall 2-story front door (Dad ~64% of door height!)
+    r.scale = (style == STYLE_CHILD ? 1.28f : (style == STYLE_MOM ? 1.66f : 1.78f)) * s;
+    r.doorStepX = h.x - 4.0f * h.scale;
+    r.insideX = h.x + 6.0f * h.scale;
     r.x = r.insideX;
     r.baseY = h.y;
     r.y = r.baseY;
@@ -942,7 +1202,13 @@ static ResidentEnt makeResident(const HouseState& h, ResidentStyle style, Reside
     r.walkBlend = 0.0f;
     r.facingLeft = true;
     r.faceDir = -1.0f;
-    r.handHoldingDist = 18.0f * s;
+    r.handHoldingDist = 19.0f * s;
+    r.umbPhase = 0;
+    r.umbOpenAmt = 0.0f; // Smoothly pops open right after stepping out the door in wet weather!
+    r.umbTimer = 0.0f;
+    r.umbShakePhase = 0.0f;
+    r.umbStrapProg = 0.0f;
+    r.umbShakeCount = 0;
 
     float minWalkX = screenW * 0.16f;
     float maxWalkX = screenW * 0.64f;
@@ -1135,30 +1401,113 @@ void NatureScene::spawnFamilyRadioTaiso() {
     house.residents.push_back(dad);
 }
 
+void NatureScene::spawnPuddleSplash() {
+    if (puddleLevel < 0.55f) puddleLevel = 0.85f;
+    house.residents.clear();
+    house.doorOpen = 0.0f;
+    house.ropeActive = false;
+    house.taisoActive = false;
+
+    ResidentEnt child = makeResident(house, STYLE_CHILD, RES_ACT_PUDDLE_SPLASH, 0.0f, W);
+    child.targetX = puddles[0].x;
+    child.baseY   = puddles[0].y + 1.0f * S;
+    child.y       = house.y;
+    child.splashTimer = 0.25f;
+    child.wantsToWave = true;
+    house.residents.push_back(child);
+}
+
+void NatureScene::triggerSeasonalFestival(SeasonalFestivalType fest) {
+    debugFestival = fest;
+    activeFestival = fest;
+    festivalTime = 0.0f;
+    if (fest == FEST_VALENTINE) {
+        // 💝 Valentine's Day: Mom shyly gives Dad a ribboned chocolate box with floating pink hearts!
+        house.residents.clear();
+        house.doorOpen = 0.0f;
+        house.ropeActive = false;
+        float midX = frand(W * 0.40f, W * 0.52f);
+        ResidentEnt mom = makeResident(house, STYLE_MOM, RES_ACT_VALENTINE, 0.0f,  W);
+        ResidentEnt dad = makeResident(house, STYLE_DAD, RES_ACT_VALENTINE, 0.50f, W);
+        mom.targetX = midX - 16.0f * S;
+        dad.targetX = midX + 16.0f * S;
+        mom.partnerIdx = 1; dad.partnerIdx = 0;
+        mom.hasChocoBox = true;
+        mom.chocoGiven = false;
+        house.residents.push_back(mom);
+        house.residents.push_back(dad);
+    } else if (fest == FEST_HANAMI) {
+        // 🌸 Hanami: Whole family sits cozily on the picnic blanket under the cherry blossom tree!
+        activeSeason = SEASON_SPRING;
+        house.residents.clear();
+        house.doorOpen = 0.0f;
+        house.ropeActive = false;
+        float mx = W * 0.87f;
+        ResidentEnt child = makeResident(house, STYLE_CHILD, RES_ACT_HANAMI, 0.0f,  W);
+        ResidentEnt mom   = makeResident(house, STYLE_MOM,   RES_ACT_HANAMI, 0.45f, W);
+        ResidentEnt dad   = makeResident(house, STYLE_DAD,   RES_ACT_HANAMI, 0.90f, W);
+        child.targetX = mx - 24.0f * S; child.baseY = H * 0.715f;
+        mom.targetX   = mx -  2.0f * S; mom.baseY   = H * 0.715f;
+        dad.targetX   = mx + 22.0f * S; dad.baseY   = H * 0.715f;
+        house.residents.push_back(child);
+        house.residents.push_back(mom);
+        house.residents.push_back(dad);
+    } else if (fest == FEST_HALLOWEEN) {
+        // 🎃 Halloween: Child wears pointy witch hat outside trick-or-treating beside glowing pumpkins!
+        if (house.residents.empty()) {
+            ResidentEnt child = makeResident(house, STYLE_CHILD, RES_ACT_JUMP, 0.0f, W);
+            child.targetX = house.x - 58.0f * house.scale;
+            child.isWitchHat = true;
+            house.residents.push_back(child);
+        }
+    }
+}
+
 void NatureScene::spawnRandomResidents() {
-    // Cheerful morning Radio Taiso with the whole family (5:45 - 9:00 AM)!
-    if (currentHourFloat >= 5.75f && currentHourFloat <= 9.0f && !isSevereWeather() && frand() < 0.35f) {
-        spawnFamilyRadioTaiso();
+    // Rain / Drizzle: people stay cozily indoors, EXCEPT Child occasionally splashes in rain boots in a puddle during light rain!
+    if (isRainyWeather()) {
+        if (weather == WEATHER_DRIZZLE && puddleLevel > 0.35f && puddleSplashCooldown <= 0.0f && frand() < 0.55f) {
+            puddleSplashCooldown = 1800.0f; // at most once per 30 min
+            spawnPuddleSplash();
+        } else if (!isSevereWeather() && frand() < 0.35f) {
+            spawnHouseGroup("parent_solo");
+        }
         return;
     }
-    if (snowLevel >= 0.30f && !snowman.active && frand() < 0.06f) {
+    // Right after rain while puddles still glisten, Child loves jumping in puddles in rain boots!
+    if (puddleLevel > 0.35f && puddleSplashCooldown <= 0.0f && frand() < 0.38f) {
+        puddleSplashCooldown = 1800.0f;
+        spawnPuddleSplash();
+        return;
+    }
+    // Snowman: max ONCE per snowy day (realistic frequency!)
+    if (snowLevel >= 0.35f && !snowman.active && house.lastSnowmanDay != curDay && frand() < 0.14f) {
+        house.lastSnowmanDay = curDay;
         spawnFamilySnowman();
         return;
     }
+    // NOTE: Morning Radio Taiso is triggered strictly ONCE per day at ~6:30 AM in updateHouse() (never repeated randomly!)
     float r = frand();
-    if (r < 0.24f)      spawnHouseGroup("parent_solo");
-    else if (r < 0.41f) spawnHouseGroup("child_solo");
-    else if (r < 0.60f) spawnHouseGroup("parent_child_walk");
-    else if (r < 0.76f) spawnHouseGroup("family_3");
-    else if (r < 0.785f) spawnCoupleKiss();      // Ultra-rare sweet moment (2.5%)
-    else if (r < 0.895f) spawnFamilyJumpRope();
+    if (r < 0.28f)       spawnHouseGroup("parent_solo");
+    else if (r < 0.48f)  spawnHouseGroup("child_solo");
+    else if (r < 0.68f)  spawnHouseGroup("parent_child_walk");
+    else if (r < 0.82f)  spawnHouseGroup("family_3");
+    else if (r < 0.84f && kissCooldown <= 0.0f) { kissCooldown = 7200.0f; spawnCoupleKiss(); } // Rare sweet moment (max 1x / 2h)
+    else if (r < 0.92f)  spawnFamilyJumpRope();
     else                 spawnFamilyTag();
+
+    // During Halloween week, give Child a cute pointy witch hat!
+    if (activeFestival == FEST_HALLOWEEN) {
+        for (auto& res : house.residents) if (res.isChild) res.isWitchHat = true;
+    }
 }
 
 void NatureScene::checkRandomEvents() {
     float r = frand();
     float hF = currentHourFloat;
     bool isN = (hF < 6.0f || hF >= 18.0f);
+    bool rainy = isRainyWeather();
+    bool snowy = (weather == WEATHER_SNOW);
 
     if (weather == WEATHER_TYPHOON) {
         targetWindSpeed = frand(2.6f, 3.8f);
@@ -1172,17 +1521,17 @@ void NatureScene::checkRandomEvents() {
         targetWindSpeed = frand(0.2f, 0.95f);
     }
 
-    // Cloud spawning scaled by weather type
-    float cloudProb = (weather == WEATHER_TYPHOON) ? 0.85f
-                    : ((weather == WEATHER_CLOUDY || weather == WEATHER_THUNDERSTORM) ? 0.65f
-                    : (weather == WEATHER_PARTLY_CLOUDY ? 0.45f : (isN ? 0.1f : 0.28f)));
+    // Cloud spawning scaled by weather type (keep overcast / drizzle / rain / snow sky properly clouded!)
+    float cloudProb = (weather == WEATHER_TYPHOON) ? 0.88f
+                    : ((weather == WEATHER_CLOUDY || rainy || snowy) ? 0.72f
+                    : (weather == WEATHER_PARTLY_CLOUDY ? 0.45f : (isN ? 0.10f : 0.28f)));
     if (r < cloudProb) {
-        spawnCloud(false, isSevereWeather());
+        spawnCloud(false, rainy);
         if (weather == WEATHER_TYPHOON && !clouds.empty()) clouds.back().speed = frand(48.0f, 82.0f) * S;
     }
 
     if (isN) {
-        if (weather != WEATHER_CLOUDY && !isSevereWeather()) {
+        if (weather != WEATHER_CLOUDY && !rainy && !snowy) {
             // Truly rare celestial probabilities (called every 5s = 720x/hour):
             // Constellation: ~once per 100 min, Shooting Star: ~once per 24 min
             if (frand() < 0.0008f && !constellation.active) spawnConstellation(curMonth, curDay);
@@ -1210,41 +1559,51 @@ void NatureScene::checkRandomEvents() {
             spawnFireworksDisplay();
             fireworksCooldown = 14400.0f;
         }
-        if (!isSevereWeather() && frand() < 0.014f) {
-            float ar = frand();
-            if (ar < 0.08f)      spawnAnimalPair();
-            else if (ar < 0.24f) spawnAnimalFamily();
-            else                 spawnGroundAnimal();
-        }
-        // Night Owl (~once per 90 min) & Seasonal Night Insects
-        if (!isSevereWeather() && !owl.active && frand() < 0.0009f) {
-            spawnOwl();
+        // Rainy weather: animals stay sheltered (ZERO ground animals or owls in rain!)
+        if (!rainy) {
+            float animalProb = snowy ? 0.006f : 0.014f;
+            if (frand() < animalProb) {
+                float ar = frand();
+                if (ar < 0.08f)      spawnAnimalPair();
+                else if (ar < 0.24f) spawnAnimalFamily();
+                else                 spawnGroundAnimal();
+            }
+            // Night Owl (~once per 90 min on calm non-rainy nights)
+            if (!snowy && !owl.active && frand() < 0.0009f) {
+                spawnOwl();
+            }
         }
         if (!isWetWeather() && activeSeason != SEASON_WINTER && frand() < 0.035f) {
             spawnInsect();
         }
         // MYTHIC ULTRA-RARE UFO Event on calm clear/partly-cloudy nights!
-        // (~once per ~75 hours of clear night sky + strict 24-hour cooldown!)
-        if (!ufo.active && ufoCooldown <= 0.0f && !isWetWeather() && weather <= WEATHER_PARTLY_CLOUDY &&
+        if (!ufo.active && !santa.active && ufoCooldown <= 0.0f && !isWetWeather() && weather <= WEATHER_PARTLY_CLOUDY &&
             house.residents.empty() && frand() < 0.000018f) {
             spawnUfoEvent(frand() < 0.30f);
             ufoCooldown = 86400.0f;
         }
     } else {
-        if (!isSevereWeather() && frand() < 0.06f) spawnBirds(0, 0);
-        if (!isSevereWeather() && frand() < 0.015f) {
-            // Circle skywriting: truly rare daytime surprise (~once per 18+ hours!)
-            if (frand() < 0.005f) spawnCircleSkywriting();
+        // Birds ONLY fly in non-rainy, non-snowy weather (realistic calm cadence!)
+        if (!rainy && !snowy) {
+            float birdProb = (weather == WEATHER_WINDY) ? 0.012f : 0.036f;
+            if (frand() < birdProb) spawnBirds(0, 0);
+        }
+        if (!isSevereWeather() && !rainy && frand() < 0.011f) {
+            if (frand() < 0.004f) spawnCircleSkywriting();
             else spawnAirplane();
         }
-        if (!isSevereWeather() && frand() < 0.018f) {
-            float ar = frand();
-            if (ar < 0.14f)      spawnAnimalFamily();
-            else if (ar < 0.22f) spawnAnimalPair();
-            else                 spawnGroundAnimal();
+        // Rainy weather: ZERO spontaneous ground animals (animals shelter from rain!)
+        if (!rainy) {
+            float animalProb = snowy ? 0.005f : (weather == WEATHER_WINDY ? 0.008f : 0.013f);
+            if (frand() < animalProb) {
+                float ar = frand();
+                if (ar < 0.14f)      spawnAnimalFamily();
+                else if (ar < 0.22f) spawnAnimalPair();
+                else                 spawnGroundAnimal();
+            }
         }
-        // Seasonal Daytime Insects (Butterflies, Ladybugs, Cicadas, Grasshoppers!)
-        if (!isWetWeather() && activeSeason != SEASON_WINTER && frand() < 0.05f) {
+        // Seasonal Daytime Insects (ZERO in wet weather or winter!)
+        if (!isWetWeather() && activeSeason != SEASON_WINTER && frand() < (weather == WEATHER_CLOUDY ? 0.025f : 0.05f)) {
             spawnInsect();
         }
     }
@@ -1305,55 +1664,101 @@ void NatureScene::updateSeasonalParticles(float dt) {
         }
     }
 
-    // Realistic occasional snow clumps shedding from snow-laden tree boughs & house roof eaves!
-    if (snowLevel > 0.25f) {
-        snowShedTimer -= dt * (0.7f + currentWindSpeed * 0.8f);
-        if (snowShedTimer <= 0.0f && seasonalParticles.size() < 46) {
-            snowShedTimer = frand(2.0f, 5.2f) / fmaxf(0.5f, snowLevel);
-            bool fromRoof = (frand() < 0.35f);
+    // Physics-based branch & roof snow accumulation: snow gradually piles up, weighs down the bough,
+    // and ONLY sheds under gravity when load exceeds structural capacity (or a big gust pushes an overloaded bough)!
+    float treeAnchorX = W * 0.91f;
+    float treeAnchorY = H * 0.60f;
+    for (int zi = 0; zi < 6; ++zi) {
+        SnowLoadZone& z = snowZones[zi];
+        if (weather == WEATHER_SNOW && snowLevel > 0.15f) {
+            // Accumulate realistically (~22..35 seconds of snowfall to reach critical gravity overload!)
+            float rate = (0.026f + 0.005f * (float)(zi % 3)) * (0.65f + 0.5f * snowLevel);
+            z.load = fminf(1.25f, z.load + rate * dt);
+        } else if (snowLevel < 0.12f) {
+            z.load = fmaxf(0.0f, z.load - dt * 0.08f);
+        } else {
+            // When not actively snowing, snow settles calmly (gently tracks global snowLevel up to a safe non-falling resting cap!)
+            float restingMax = fminf(snowLevel * 0.68f, z.capacity * 0.72f);
+            if (z.load < restingMax) z.load = fminf(restingMax, z.load + dt * 0.04f);
+            else if (z.load > snowLevel * 0.95f) z.load = fmaxf(snowLevel * 0.95f, z.load - dt * 0.006f);
+        }
+
+        // Elastic bough droop under heavy snow weight + damped spring rebound!
+        float overloadFrac = constrain((z.load - 0.35f) / fmaxf(0.1f, z.capacity - 0.35f), 0.0f, 1.15f);
+        float targetSag = z.isRoof ? 0.0f : (overloadFrac * overloadFrac * 6.2f * S);
+        float springAcc = (targetSag - z.sag) * 42.0f - z.sagVel * 7.5f;
+        z.sagVel += springAcc * dt;
+        z.sag    += z.sagVel * dt;
+
+        // Subtle warning snow grains trickle off right before a bough gives way (>84% capacity)!
+        if (!z.isRoof && z.load > z.capacity * 0.84f && z.load < z.capacity &&
+            frand() < 1.2f * dt && seasonalParticles.size() < 46) {
+            SeasonalParticle w;
+            w.kind = PARTICLE_SNOW_DUST;
+            w.x = treeAnchorX + z.offX * 1.55f * S + frand(-8.0f, 8.0f) * S;
+            w.y = treeAnchorY + z.offY * 1.55f * S + z.sag;
+            w.groundY = (float)treeBaseY + frand(-2.0f, 3.0f) * S;
+            w.vx = frand(-6.0f, 4.0f) * S;
+            w.vy = frand(8.0f, 18.0f) * S;
+            w.phase = frand(0, 6.283f);
+            w.rotSpeed = 2.0f;
+            w.size = frand(1.1f, 1.9f) * S;
+            w.life = 0.0f;
+            w.maxLife = 1.6f;
+            seasonalParticles.push_back(w);
+        }
+
+        // Gravity overload! Heavy snow clump finally breaks free & drops, bough springs back up!
+        float effectiveLoad = z.load + fmaxf(0.0f, currentWindSpeed - 1.1f) * 0.08f;
+        if (effectiveLoad >= z.capacity && snowLevel > 0.22f && seasonalParticles.size() < 48) {
             float sx, sy, gndY;
-            if (fromRoof) {
-                float side = (frand() < 0.5f) ? -1.0f : 1.0f;
-                sx = house.x + side * frand(22.0f, 50.0f) * house.scale;
-                sy = house.y - frand(42.0f, 58.0f) * house.scale;
-                gndY = house.y + frand(-1.5f, 3.5f) * S;
+            if (z.isRoof) {
+                sx = house.x + z.offX * house.scale + frand(-6.0f, 6.0f) * S;
+                sy = house.y + z.offY * house.scale;
+                gndY = house.y + frand(-1.0f, 3.5f) * S;
             } else {
-                sx = W * 0.90f + frand(-34.0f, 26.0f) * S;
-                sy = H * 0.56f - frand(14.0f, 42.0f) * S;
-                gndY = (float)treeBaseY + frand(-3.5f, 4.5f) * S;
+                sx = treeAnchorX + z.offX * 1.55f * S + frand(-8.0f, 8.0f) * S;
+                sy = treeAnchorY + z.offY * 1.55f * S + z.sag;
+                gndY = (float)treeBaseY + frand(-3.0f, 4.0f) * S;
             }
-            // Main falling snow clump (accelerates realistically & lands naturally right under the tree/house!)
+
+            // Heavy gravity-shed snow clump!
             SeasonalParticle clump;
             clump.kind = PARTICLE_SNOW_CLUMP;
             clump.x = sx;
             clump.y = sy;
             clump.groundY = gndY;
-            clump.vx = frand(-8.0f, 3.0f) * S - currentWindSpeed * 6.0f * S;
-            clump.vy = frand(6.0f, 18.0f) * S;
+            clump.vx = frand(-6.0f, 3.0f) * S - currentWindSpeed * 5.0f * S;
+            clump.vy = frand(8.0f, 20.0f) * S;
             clump.phase = frand(0, 6.283f);
-            clump.rotSpeed = frand(2.0f, 5.0f);
-            clump.size = frand(2.6f, 4.4f) * S;
+            clump.rotSpeed = frand(2.0f, 4.5f);
+            clump.size = frand(3.4f, 5.2f) * S; // Bigger, weightier clump since it truly accumulated!
             clump.life = 0.0f;
             clump.maxLife = 3.5f;
             seasonalParticles.push_back(clump);
 
-            // Trailing powdery snow dust puffs breaking off at detachment!
-            int dustCnt = 2 + (int)(esp_random() % 3);
+            // Trailing powder burst from the breaking snow pillow!
+            int dustCnt = 3 + (int)(esp_random() % 3);
             for (int k = 0; k < dustCnt; ++k) {
                 SeasonalParticle d;
                 d.kind = PARTICLE_SNOW_DUST;
-                d.x = sx + frand(-6.0f, 6.0f) * S;
+                d.x = sx + frand(-7.0f, 7.0f) * S;
                 d.y = sy + frand(-3.0f, 4.0f) * S;
                 d.groundY = gndY + frand(-2.0f, 3.0f) * S;
-                d.vx = frand(-14.0f, 6.0f) * S - currentWindSpeed * 10.0f * S;
-                d.vy = frand(12.0f, 28.0f) * S;
+                d.vx = frand(-14.0f, 6.0f) * S - currentWindSpeed * 8.0f * S;
+                d.vy = frand(10.0f, 24.0f) * S;
                 d.phase = frand(0, 6.283f);
                 d.rotSpeed = frand(1.5f, 3.5f);
-                d.size = frand(1.2f, 2.3f) * S;
+                d.size = frand(1.3f, 2.5f) * S;
                 d.life = 0.0f;
-                d.maxLife = frand(1.3f, 2.4f);
+                d.maxLife = frand(1.2f, 2.2f);
                 seasonalParticles.push_back(d);
             }
+
+            // Relieve weight & spring the bough elastically back upward!
+            z.load = frand(0.16f, 0.28f);
+            z.capacity = frand(0.84f, 0.98f);
+            if (!z.isRoof) z.sagVel = -34.0f * S;
         }
     }
 
@@ -1412,6 +1817,13 @@ void NatureScene::updateSeasonalParticles(float dt) {
             sp.y += sp.vy * dt;
             float landY = (sp.groundY > 10.0f) ? sp.groundY : (float)(treeBaseY + 4);
             if (sp.y >= landY || sp.life > sp.maxLife) sp.alive = false;
+        } else if (sp.kind == PARTICLE_WATER_DROP) {
+            // Sparkling water droplets flicked off an umbrella at the doorway!
+            sp.vy += 240.0f * S * dt;
+            sp.x += sp.vx * dt;
+            sp.y += sp.vy * dt;
+            float landY = (sp.groundY > 10.0f) ? sp.groundY : (house.y + 3.0f * S);
+            if (sp.y >= landY || sp.life > sp.maxLife) sp.alive = false;
         } else {
             // Realistic pendulum-rocking leaf / fluttering petal descent!
             float windPush = isTyphoon ? (currentWindSpeed * 45.0f * S) : (currentWindSpeed * 20.0f * S);
@@ -1431,25 +1843,153 @@ void NatureScene::updateSeasonalParticles(float dt) {
 
 void NatureScene::updateHouse(float dt, bool isNight) {
     float hF = currentHourFloat;
+    bool rainy = isRainyWeather();
     bool autoLights = (hF >= 17.0f && hF < house.bedTime) || (hF >= house.wakeTime && hF < 8.0f);
-    house.isLightsOn = autoLights || (house.silhouetteTimer > 0.0f) || isSevereWeather();
+    // Warm cozy house lights turn on during night, rain, snow, Christmas morning, or while Santa is inside!
+    house.isLightsOn = autoLights || (house.silhouetteTimer > 0.0f) || rainy ||
+                       (weather == WEATHER_SNOW) || house.christmasMorningActive || santa.santaInHouse;
+
+    if (house.christmasMorningActive) {
+        house.christmasMorningTime += dt;
+    }
 
     bool hasFireworks = !fireworkDisplays.empty() || !fireworks.empty();
-    bool canSpawn = (!isNight || hasFireworks) && !isSevereWeather();
-    // Signature 6:30 AM daily morning Radio Taiso (6:25 - 6:45 AM, once per day on calm mornings!)
-    if (!isSevereWeather() && !isWetWeather() && house.residents.empty() &&
+    bool canSpawn = (!isNight || hasFireworks) && !isSevereWeather() && !santa.active;
+    // Signature 6:30 AM daily morning Radio Taiso (6:25 - 6:45 AM, once per day on calm dry mornings!)
+    if (!isSevereWeather() && !isWetWeather() && !santa.active && house.residents.empty() &&
         hF >= 6.41f && hF <= 6.75f && house.lastMorningTaisoDay != curDay) {
         house.lastMorningTaisoDay = curDay;
         spawnFamilyRadioTaiso();
-    } else if (canSpawn && house.residents.empty() && frand() < 0.006f * dt) {
-        spawnRandomResidents();
+    } else if (canSpawn && house.residents.empty()) {
+        // Realistic unhurried outing cadence (~every 3-5 min sunny, ~rarely in rain except occasional puddle play!)
+        float outProb = rainy ? ((weather == WEATHER_DRIZZLE && puddleLevel > 0.35f) ? 0.0012f : 0.00025f)
+                      : ((weather == WEATHER_SNOW) ? 0.0018f : ((weather == WEATHER_WINDY) ? 0.0024f : 0.0042f));
+        if (frand() < outProb * dt) {
+            spawnRandomResidents();
+        }
     }
-    if (isNight && house.isLightsOn && house.residents.empty() && house.silhouetteTimer <= 0.0f && frand() < 0.012f * dt) {
+    // Cozy visible family silhouettes inside 1F AND 2F windows at night & rainy/snowy days!
+    bool wantIndoorSilhouette = (isNight || rainy || weather == WEATHER_SNOW) &&
+                                house.isLightsOn && house.residents.empty() &&
+                                !house.christmasMorningActive && !santa.santaInHouse;
+    if (wantIndoorSilhouette && house.silhouetteTimer <= 0.0f && frand() < (rainy ? 0.042f : 0.015f) * dt) {
         house.silhouetteType = (uint8_t)((esp_random() % 3) + 1);
-        house.silhouetteTimer = frand(5.0f, 15.0f);
+        house.silhouetteTimer = frand(10.0f, 22.0f);
+        house.sil1FActivityL = (uint8_t)(esp_random() % 3);
+        house.sil1FActivityR = (uint8_t)(esp_random() % 3);
     }
     if (house.silhouetteTimer > 0.0f) {
         house.silhouetteTimer = fmaxf(0.0f, house.silhouetteTimer - dt);
+    }
+    if (wantIndoorSilhouette && house.upstairsSilTimer <= 0.0f && frand() < (rainy ? 0.032f : 0.014f) * dt) {
+        house.upstairsSilType = (uint8_t)((esp_random() % 3) + 1);
+        house.upstairsSilTimer = frand(10.0f, 20.0f);
+        house.sil2FActivityL = (uint8_t)(esp_random() % 2);
+        house.sil2FActivityR = (uint8_t)(esp_random() % 2);
+    }
+    if (house.upstairsSilTimer > 0.0f) {
+        house.upstairsSilTimer = fmaxf(0.0f, house.upstairsSilTimer - dt);
+    }
+    if (house.doorKnockWindow > 0.0f) {
+        house.doorKnockWindow = fmaxf(0.0f, house.doorKnockWindow - dt);
+        if (house.doorKnockWindow <= 0.0f) house.doorKnockCount = 0;
+    }
+    if (house.doorKnockFxTimer > 0.0f) {
+        house.doorKnockFxTimer = fmaxf(0.0f, house.doorKnockFxTimer - dt);
+    }
+
+    // 2nd-floor Sunny Futon & Laundry Drying Event (hangs out on sunny mornings, dries in sun, brings inside when dry or if rain starts!)
+    bool isSunnyDry = (weather == WEATHER_CLEAR || weather == WEATHER_PARTLY_CLOUDY) && !isNight;
+    if (house.laundryState == 0 && isSunnyDry && !house.balconyActive && !santa.active &&
+        hF >= 8.25f && hF <= 12.0f && house.lastLaundryDay != curDay) {
+        if (frand() < 0.015f * dt) {
+            house.lastLaundryDay = curDay;
+            triggerBalconyLaundry();
+        }
+    } else if (house.laundryState == 2) {
+        // Drying warmly in the sunshine! Bring inside once dry, near dusk (>15:30), or immediately if rain/snow starts!
+        house.laundryDryTimer -= dt;
+        bool needBringIn = (house.laundryDryTimer <= 0.0f) || isRainyWeather() || (weather == WEATHER_SNOW) ||
+                           isSevereWeather() || (hF >= 15.6f) || isNight;
+        if (needBringIn && !house.balconyActive) {
+            house.laundryState = 3; // Mom goes out to bring the dry futon & laundry inside!
+            house.laundryProgress = 1.0f;
+            house.balconyActive = true;
+            house.balconyPhase = 0;
+            house.balconyDoorOpen = 0.0f;
+            house.balconyX = 0.0f;
+            house.balconyTargetX = -24.0f;
+            house.balconyStyle = STYLE_MOM;
+            house.balconyActivity = 5; // Gathering dry futon & laundry inside!
+            house.balconyTimer = 4.2f;
+            house.balconyAnimT = 0.0f;
+        }
+    }
+
+    // 2nd-floor Balcony Visitor State Machine (steps out through 2F glass door onto full-width balcony!)
+    if (!house.balconyActive && !rainy && !isSevereWeather() && !santa.active &&
+        (hF >= 6.0f && hF <= 22.5f)) {
+        float balProb = (hasFireworks || (hF >= 17.0f && hF <= 19.0f) || (hF >= 6.0f && hF <= 8.5f)) ? 0.0028f : 0.0010f;
+        if (frand() < balProb * dt) {
+            spawnBalconyVisit();
+        }
+    }
+    if (house.balconyActive) {
+        house.balconyAnimT += dt;
+        if ((rainy || isSevereWeather()) && house.balconyActivity != 5) {
+            // Hurry back inside if rain starts (unless currently rushing to gather laundry!)
+            if (house.balconyPhase < 3) house.balconyPhase = 3;
+        }
+        switch (house.balconyPhase) {
+            case 0: // Slide 2F glass balcony door open
+                house.balconyDoorOpen = fminf(1.0f, house.balconyDoorOpen + dt * 2.2f);
+                if (house.balconyDoorOpen >= 0.95f) house.balconyPhase = 1;
+                break;
+            case 1: { // Walk along 2F balcony to scenic spot!
+                float diff = house.balconyTargetX - house.balconyX;
+                float step = (house.balconyActivity == 5 ? 24.0f : 16.0f) * dt;
+                if (fabsf(diff) <= step) { house.balconyX = house.balconyTargetX; house.balconyPhase = 2; }
+                else house.balconyX += (diff > 0.0f ? step : -step);
+                break;
+            }
+            case 2: // Enjoy the view / hang out laundry / gather dry laundry!
+                house.balconyTimer -= dt;
+                if (house.balconyActivity == 4 && house.laundryState == 1) {
+                    // Walk smoothly across balcony hanging futon & clothes!
+                    house.laundryProgress = fminf(1.0f, house.laundryProgress + dt * 0.22f);
+                    house.balconyX = -24.0f + house.laundryProgress * 48.0f;
+                    if (house.laundryProgress >= 1.0f) {
+                        house.laundryState = 2; // Now drying warmly in the sun!
+                        house.balconyPhase = 3;
+                    }
+                } else if (house.balconyActivity == 5 && house.laundryState == 3) {
+                    // Gather dry futon & clothes back indoors!
+                    house.laundryProgress = fmaxf(0.0f, house.laundryProgress - dt * 0.28f);
+                    house.balconyX = -24.0f + (1.0f - house.laundryProgress) * 48.0f;
+                    if (house.laundryProgress <= 0.01f) {
+                        house.laundryProgress = 0.0f;
+                        house.laundryState = 0; // All neatly brought inside!
+                        house.balconyPhase = 3;
+                    }
+                } else if (house.balconyTimer <= 0.0f) {
+                    house.balconyPhase = 3;
+                }
+                break;
+            case 3: { // Walk back to 2F sliding door
+                float diff = 0.0f - house.balconyX;
+                float step = (house.balconyActivity == 5 ? 24.0f : 16.0f) * dt;
+                if (fabsf(diff) <= step) { house.balconyX = 0.0f; house.balconyPhase = 4; }
+                else house.balconyX += (diff > 0.0f ? step : -step);
+                break;
+            }
+            case 4: // Step inside & slide door closed
+                house.balconyDoorOpen = fmaxf(0.0f, house.balconyDoorOpen - dt * 2.2f);
+                if (house.balconyDoorOpen <= 0.02f) {
+                    house.balconyDoorOpen = 0.0f;
+                    house.balconyActive = false;
+                }
+                break;
+        }
     }
 
     // Smooth centralized door open/close control
@@ -1555,12 +2095,15 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                 }
                 break;
 
-            case 1: // Step out through doorway smoothly
+            case 1: // Step out through doorway smoothly (and pop umbrella open right outside in rain!)
                 r.isVisible = true;
                 r.facingLeft = true;
                 r.x -= 28.0f * S * dt;
+                if (wetNow) r.umbOpenAmt = fminf(1.0f, r.umbOpenAmt + dt * 2.4f);
                 if (r.x <= r.doorStepX) {
                     r.x = r.doorStepX;
+                    r.umbOpenAmt = 1.0f;
+                    r.umbPhase = 0;
                     r.state = 3;
                 }
                 break;
@@ -1591,9 +2134,14 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                                       r.action == RES_ACT_ROPE_JUMP || r.action == RES_ACT_TAG_PLAY ||
                                       r.action == RES_ACT_RADIO_TAISO) ? 42.0f : 28.0f);
                     r.x += dir * walkSpd * S * dt;
+                    // Smoothly adjust depth Y when walking to lawn puddle or Hanami picnic mat!
+                    if (r.action == RES_ACT_PUDDLE_SPLASH || r.action == RES_ACT_HANAMI) {
+                        r.y += (r.baseY - r.y) * fminf(1.0f, dt * 3.2f);
+                    }
                     r.facingLeft = (dir < 0.0f);
                     if (fabsf(r.x - r.targetX) < 2.2f) {
                         r.x = r.targetX;
+                        r.y = r.baseY;
                         r.state = 4;
                         if (r.action == RES_ACT_KISS_LEFT || r.action == RES_ACT_KISS_RIGHT) {
                             r.timer = 4.8f;
@@ -1610,6 +2158,14 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                             r.timer = 6.0f;
                         } else if (r.action == RES_ACT_RADIO_TAISO) {
                             r.timer = 20.0f; // driven cleanly by synchronized house.taisoTime (0..16.2s)!
+                        } else if (r.action == RES_ACT_PUDDLE_SPLASH) {
+                            r.timer = 9.5f;  // joyful rain-boot puddle splashing!
+                            r.splashTimer = 0.2f;
+                        } else if (r.action == RES_ACT_VALENTINE) {
+                            r.timer = 8.5f;
+                            r.loveTimer = 0.55f;
+                        } else if (r.action == RES_ACT_HANAMI) {
+                            r.timer = 14.0f;
                         } else {
                             r.timer = hasFireworks ? frand(5.0f, 10.0f) : frand(1.8f, 3.8f);
                         }
@@ -1617,8 +2173,65 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                 }
                 break;
 
-            case 4: // Pause / jump / kiss / jump-rope / tag!
-                if (r.action == RES_ACT_JUMP) {
+            case 4: // Pause / jump / kiss / jump-rope / tag / puddle splash / seasonal events / petting!
+                if (r.petTimer > 0.0f) {
+                    // Gently crouching & petting ("なでなで") a friendly meadow animal!
+                    r.petTimer -= dt;
+                    r.y = r.baseY;
+                    r.timer = fmaxf(r.timer, 0.6f);
+                } else if (r.action == RES_ACT_PUDDLE_SPLASH) {
+                    // Child in yellow rain boots jumping "チャポン・チャポン!" in the rain puddle!
+                    float hopCyc = sinf(r.animCycle * 1.15f);
+                    float hop = fmaxf(0.0f, hopCyc);
+                    r.y = r.baseY - hop * 9.5f * r.scale;
+                    r.facingLeft = (sinf(r.animCycle * 0.25f) > 0.0f);
+                    r.splashTimer -= dt;
+                    if (hop < 0.08f && r.splashTimer <= 0.0f) {
+                        r.splashTimer = 0.55f;
+                        puddles[0].rippleT = 1.0f;
+                        if (sound) sound->triggerSfx(SFX_PUDDLE_SPLASH, 0.82f);
+                        for (int dk = 0; dk < 7 && seasonalParticles.size() < 56; ++dk) {
+                            SeasonalParticle drop;
+                            drop.kind = PARTICLE_WATER_DROP;
+                            drop.x = r.x + frand(-4.0f, 4.0f) * S;
+                            drop.y = r.baseY - 1.5f * S;
+                            drop.groundY = r.baseY + frand(1.0f, 3.5f) * S;
+                            drop.vx = frand(-56.0f, 56.0f) * S;
+                            drop.vy = frand(-72.0f, -34.0f) * S;
+                            drop.phase = 0.0f; drop.rotSpeed = 0.0f;
+                            drop.size = frand(1.6f, 2.5f) * S;
+                            drop.life = 0.0f; drop.maxLife = 0.72f;
+                            seasonalParticles.push_back(drop);
+                        }
+                    }
+                } else if (r.action == RES_ACT_VALENTINE) {
+                    // Valentine's Day: Mom shyly hands chocolate box to Dad, hearts float up!
+                    r.facingLeft = (r.style == STYLE_DAD);
+                    r.y = r.baseY;
+                    if (r.timer < 5.2f && !r.chocoGiven) {
+                        r.chocoGiven = true;
+                        if (r.style == STYLE_MOM && sound) sound->triggerSfx(SFX_TAG_POP, 0.70f);
+                    }
+                    if (r.style == STYLE_MOM && r.chocoGiven) {
+                        r.loveTimer -= dt;
+                        if (r.loveTimer <= 0.0f) {
+                            r.loveTimer = 0.85f;
+                            float midX = partner ? (r.x + partner->x) * 0.5f : (r.x + 8.0f * S);
+                            LoveEffectEnt lv;
+                            lv.x = midX + frand(-5.0f, 5.0f) * S;
+                            lv.y = r.y - 23.0f * r.scale;
+                            lv.age = 0.0f; lv.maxAge = 2.4f;
+                            lv.baseScale = frand(0.75f, 1.05f);
+                            lv.swayPhase = frand(0.0f, 6.283f);
+                            lv.alive = true;
+                            loveEffects.push_back(lv);
+                        }
+                    }
+                } else if (r.action == RES_ACT_HANAMI) {
+                    // Hanami picnic under the cherry blossom tree: sitting & gently bobbing enjoying sakura!
+                    r.facingLeft = (r.style == STYLE_DAD);
+                    r.y = r.baseY + 4.0f * r.scale; // sitting cozily on picnic mat!
+                } else if (r.action == RES_ACT_JUMP) {
                     r.y = r.baseY - fabsf(sinf(r.animCycle * 0.85f)) * 12.0f * r.scale;
                 } else if (r.action == RES_ACT_EXERCISE) {
                     r.y = r.baseY + fmaxf(0.0f, sinf(r.animCycle * 0.5f)) * 4.0f * r.scale;
@@ -1817,7 +2430,16 @@ void NatureScene::updateHouse(float dt, bool isNight) {
 
             case 5: // Walk home side-by-side WITHOUT ever crossing through partner!
                 r.kissLean = fmaxf(0.0f, r.kissLean - dt * 5.0f);
-                r.y = r.baseY;
+                if (r.action == RES_ACT_PUDDLE_SPLASH || r.action == RES_ACT_HANAMI) {
+                    r.baseY = house.y;
+                    r.y += (house.y - r.y) * fminf(1.0f, dt * 3.5f);
+                } else {
+                    r.y = r.baseY;
+                }
+                if (r.petTimer > 0.0f) {
+                    r.petTimer -= dt;
+                    break;
+                }
                 // Parent heading home after Tag notices Child lingering -> turns back & calls "Hey, let's go home!"
                 if (r.action == RES_ACT_TAG_PLAY && !r.isChild && partner && partner->alive && partner->state == 11) {
                     if ((r.x - partner->x) >= 44.0f * S || r.x >= r.doorStepX - 30.0f * S) {
@@ -1839,20 +2461,28 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                     }
                     if (fabsf(r.x - r.doorStepX) < 2.5f) {
                         r.x = r.doorStepX;
-                        r.state = 6;
+                        bool handsBusy = (r.action == RES_ACT_ROPE_TURN_L || r.action == RES_ACT_ROPE_TURN_R ||
+                                          r.action == RES_ACT_ROPE_JUMP || r.action == RES_ACT_TAG_PLAY ||
+                                          r.action == RES_ACT_BUILD_SNOWMAN || r.action == RES_ACT_RADIO_TAISO);
+                        if (wetNow && !handsBusy && r.role != ROLE_LEADER) {
+                            r.state = 8; r.umbPhase = 1; r.umbTimer = 0.0f; r.umbOpenAmt = 1.0f; r.umbStrapProg = 0.0f; r.umbShakeCount = 0;
+                        } else {
+                            r.state = 6;
+                        }
                     }
                 } else if (r.role == ROLE_LEADER && partner) {
-                    // Leader stays smoothly on the LEFT of Follower, holding hands all the way back!
-                    float desiredX = (partner->state >= 6) ? r.doorStepX : (partner->x - r.handHoldingDist);
+                    // Leader stays smoothly on the LEFT of Follower while walking back & while Follower folds umbrella!
+                    bool partnerEntering = (partner->state == 6 || partner->state == 7);
+                    float desiredX = partnerEntering ? r.doorStepX : (partner->x - r.handHoldingDist);
                     float diffR = desiredX - r.x;
                     float dirR = (diffR >= 0.0f) ? 1.0f : -1.0f;
-                    r.facingLeft = (partner->state >= 6) ? (dirR < 0.0f) : partner->facingLeft;
+                    r.facingLeft = partnerEntering ? (dirR < 0.0f) : (partner->state == 8 ? false : partner->facingLeft);
                     float step = 30.0f * S * dt;
                     if (fabsf(r.faceDir - (r.facingLeft ? -1.0f : 1.0f)) < 0.45f) {
                         if (fabsf(diffR) <= step) r.x = desiredX;
                         else r.x += (diffR > 0.0f ? step : -step);
                     }
-                    if (partner->state >= 6 && fabsf(r.x - r.doorStepX) < 2.5f) {
+                    if (partnerEntering && fabsf(r.x - r.doorStepX) < 2.5f) {
                         r.x = r.doorStepX;
                         if (r.wantsToWave) { r.state = 10; r.waveTimer = 2.15f; }
                         else               { r.state = 6; }
@@ -1866,9 +2496,78 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                     }
                     if (fabsf(r.x - r.doorStepX) < 2.5f) {
                         r.x = r.doorStepX;
-                        if (r.wantsToWave) { r.state = 10; r.waveTimer = 2.15f; }
-                        else               { r.state = 6; }
+                        bool handsBusy = (r.action == RES_ACT_ROPE_TURN_L || r.action == RES_ACT_ROPE_TURN_R ||
+                                          r.action == RES_ACT_ROPE_JUMP || r.action == RES_ACT_TAG_PLAY ||
+                                          r.action == RES_ACT_BUILD_SNOWMAN || r.action == RES_ACT_RADIO_TAISO);
+                        if (wetNow && !handsBusy && r.role != ROLE_LEADER) {
+                            r.state = 8; r.umbPhase = 1; r.umbTimer = 0.0f; r.umbOpenAmt = 1.0f; r.umbStrapProg = 0.0f; r.umbShakeCount = 0;
+                        } else if (r.wantsToWave) { r.state = 10; r.waveTimer = 2.15f; }
+                        else                      { r.state = 6; }
                     }
+                }
+                break;
+
+            case 8: // Porch Umbrella Care Routine: Close canopy -> Shake off water droplets -> Wrap strap -> Enter!
+                r.y = r.baseY;
+                r.facingLeft = true; // Face slightly outward away from doorway while shaking water off!
+                r.umbTimer += dt;
+                if (r.umbPhase == 1) {
+                    // Step 1: Close umbrella canopy smoothly (0.0 -> 0.65s)
+                    r.umbOpenAmt = constrain(1.0f - r.umbTimer / 0.65f, 0.0f, 1.0f);
+                    if (r.umbTimer >= 0.65f) {
+                        r.umbOpenAmt = 0.0f;
+                        r.umbPhase = 2;
+                        r.umbTimer = 0.0f;
+                        r.umbShakePhase = 0.0f;
+                        r.umbShakeCount = 0;
+                    }
+                } else if (r.umbPhase == 2) {
+                    // Step 2: Shake closed umbrella 3 brisk times to flick water droplets off! (0.95s)
+                    float prevS = sinf(r.umbShakePhase);
+                    r.umbShakePhase += dt * 19.5f;
+                    float curS = sinf(r.umbShakePhase);
+                    // Spawn sparkling water droplets right at each downward flick peak!
+                    if (prevS < 0.7f && curS >= 0.7f && r.umbShakeCount < 3) {
+                        r.umbShakeCount++;
+                        if (sound) sound->triggerSfx(SFX_UMBRELLA_SHAKE, 0.72f);
+                        float tipX = r.x - 10.5f * r.scale;
+                        float tipY = r.y - 6.5f * r.scale;
+                        for (int dk = 0; dk < 5 && seasonalParticles.size() < 56; ++dk) {
+                            SeasonalParticle drop;
+                            drop.kind = PARTICLE_WATER_DROP;
+                            drop.x = tipX + frand(-2.5f, 2.5f) * r.scale;
+                            drop.y = tipY + frand(-2.0f, 2.0f) * r.scale;
+                            drop.groundY = r.baseY + frand(0.5f, 2.5f) * S;
+                            drop.vx = frand(-62.0f, -20.0f) * S;
+                            drop.vy = frand(-32.0f, 18.0f) * S;
+                            drop.phase = 0.0f;
+                            drop.rotSpeed = 0.0f;
+                            drop.size = frand(1.3f, 2.2f) * S;
+                            drop.life = 0.0f;
+                            drop.maxLife = 0.65f;
+                            seasonalParticles.push_back(drop);
+                        }
+                    }
+                    if (r.umbTimer >= 0.95f) {
+                        r.umbPhase = 3;
+                        r.umbTimer = 0.0f;
+                        r.umbStrapProg = 0.0f;
+                    }
+                } else if (r.umbPhase == 3) {
+                    // Step 3: Neatly wrap & fasten the strap (留めひも) around the folded umbrella! (0.90s)
+                    r.facingLeft = false;
+                    r.umbStrapProg = constrain(r.umbTimer / 0.85f, 0.0f, 1.0f);
+                    if (r.umbTimer >= 0.95f) {
+                        r.umbStrapProg = 1.0f;
+                        r.umbPhase = 4;
+                        if (r.wantsToWave && r.role == ROLE_NONE) {
+                            r.state = 10; r.waveTimer = 1.65f;
+                        } else {
+                            r.state = 6;
+                        }
+                    }
+                } else {
+                    r.state = 6;
                 }
                 break;
 
@@ -1970,20 +2669,48 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
     else if (hourFloat >= 17.5f && hourFloat <= 18.75f) targetNight = (hourFloat - 17.5f) / 1.25f;
     nightBlend += (targetNight - nightBlend) * fminf(1.0f, dt * 4.0f);
 
-    // Smooth atmospheric blends for all 8 weather types
-    float tCloudy = (weather == WEATHER_CLOUDY) ? 0.78f : (weather == WEATHER_PARTLY_CLOUDY ? 0.25f : 0.0f);
+    // Smooth atmospheric blends for all weather types (Overcast / Drizzle / Rain / Snow properly darken & veil the sky!)
+    float tCloudy = (weather == WEATHER_CLOUDY) ? 0.92f
+                  : (weather == WEATHER_DRIZZLE ? 0.88f
+                  : (weather == WEATHER_RAIN ? 0.96f
+                  : (weather == WEATHER_SNOW ? 0.72f
+                  : (weather == WEATHER_THUNDERSTORM || weather == WEATHER_TYPHOON ? 0.98f
+                  : (weather == WEATHER_PARTLY_CLOUDY ? 0.28f : 0.0f)))));
+    float tSnowSky = (weather == WEATHER_SNOW) ? 0.78f : 0.0f;
     float tFog    = (weather == WEATHER_FOG) ? 0.85f : (weather == WEATHER_TYPHOON ? 0.35f : 0.0f);
-    float tRain   = (weather == WEATHER_RAIN) ? 0.90f : (weather == WEATHER_DRIZZLE ? 0.55f : 0.0f);
+    float tRain   = (weather == WEATHER_RAIN) ? 0.95f
+                  : (weather == WEATHER_DRIZZLE ? 0.72f
+                  : ((weather == WEATHER_THUNDERSTORM || weather == WEATHER_TYPHOON) ? 1.0f : 0.0f));
     float tStorm  = (weather == WEATHER_TYPHOON) ? 1.0f : ((weather == WEATHER_THUNDERSTORM) ? 0.92f : 0.0f);
 
-    float k = fminf(1.0f, dt * 1.5f);
-    cloudyBlend   += (tCloudy - cloudyBlend) * k;
-    fogBlend      += (tFog    - fogBlend) * k;
-    rainSkyBlend  += (tRain   - rainSkyBlend) * k;
-    stormSkyBlend += (tStorm  - stormSkyBlend) * k;
+    float k = fminf(1.0f, dt * 1.8f);
+    cloudyBlend   += (tCloudy  - cloudyBlend) * k;
+    snowSkyBlend  += (tSnowSky - snowSkyBlend) * k;
+    fogBlend      += (tFog     - fogBlend) * k;
+    rainSkyBlend  += (tRain    - rainSkyBlend) * k;
+    stormSkyBlend += (tStorm   - stormSkyBlend) * k;
     fogScroll     += dt * 12.0f * S;
 
     updateSkyLut(hourFloat);
+
+    // 🎄 Automatic Christmas Rare Events (Dec 25th 00:00 Santa Delivery & Dec 25th Morning Presents!)
+    if (month1Based == 12 && dayOfMonth == 25) {
+        if (hourFloat >= 0.0f && hourFloat < 0.25f && !santa.active && house.santaVisitedDay != dayOfMonth) {
+            house.santaVisitedDay = dayOfMonth;
+            spawnSantaEvent();
+        }
+        if (hourFloat >= 5.5f && hourFloat < 11.5f) {
+            house.christmasPresentsPlaced = true;
+            if (!house.christmasMorningActive) {
+                house.christmasMorningActive = true;
+                house.christmasMorningTime = 0.0f;
+            }
+        } else if (!house.christmasMorningDebug) {
+            house.christmasMorningActive = false;
+        }
+    } else if (!house.christmasMorningDebug) {
+        house.christmasMorningActive = false;
+    }
 
     windOffset += dt;
     if (windGustBoost > 0.0f) {
@@ -1992,10 +2719,51 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
     float effTargetWind = fmaxf(targetWindSpeed, windGustBoost);
     currentWindSpeed += (effTargetWind - currentWindSpeed) * fminf(1.0f, dt * 1.4f);
 
-    if (ufoCooldown > 0.0f)       ufoCooldown       = fmaxf(0.0f, ufoCooldown - dt);
-    if (auroraCooldown > 0.0f)    auroraCooldown    = fmaxf(0.0f, auroraCooldown - dt);
-    if (meteorCooldown > 0.0f)    meteorCooldown    = fmaxf(0.0f, meteorCooldown - dt);
-    if (fireworksCooldown > 0.0f) fireworksCooldown = fmaxf(0.0f, fireworksCooldown - dt);
+    // 🎏🎋🎃🌸💝 Automatic Seasonal Calendar Festivals (or Debug override!)
+    festivalTime += dt;
+    if (debugFestival != FEST_NONE) {
+        activeFestival = debugFestival;
+    } else {
+        SeasonalFestivalType calFest = FEST_NONE;
+        if (month1Based == 2 && dayOfMonth == 14)                               calFest = FEST_VALENTINE;
+        else if ((month1Based == 3 && dayOfMonth >= 25) || (month1Based == 4 && dayOfMonth <= 15)) calFest = FEST_HANAMI;
+        else if ((month1Based == 4 && dayOfMonth >= 25) || (month1Based == 5 && dayOfMonth <= 5))  calFest = FEST_KOINOBORI;
+        else if (month1Based == 7 && dayOfMonth >= 1 && dayOfMonth <= 7)        calFest = FEST_TANABATA;
+        else if (month1Based == 10 && dayOfMonth >= 25 && dayOfMonth <= 31)     calFest = FEST_HALLOWEEN;
+        activeFestival = calFest;
+
+        // Auto-trigger Valentine (once on Feb 14 daytime) & Hanami picnic (once per spring day!)
+        if (calFest == FEST_VALENTINE && !isN && !isRainyWeather() && house.residents.empty() &&
+            hourFloat >= 11.0f && hourFloat <= 16.5f && house.lastValentineDay != dayOfMonth) {
+            house.lastValentineDay = dayOfMonth;
+            triggerSeasonalFestival(FEST_VALENTINE);
+            debugFestival = FEST_NONE;
+        } else if (calFest == FEST_HANAMI && !isN && !isRainyWeather() && house.residents.empty() &&
+                   hourFloat >= 11.5f && hourFloat <= 15.0f && house.lastHanamiDay != dayOfMonth) {
+            house.lastHanamiDay = dayOfMonth;
+            triggerSeasonalFestival(FEST_HANAMI);
+            debugFestival = FEST_NONE;
+        }
+    }
+
+    // Rain Puddle accumulation & gentle drying + splash ripple decay
+    if (isRainyWeather()) {
+        float fillRate = (weather == WEATHER_DRIZZLE) ? 0.028f : 0.065f;
+        puddleLevel = fminf(1.0f, puddleLevel + fillRate * dt);
+    } else {
+        puddleLevel = fmaxf(0.0f, puddleLevel - 0.0045f * dt);
+    }
+    for (int pi = 0; pi < 3; ++pi) {
+        if (puddles[pi].rippleT > 0.0f) puddles[pi].rippleT = fmaxf(0.0f, puddles[pi].rippleT - dt * 1.4f);
+    }
+
+    if (ufoCooldown > 0.0f)          ufoCooldown          = fmaxf(0.0f, ufoCooldown - dt);
+    if (auroraCooldown > 0.0f)       auroraCooldown       = fmaxf(0.0f, auroraCooldown - dt);
+    if (meteorCooldown > 0.0f)       meteorCooldown       = fmaxf(0.0f, meteorCooldown - dt);
+    if (fireworksCooldown > 0.0f)    fireworksCooldown    = fmaxf(0.0f, fireworksCooldown - dt);
+    if (swanCooldown > 0.0f)         swanCooldown         = fmaxf(0.0f, swanCooldown - dt);
+    if (kissCooldown > 0.0f)         kissCooldown         = fmaxf(0.0f, kissCooldown - dt);
+    if (puddleSplashCooldown > 0.0f) puddleSplashCooldown = fmaxf(0.0f, puddleSplashCooldown - dt);
 
     randomEventTimer += dt;
     if (randomEventTimer >= 5.0f) {
@@ -2046,6 +2814,7 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
     }
 
     updateHouse(dt, isN);
+    updateSantaEvent(dt);
     updateSeasonalParticles(dt);
     updateWildlifeAndSpecials(dt, isN);
 
@@ -2112,31 +2881,151 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
     for (auto& b : birds) {
         if (b.delay > 0.0f) { b.delay -= dt; continue; }
         b.visible = true;
+        if (b.startleIconTimer > 0.0f) b.startleIconTimer = fmaxf(0.0f, b.startleIconTimer - dt);
+        if (b.friendlyHeartTimer > 0.0f) b.friendlyHeartTimer = fmaxf(0.0f, b.friendlyHeartTimer - dt);
+
+        // Occasional natural species vocalization!
+        b.callTimer -= dt;
+        if (b.callTimer <= 0.0f && b.x > W * 0.08f && b.x < W * 0.92f) {
+            b.callTimer = frand(4.2f, 8.5f);
+            if (sound) {
+                SoundEffectId bid = (b.species == BIRD_CROW) ? SFX_CROW_CAW
+                                  : ((b.species == BIRD_UGUISU) ? SFX_UGUISU_CALL
+                                  : ((b.species == BIRD_SWAN) ? SFX_SWAN_CALL
+                                  : ((b.species == BIRD_PIGEON) ? SFX_PIGEON_COO : SFX_SPARROW_CHIRP)));
+                sound->triggerSfx(bid, 0.58f);
+            }
+        }
+
+        if (b.flightState == 1) {
+            // Descending gracefully from sky toward landing spot on the meadow!
+            float dx = b.landX - b.x;
+            float dy = b.landY - b.y;
+            float dist = sqrtf(dx * dx + dy * dy);
+            float approachSpd = constrain(dist * 1.15f, 36.0f * S, 96.0f * S);
+            if (dist > 1.0f) {
+                float targetVx = (dx / dist) * approachSpd;
+                float targetVy = (dy / dist) * approachSpd;
+                b.speed += (targetVx - b.speed) * fminf(1.0f, dt * 4.2f);
+                b.vy    += (targetVy - b.vy)    * fminf(1.0f, dt * 4.2f);
+            }
+            b.x += b.speed * dt;
+            b.y += b.vy * dt;
+            // Rapid landing wing-flare right before touchdown!
+            float flareMul = (dist < 70.0f * S) ? 1.45f : 1.0f;
+            b.wingPhase += dt * b.flapFreq * flareMul;
+            b.glideBlend = 0.0f;
+            if (dist < 10.0f * S || b.y >= b.landY - 2.0f * S) {
+                b.x = b.landX;
+                b.y = b.landY;
+                b.vy = 0.0f;
+                b.flightState = 2;
+                b.isForaging = true;
+                b.speed = ((b.speed >= 0.0f) ? 1.0f : -1.0f) * (b.species == BIRD_PIGEON ? 14.0f : 18.0f) * S;
+            }
+            continue;
+        }
+
+        if (b.flightState == 2 || b.isForaging) {
+            // Landed on the meadow: walking/pecking/hopping naturally!
+            b.isForaging = true;
+            b.forageTimer -= dt;
+            b.wingPhase += dt * (b.species == BIRD_PIGEON ? 6.2f : 4.8f);
+
+            // Check nearby humans!
+            bool humanNear = false;
+            float nearestResX = b.x;
+            float scareDir = (b.speed >= 0.0f) ? 1.0f : -1.0f;
+            for (const auto& res : house.residents) {
+                if (!res.alive || !res.isVisible) continue;
+                float dx = b.x - res.x;
+                float dy = b.y - res.y;
+                if (fabsf(dx) < 92.0f * S && fabsf(dy) < 68.0f * S) {
+                    humanNear = true;
+                    nearestResX = res.x;
+                    scareDir = (dx >= 0.0f) ? 1.0f : -1.0f;
+                    break;
+                }
+            }
+
+            if (humanNear && b.species == BIRD_PIGEON) {
+                // Friendly Pigeon trait: NEVER flies away scared! Calmly faces the person, bobs head & coos warmly!
+                float toward = (nearestResX >= b.x) ? 1.0f : -1.0f;
+                b.speed = toward * 10.0f * S;
+                if (fabsf(nearestResX - b.x) > 22.0f * S) {
+                    b.x += b.speed * dt;
+                }
+                if (b.friendlyHeartTimer <= 0.0f && loveEffects.size() < 20) {
+                    b.friendlyHeartTimer = 2.6f;
+                    LoveEffectEnt lv;
+                    lv.x = b.x; lv.y = b.y - 16.0f * b.scale;
+                    lv.age = 0.0f; lv.maxAge = 1.6f;
+                    lv.baseScale = 0.50f; lv.swayPhase = frand(0.0f, 6.283f);
+                    lv.alive = true;
+                    loveEffects.push_back(lv);
+                    if (sound) sound->triggerSfx(SFX_PIGEON_COO, 0.56f);
+                }
+            } else if ((humanNear && b.species != BIRD_PIGEON) || b.forageTimer <= 0.0f) {
+                // Natural, unhurried bird liftoff from the meadow (NO rocket-like "ギュイーン" zoom!)
+                b.flightState = 3; // Take off gracefully up into the sky!
+                b.isForaging = false;
+                b.startled = humanNear;
+                b.startleIconTimer = humanNear ? 0.95f : 0.0f;
+                float outDir = humanNear ? scareDir : ((b.speed >= 0.0f) ? 1.0f : -1.0f);
+                // Smooth gentle initial takeoff velocity that accelerates naturally as wings beat
+                b.speed = outDir * (humanNear ? 48.0f : 38.0f) * S;
+                b.vy = (humanNear ? -44.0f : -32.0f) * S;
+                b.cruiseY = frand(H * 0.14f, H * 0.34f);
+                if (humanNear) {
+                    b.flapFreq *= 1.14f;
+                    if (sound) sound->triggerSfx(SFX_ANIMAL_STARTLE, 0.65f);
+                }
+                continue;
+            } else {
+                // Peaceful lawn pecking / head-bobbing stroll
+                float movePulse = (b.species == BIRD_PIGEON) ? 0.75f : (0.45f + 0.55f * fmaxf(0.0f, sinf(b.wingPhase)));
+                b.x += b.speed * dt * movePulse;
+                if (b.x < W * 0.12f && b.speed < 0.0f) b.speed = -b.speed;
+                if (b.x > W * 0.72f && b.speed > 0.0f) b.speed = -b.speed;
+            }
+            continue;
+        }
+
+        // flightState == 0 (cruising) or flightState == 3 (natural diagonal liftoff climbing gently to cruise altitude!)
+        if (b.flightState == 3) {
+            float dirSign = (b.speed >= 0.0f) ? 1.0f : -1.0f;
+            float targetCruiseSpd = dirSign * ((b.species == BIRD_CROW ? 64.0f : (b.species == BIRD_PIGEON ? 62.0f : 74.0f)) * S);
+            b.speed += (targetCruiseSpd - b.speed) * fminf(1.0f, dt * 1.4f);
+            if (b.y <= b.cruiseY + 18.0f * S) {
+                b.flightState = 0;
+            }
+        }
         b.x += b.speed * dt;
 
-        // Clean natural flap-and-glide state cycle (no double-trigger!)
-        bool wasGliding = (b.glideTimer > 0.0f);
-        b.glideTimer -= dt;
-        if (wasGliding && b.glideTimer <= 0.0f) {
-            b.glideTimer = frand(-2.8f, -1.6f); // switch to flapping
-        } else if (!wasGliding && b.glideTimer <= -2.7f && b.species != 2) {
-            b.glideTimer = (b.species == 1) ? frand(0.9f, 1.7f) : frand(0.55f, 1.1f); // switch to gliding
+        // Authentic continuous wingbeat kinematics (ZERO stiff awkward gliding!):
+        if (b.species == BIRD_SPARROW || b.species == BIRD_UGUISU) {
+            b.glideTimer -= dt;
+            if (b.glideTimer <= -1.15f) b.glideTimer = 0.16f;
+            float targetTuck = (b.glideTimer > 0.0f && !b.startled && b.flightState == 0) ? 0.45f : 0.0f;
+            b.glideBlend += (targetTuck - b.glideBlend) * fminf(1.0f, dt * 14.0f);
+        } else {
+            b.glideBlend = 0.0f; // Crows, Pigeons & Swans flap continuously & naturally!
         }
-        float targetGlide = (b.glideTimer > 0.0f) ? 1.0f : 0.0f;
-        b.glideBlend += (targetGlide - b.glideBlend) * fminf(1.0f, dt * 6.0f);
 
-        // Advance wingbeat smoothly (slows to rest during glide)
-        b.wingPhase += dt * b.flapFreq * (1.0f - b.glideBlend * 0.85f);
+        b.wingPhase += dt * b.flapFreq * (1.0f - b.glideBlend * 0.45f);
 
-        // Aerodynamic vertical lift + gentle spring back to cruise altitude
-        float altRestore = (b.cruiseY - b.y) * 1.2f;
-        float liftVy = -cosf(b.wingPhase) * 16.0f * b.scale * (1.0f - b.glideBlend)
-                       + (b.glideBlend * 4.0f * b.scale)
-                       + sinf(b.x * 0.012f + b.flapFreq) * 4.0f * b.scale
+        // Smooth, speed-clamped aerodynamic climb & wing-lift (ZERO sudden rocket vertical jump!)
+        float altRestore = (b.flightState == 3)
+                               ? constrain((b.cruiseY - b.y) * 0.32f, (b.startled ? -56.0f : -42.0f) * S, 24.0f * S)
+                               : constrain((b.cruiseY - b.y) * 0.85f, -38.0f * S, 38.0f * S);
+        float liftAmp = (b.species == BIRD_SWAN) ? 13.0f : ((b.species == BIRD_CROW) ? 15.0f : 18.0f);
+        float liftVy = -cosf(b.wingPhase) * liftAmp * b.scale * (1.0f - b.glideBlend * 0.5f)
+                       + sinf(b.x * 0.012f + b.flapFreq) * 3.0f * b.scale
                        + altRestore;
-        b.vy += (liftVy - b.vy) * fminf(1.0f, dt * 7.5f);
+        b.vy += (liftVy - b.vy) * fminf(1.0f, dt * 4.5f);
+        b.vy = constrain(b.vy, -64.0f * S, 54.0f * S);
         b.y += b.vy * dt;
-        b.y = constrain(b.y, H * 0.06f, H * 0.52f);
+        if (b.flightState == 0) b.y = constrain(b.y, H * 0.06f, H * 0.56f);
 
         if (b.x < -160.0f * S || b.x > W + 160.0f * S) b.alive = false;
     }
@@ -2271,8 +3160,94 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
         }
     }
 
+    // Human <-> Ground Animal Interactions!
+    // - Friendly animals (cat/dog/sheep/goat/horse): human pauses & gently pets ("なでなで") with hearts!
+    // - Shy wildlife (fox/tanuki/squirrel/bear/chicken/timid cat): startles ("!") & sprints quickly away!
     for (auto& a : animals) {
-        if (a.actionState == 3) {
+        if (!a.alive) continue;
+        if (a.startleIconTimer > 0.0f) a.startleIconTimer = fmaxf(0.0f, a.startleIconTimer - dt);
+        if (a.x < W * 0.04f || a.x > W * 0.96f) continue;
+
+        for (auto& res : house.residents) {
+            if (!res.alive || !res.isVisible) continue;
+            float dx = a.x - res.x;
+            float dy = a.y - res.y;
+            float dist = sqrtf(dx * dx + dy * dy);
+            if (a.isShy) {
+                if (dist < 96.0f * S && a.actionState != 4) {
+                    // Shy animal gets spooked by human -> pops "!", turns away & sprints off!
+                    a.actionState = 4;
+                    a.fleeTimer = frand(2.6f, 4.2f);
+                    a.startleIconTimer = 1.15f;
+                    a.nuzzleTimer = 0.0f;
+                    a.direction = (dx >= 0.0f) ? 1 : -1;
+                    // Also veer in depth away from the person!
+                    a.targetY = constrain((dy >= 0.0f) ? (a.y + 34.0f * S) : (a.y - 26.0f * S), H * 0.68f, H * 0.88f);
+                    if (sound) sound->triggerSfx(SFX_ANIMAL_STARTLE, 0.58f);
+                    break;
+                }
+            } else {
+                // Friendly animal meets a walking/paused human -> happy petting ("なでなで")!
+                bool resFree = (res.state == 3 || res.state == 4 || res.state == 5) &&
+                               res.petTimer <= 0.0f && res.role == ROLE_NONE &&
+                               (res.action == RES_ACT_WALK_L || res.action == RES_ACT_WALK_R || res.action == RES_ACT_JUMP);
+                if (resFree && dist < 44.0f * S && fabsf(dy) < 38.0f * S &&
+                    a.actionState != 5 && a.actionState != 3 && a.nuzzleCooldown <= 0.0f) {
+                    float dur = frand(3.0f, 4.4f);
+                    a.actionState = 5;
+                    a.petTimer = dur;
+                    a.heartTimer = 0.45f;
+                    a.direction = (res.x >= a.x) ? 1 : -1;
+                    res.petTimer = dur;
+                    res.petTargetAnimalId = a.entityId;
+                    res.facingLeft = (a.x < res.x);
+                    playAnimalVoice(a.type, 0.60f);
+                    break;
+                }
+            }
+        }
+    }
+
+    for (auto& a : animals) {
+        // 2.5D Depth wandering (animals move naturally closer & farther across the meadow!)
+        if (a.targetY < H * 0.60f) a.targetY = a.y;
+        a.depthTimer -= dt;
+        if (a.depthTimer <= 0.0f && a.actionState == 0 && a.followId == 0) {
+            a.depthTimer = frand(2.2f, 4.8f);
+            a.targetY = frand(H * 0.68f, H * 0.875f);
+        }
+
+        if (a.actionState == 5) {
+            // Happily being petted ("なでなで") by a human!
+            a.petTimer -= dt;
+            a.heartTimer -= dt;
+            if (a.heartTimer <= 0.0f) {
+                a.heartTimer = 0.95f;
+                LoveEffectEnt lv;
+                lv.x = a.x + frand(-4.0f, 4.0f) * S;
+                lv.y = a.y - 22.0f * a.scale;
+                lv.age = 0.0f; lv.maxAge = 1.9f;
+                lv.baseScale = frand(0.58f, 0.82f);
+                lv.swayPhase = frand(0.0f, 6.283f);
+                lv.alive = true;
+                loveEffects.push_back(lv);
+            }
+            if (a.petTimer <= 0.0f) {
+                a.actionState = 0;
+                a.actionTimer = frand(2.5f, 5.0f);
+                a.nuzzleCooldown = 14.0f;
+            }
+        } else if (a.actionState == 4) {
+            // Startled & sprinting away quickly in 2.5D!
+            a.fleeTimer -= dt;
+            float dy = a.targetY - a.y;
+            a.y += constrain(dy, -32.0f * S, 32.0f * S) * dt * 1.4f;
+            a.y = constrain(a.y, H * 0.68f, H * 0.88f);
+            if (a.fleeTimer <= 0.0f) {
+                a.actionState = 0;
+                a.actionTimer = frand(2.0f, 4.0f);
+            }
+        } else if (a.actionState == 3) {
             // Affectionate nuzzling ("すりすり") with dainty floating pink hearts!
             GroundAnimalEnt* mate = findAnimalById(a.mateId);
             a.nuzzleTimer -= dt;
@@ -2304,17 +3279,18 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
                 a.nuzzleCooldown = frand(9.0f, 15.0f);
             }
         } else if (a.followId != 0) {
-            // Smoothly follow parent / herd leader!
+            // Smoothly follow parent / herd leader in BOTH X and depth Y!
             GroundAnimalEnt* leader = findAnimalById(a.followId);
             if (leader) {
                 float desiredX = leader->x - (float)leader->direction * a.followOffset;
                 float diff = desiredX - a.x;
+                a.targetY = constrain(leader->y + 2.5f * S, H * 0.68f, H * 0.88f);
                 if (fabsf(diff) > 3.5f * S) {
                     a.direction = (diff >= 0.0f) ? 1 : -1;
                     a.actionState = 0;
                 } else {
                     a.direction = leader->direction;
-                    a.actionState = (leader->actionState == 0) ? 0 : 1;
+                    a.actionState = (leader->actionState == 0 || leader->actionState == 4) ? leader->actionState : 1;
                 }
             } else {
                 a.followId = 0;
@@ -2345,13 +3321,24 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
         }
         float targetFace = (float)a.direction;
         a.faceDir += (targetFace - a.faceDir) * fminf(1.0f, dt * 7.5f);
-        bool walking = (a.actionState == 0) && (fabsf(a.faceDir - targetFace) < 0.35f);
+        bool fleeing = (a.actionState == 4);
+        bool walking = (a.actionState == 0 || fleeing) && (fabsf(a.faceDir - targetFace) < 0.45f);
         a.walkBlend += ((walking ? 1.0f : 0.0f) - a.walkBlend) * fminf(1.0f, dt * 8.0f);
-        a.tailPhase += dt * (a.actionState == 3 ? 7.5f : (walking ? 5.5f : 2.6f));
+        a.tailPhase += dt * ((a.actionState == 3 || a.actionState == 5) ? 9.0f : (walking ? 5.5f : 2.6f));
         if (a.walkBlend > 0.02f) {
-            a.x += a.baseSpeed * a.walkBlend * a.direction * dt;
-            a.animTime += dt * 9.0f * a.walkBlend;
+            float spdMul = fleeing ? 2.25f : 1.0f;
+            a.x += a.baseSpeed * spdMul * a.walkBlend * a.direction * dt;
+            // Smooth diagonal 2.5D depth walk!
+            float dy = a.targetY - a.y;
+            if (fabsf(dy) > 1.0f * S) {
+                float yStep = constrain(dy, -16.0f * S, 16.0f * S) * dt * (fleeing ? 1.8f : 0.85f);
+                a.y = constrain(a.y + yStep, H * 0.68f, H * 0.88f);
+            }
+            a.animTime += dt * (fleeing ? 16.5f : 9.0f) * a.walkBlend;
         }
+        // Perspective depth scaling: farther animals look naturally smaller, closer animals slightly larger!
+        float depthFrac = constrain((a.y - H * 0.68f) / fmaxf(1.0f, H * 0.20f), 0.0f, 1.0f);
+        a.scale = a.baseScale * (0.78f + 0.38f * depthFrac) * S;
         if (a.x > W + 190.0f * S || a.x < -190.0f * S) a.alive = false;
     }
     animals.erase(std::remove_if(animals.begin(), animals.end(), [](const GroundAnimalEnt& e){ return !e.alive; }), animals.end());
@@ -2388,6 +3375,24 @@ void NatureScene::drawSky(uint16_t* fb) {
         uint64_t* row64 = (uint64_t*)(fb + y * W);
         int count = W >> 2;
         for (int i = 0; i < count; ++i) row64[i] = c64;
+    }
+    // Realistic directional sunset / sunrise horizon scatter glow on the sun's side of the sky!
+    float clearF = 1.0f - fminf(0.95f, cloudyBlend * 0.78f + rainSkyBlend * 0.90f + stormSkyBlend * 0.98f);
+    if (clearF > 0.08f) {
+        float sunGlow = 0.0f;
+        float glowX = W * 0.25f;
+        if (currentHourFloat >= 4.7f && currentHourFloat <= 7.2f) {
+            sunGlow = 1.0f - fabsf(currentHourFloat - 5.95f) / 1.25f;
+            glowX = W * 0.16f;
+        } else if (currentHourFloat >= 16.2f && currentHourFloat <= 19.1f) {
+            sunGlow = 1.0f - fabsf(currentHourFloat - 17.75f) / 1.45f;
+            glowX = W * 0.80f;
+        }
+        sunGlow = constrain(sunGlow, 0.0f, 1.0f) * clearF;
+        if (sunGlow > 0.03f) {
+            fillGlowAdd(fb, W, H, glowX, H * 0.58f, W * 0.34f, 255, 138, 62, sunGlow * 0.24f);
+            fillGlowAdd(fb, W, H, glowX, H * 0.62f, W * 0.20f, 255, 192, 110, sunGlow * 0.18f);
+        }
     }
 }
 
@@ -2694,9 +3699,12 @@ void NatureScene::drawTerrain(uint16_t* fb) {
     uint16_t mtn2Sun      = lerp565(m2Day, m2Night, nightBlend);
     uint16_t mtn2Shade    = lerp565(mtn2Sun, rgb565(22, 26, 38), 0.30f);
 
-    // Realistic sunlit alpine snow (warm crisp white) vs cool shaded snow (glacier ice-blue!)
-    uint16_t snowSun   = lerp565(rgb565(250, 252, 255), rgb565(172, 194, 218), nightBlend * 0.72f);
-    uint16_t snowShade = lerp565(rgb565(198, 214, 234), rgb565(104, 126, 158), nightBlend * 0.75f);
+    // Natural alpine snow palette: subtle gentle cool-blue gully shading (NO harsh half-split contrast!)
+    uint16_t snowSun   = lerp565(rgb565(248, 251, 255), rgb565(172, 194, 218), nightBlend * 0.72f);
+    uint16_t snowShade = lerp565(rgb565(224, 234, 246), rgb565(138, 160, 188), nightBlend * 0.74f);
+    // Softer rock contrast as well so mountains blend organically
+    mtn1Shade = lerp565(mtn1Sun, rgb565(24, 28, 40), 0.18f);
+    mtn2Shade = lerp565(mtn2Sun, rgb565(28, 32, 44), 0.16f);
 
     // Warm sunrise/sunset alpine alpenglow on mountain snowcaps!
     float twilight = 0.0f;
@@ -2783,81 +3791,732 @@ void NatureScene::drawFogLayers(uint16_t* fb, bool foregroundPass) {
     }
 }
 
+void NatureScene::drawOvercastCanopy(uint16_t* fb) {
+    float cover = fmaxf(cloudyBlend, fmaxf(rainSkyBlend, fmaxf(snowSkyBlend, stormSkyBlend)));
+    if (cover < 0.35f) return;
+    float amt = constrain((cover - 0.35f) / 0.55f, 0.0f, 1.0f);
+    bool darkRain = (rainSkyBlend > 0.30f || stormSkyBlend > 0.30f);
+    uint16_t topC, botC;
+    if (stormSkyBlend > 0.45f) {
+        topC = lerp565(rgb565(56, 64, 78), rgb565(16, 20, 30), nightBlend);
+        botC = lerp565(rgb565(82, 92, 108), rgb565(26, 32, 46), nightBlend);
+    } else if (darkRain) {
+        topC = lerp565(rgb565(92, 102, 116), rgb565(26, 32, 44), nightBlend);
+        botC = lerp565(rgb565(128, 138, 152), rgb565(38, 46, 62), nightBlend);
+    } else {
+        topC = lerp565(rgb565(164, 174, 188), rgb565(42, 50, 66), nightBlend);
+        botC = lerp565(rgb565(202, 210, 222), rgb565(56, 66, 84), nightBlend);
+    }
+    int maxY = (int)(H * (0.24f + 0.08f * amt));
+    int stepY = (W >= 960) ? 2 : 1;
+    for (int y = 0; y < maxY; y += stepY) {
+        float p = (float)y / (float)max(1, maxY);
+        float fade = (1.0f - p * p) * amt * (darkRain ? 0.62f : 0.48f);
+        uint8_t a32 = (uint8_t)constrain((int)(fade * 32.0f + 0.5f), 0, 24);
+        if (a32 == 0) continue;
+        uint16_t col = lerp565(topC, botC, p);
+        fillHLineBlend(fb, W, H, 0, W - 1, y, col, a32);
+        if (stepY == 2 && y + 1 < maxY) fillHLineBlend(fb, W, H, 0, W - 1, y + 1, col, a32);
+    }
+}
+
 void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
     float s = house.scale, x = house.x, y = house.y;
-    uint16_t wallCol    = lerp565(rgb565(232, 226, 218), rgb565( 54,  38,  32), nightBlend);
-    uint16_t roofCol    = lerp565(rgb565(172,  48,  44), rgb565( 34,  20,  16), nightBlend);
-    uint16_t chimneyCol = lerp565(rgb565(128,  58,  52), rgb565( 28,  18,  15), nightBlend);
-    uint16_t doorCol    = lerp565(rgb565(141, 104,  88), rgb565( 66,  42,  36), nightBlend);
-    uint16_t frameCol   = lerp565(rgb565(120,  98,  86), rgb565( 32,  22,  18), nightBlend);
+    uint16_t wallCol    = lerp565(rgb565(236, 228, 216), rgb565( 56,  40,  34), nightBlend);
+    uint16_t wall2Col   = lerp565(rgb565(242, 236, 226), rgb565( 62,  45,  38), nightBlend);
+    uint16_t wallShade  = lerp565(rgb565(210, 200, 188), rgb565( 42,  30,  26), nightBlend);
+    uint16_t roofCol    = lerp565(rgb565(174,  50,  46), rgb565( 38,  22,  18), nightBlend);
+    uint16_t roofTrim   = lerp565(rgb565(138,  38,  36), rgb565( 28,  16,  14), nightBlend);
+    uint16_t chimneyCol = lerp565(rgb565(132,  60,  54), rgb565( 32,  20,  16), nightBlend);
+    uint16_t chimneyRim = lerp565(rgb565(104,  46,  42), rgb565( 24,  15,  12), nightBlend);
+    uint16_t doorCol    = lerp565(rgb565(146, 102,  80), rgb565( 68,  44,  36), nightBlend);
+    uint16_t frameCol   = lerp565(rgb565(116,  92,  80), rgb565( 34,  24,  18), nightBlend);
+    uint16_t woodTrim   = lerp565(rgb565(136,  96,  72), rgb565( 46,  32,  24), nightBlend);
 
-    // Chimney on right roof slope
-    fillRectBlend(fb, W, H, (int)(x + 18 * s), (int)(y - 66 * s), (int)(11 * s), (int)(24 * s), chimneyCol, 255);
+    // 1. Sturdy brick chimney on 2nd-story right roof slope (Santa climbs down & up right here!)
+    int chX = (int)(x + 17.5f * s), chY = (int)(y - 107.0f * s), chW = max(6, (int)(13 * s)), chH = max(8, (int)(28 * s));
+    fillRectBlend(fb, W, H, chX, chY, chW, chH, chimneyCol, 255);
+    fillRectBlend(fb, W, H, chX - max(1, (int)(1.2f * s)), chY, chW + max(2, (int)(2.4f * s)), max(2, (int)(3.0f * s)), chimneyRim, 255);
 
-    // Main wall body
-    fillRectBlend(fb, W, H, (int)(x - 42 * s), (int)(y - 42 * s), (int)(84 * s), (int)(42 * s), wallCol, 255);
+    // 2. Two-Story Wall Bodies: 1F (y - 48*s .. y) + 2F (y - 84*s .. y - 48*s) + stone foundation
+    fillRectBlend(fb, W, H, (int)(x - 48 * s), (int)(y - 48 * s), (int)(96 * s), (int)(48 * s), wallCol, 255);
+    fillRectBlend(fb, W, H, (int)(x - 46 * s), (int)(y - 84 * s), (int)(92 * s), (int)(36 * s), wall2Col, 255);
+    fillRectBlend(fb, W, H, (int)(x - 48 * s), (int)(y - 4.5f * s), (int)(96 * s), max(2, (int)(4.5f * s)), wallShade, 255);
 
-    // Roof triangle
-    float rx[3] = { x - 54 * s, x, x + 54 * s };
-    float ry[3] = { y - 41 * s, y - 74 * s, y - 41 * s };
+    // Decorative wooden mid-floor belt course & cozy 2F eave shadow separating 1st & 2nd floor
+    fillRectBlend(fb, W, H, (int)(x - 50 * s), (int)(y - 49.5f * s), (int)(100 * s), max(2, (int)(3.2f * s)), woodTrim, 255);
+    fillRectBlend(fb, W, H, (int)(x - 48 * s), (int)(y - 46.3f * s), (int)(96 * s), max(1, (int)(2.0f * s)), wallShade, 220);
+
+    // 3. Pitched 2-Story Roof Triangle (eaves at y - 83*s up to peak at y - 114*s!)
+    float rx[3] = { x - 58 * s, x, x + 58 * s };
+    float ry[3] = { y - 82.5f * s, y - 114.5f * s, y - 82.5f * s };
     fillPolygonBlend(fb, W, H, rx, ry, 3, roofCol, 1.0f);
+    drawLineBlend(fb, W, H, x - 58 * s, y - 82.5f * s, x + 58 * s, y - 82.5f * s, roofTrim, 0.95f, fmaxf(1.5f, 2.2f * s));
+
+    // Cute 2F central gable accent (tiny attic round window!)
+    fillCircleBlend(fb, W, H, x, y - 96.5f * s, 4.2f * s, frameCol, 1.0f);
+    fillCircleBlend(fb, W, H, x, y - 96.5f * s, 3.0f * s,
+                    (house.isLightsOn && (isNight || nightBlend > 0.4f)) ? rgb565(255, 222, 118) : rgb565(96, 138, 168), 1.0f);
 
     if (snowLevel > 0.22f) {
-        // Organic rounded snowdrift blanket draped over roof eaves & chimney top (NOT thin flat lines!)
+        // Organic rounded snowdrift blanket draped over 2F roof eaves & chimney rim
         uint16_t roofSnowTop   = lerp565(rgb565(248, 252, 255), rgb565(172, 194, 218), nightBlend * 0.72f);
         uint16_t roofSnowShade = lerp565(rgb565(198, 214, 232), rgb565(106, 128, 156), nightBlend * 0.74f);
         float snowA = constrain((snowLevel - 0.22f) * 1.25f, 0.0f, 0.96f);
-        float thick = (2.6f + 3.2f * snowA) * s;
-        // Soft underside shadow lip along roof slopes
-        drawLineBlend(fb, W, H, x - 54 * s, y - 40 * s, x, y - 72.5f * s, roofSnowShade, snowA * 0.85f, thick * 1.1f);
-        drawLineBlend(fb, W, H, x, y - 72.5f * s, x + 54 * s, y - 40 * s, roofSnowShade, snowA * 0.85f, thick * 1.1f);
-        // Sculpted fluffy snow cushions draped along the slopes & ridge peak
+        float thick = (2.4f + 2.8f * snowA) * s;
+        drawLineBlend(fb, W, H, x - 57 * s, y - 81.8f * s, x, y - 113.0f * s, roofSnowShade, snowA * 0.85f, thick * 1.05f);
+        drawLineBlend(fb, W, H, x, y - 113.0f * s, x + 57 * s, y - 81.8f * s, roofSnowShade, snowA * 0.85f, thick * 1.05f);
         for (int i = 0; i <= 7; ++i) {
             float t = (float)i / 7.0f;
-            float lx = x - 53 * s + t * 53 * s;
-            float ly = y - 41.5f * s - t * 32.5f * s;
-            float rx = x + t * 53 * s;
-            float ry = y - 74.0f * s + t * 32.5f * s;
-            float puffR = thick * (0.72f + 0.22f * sinf(i * 1.9f));
-            fillEllipseRot(fb, W, H, lx, ly - puffR * 0.25f, puffR * 1.35f, puffR * 0.82f, -0.54f, roofSnowTop, snowA);
-            fillEllipseRot(fb, W, H, rx, ry - puffR * 0.25f, puffR * 1.35f, puffR * 0.82f,  0.54f, roofSnowTop, snowA);
+            float lx = x - 56 * s + t * 56 * s;
+            float ly = y - 83.0f * s - t * 31.5f * s;
+            float rpx = x + t * 56 * s;
+            float rpy = y - 114.5f * s + t * 31.5f * s;
+            float puffR = thick * (0.72f + 0.20f * sinf(i * 1.9f));
+            fillEllipseRot(fb, W, H, lx, ly - puffR * 0.22f, puffR * 1.32f, puffR * 0.78f, -0.52f, roofSnowTop, snowA);
+            fillEllipseRot(fb, W, H, rpx, rpy - puffR * 0.22f, puffR * 1.32f, puffR * 0.78f,  0.52f, roofSnowTop, snowA);
         }
-        // Cute snow puff perched on chimney top!
-        fillEllipseRot(fb, W, H, x + 23.5f * s, y - 66.8f * s, 6.8f * s, (1.6f + 1.8f * snowA) * s, 0.0f, roofSnowTop, snowA);
+        // Chimney snow rim (split cleanly while Santa is climbing in/out!)
+        if (!(santa.active && (santa.phase == 3 || santa.phase == 5))) {
+            fillEllipseRot(fb, W, H, x + 24.0f * s, y - 107.5f * s, 7.6f * s, (1.5f + 1.5f * snowA) * s, 0.0f, roofSnowTop, snowA);
+        }
     }
 
-    bool glowOn = (isNight || nightBlend > 0.4f || isSevereWeather()) && house.isLightsOn;
-    uint16_t winCol = rgb565(135, 206, 235);
-    if (isNight || nightBlend > 0.5f || isSevereWeather()) {
-        winCol = house.isLightsOn ? rgb565(255, 230, 100) : rgb565(28, 18, 14);
-    }
+    bool rainyOrSnow = isRainyWeather() || (weather == WEATHER_SNOW);
+    bool glowOn = (isNight || nightBlend > 0.35f || rainyOrSnow || house.christmasMorningActive || santa.santaInHouse) && house.isLightsOn;
+    uint16_t winDayCol = (cloudyBlend > 0.5f) ? rgb565(126, 152, 174) : rgb565(135, 206, 235);
+    uint16_t winCol = glowOn ? rgb565(255, 234, 128) : ((isNight || nightBlend > 0.5f) ? rgb565(28, 18, 14) : winDayCol);
+    uint16_t curtainCol = lerp565(rgb565(186, 86, 72), rgb565(120, 52, 46), nightBlend * 0.5f);
+    uint16_t curtain2Col = lerp565(rgb565(92, 146, 186), rgb565(56, 86, 118), nightBlend * 0.5f);
 
-    auto drawWin = [&](float wx, float wy, bool showSil) {
-        int ws = (int)(16 * s);
-        if (glowOn) fillGlowAdd(fb, W, H, wx + ws * 0.5f, wy + ws * 0.5f, 24.0f * s, 255, 165, 20, 0.55f);
-        // Subtle outer frame
-        fillRectBlend(fb, W, H, (int)wx - 1, (int)wy - 1, ws + 2, ws + 2, frameCol, 255);
-        fillRectBlend(fb, W, H, (int)wx, (int)wy, ws, ws, winCol, glowOn ? 238 : 255);
-        if (glowOn && showSil && house.silhouetteTimer > 0.0f) {
-            uint16_t silCol = rgb565(44, 30, 24);
-            fillCircleBlend(fb, W, H, wx + ws * 0.5f, wy + ws * 0.52f, 3.6f * s, silCol, 0.68f);
-            fillUpperSemiCircle(fb, W, H, wx + ws * 0.5f, wy + ws, 5.2f * s, silCol, 0.68f);
+    // 4. First-Floor Living Room Windows (Large & Vivid: Santa, Christmas Morning, Family Silhouettes!)
+    auto draw1FWin = [&](float wx, float wy, bool isLeftWin, bool showSil) {
+        int ww = (int)(20.5f * s);
+        int wh = (int)(19.5f * s);
+        if (glowOn) {
+            fillGlowAdd(fb, W, H, wx + ww * 0.5f, wy + wh * 0.5f, 26.0f * s, 255, 170, 32, (isNight || nightBlend > 0.4f) ? 0.56f : 0.32f);
         }
-        // Subtle cross muntin bars so windows look super crisp & cozy
-        drawLineBlend(fb, W, H, wx + ws * 0.5f, wy, wx + ws * 0.5f, wy + ws - 1, frameCol, 0.7f, 1.0f);
-        drawLineBlend(fb, W, H, wx, wy + ws * 0.5f, wx + ws - 1, wy + ws * 0.5f, frameCol, 0.7f, 1.0f);
+        fillRectBlend(fb, W, H, (int)wx - 2, (int)wy - 2, ww + 4, wh + 4, frameCol, 255);
+        fillRectBlend(fb, W, H, (int)wx, (int)wy, ww, wh, winCol, glowOn ? 245 : 255);
+        if (glowOn) {
+            fillRectBlend(fb, W, H, (int)wx, (int)wy + wh - max(2, (int)(3.0f * s)), ww, max(2, (int)(3.0f * s)), rgb565(220, 172, 76), 170);
+        }
+
+        if (glowOn && santa.santaInHouse && isLeftWin) {
+            uint16_t sSil = rgb565(64, 34, 28);
+            float bend = sinf(santa.timer * 2.2f) * 1.4f * s;
+            float cx = wx + ww * 0.44f, fy = wy + wh - 2.0f * s;
+            fillUpperSemiCircle(fb, W, H, cx, fy, 5.2f * s, sSil, 0.85f);
+            fillCircleBlend(fb, W, H, cx + 1.0f * s, fy - 6.8f * s + bend * 0.5f, 3.0f * s, sSil, 0.85f);
+            float hx[3] = { cx - 1.5f * s, cx + 3.6f * s, cx + 5.2f * s };
+            float hy[3] = { fy - 8.8f * s + bend * 0.5f, fy - 9.0f * s + bend * 0.5f, fy - 12.6f * s + bend * 0.5f };
+            fillPolygonBlend(fb, W, H, hx, hy, 3, rgb565(188, 38, 42), 0.90f);
+            fillCircleBlend(fb, W, H, cx + 5.2f * s, fy - 12.6f * s + bend * 0.5f, fmaxf(1.0f, 1.1f * s), rgb565(255, 255, 255), 0.95f);
+            if (house.christmasPresentsPlaced) {
+                int gx = (int)(wx + ww * 0.62f), gy = (int)(fy - 4.5f * s), gs = max(3, (int)(4.6f * s));
+                fillRectBlend(fb, W, H, gx, gy, gs, gs, rgb565(220, 44, 52), 240);
+                drawLineBlend(fb, W, H, gx + gs * 0.5f, gy, gx + gs * 0.5f, gy + gs, rgb565(255, 224, 68), 0.95f, 1.0f);
+            }
+        } else if (glowOn && house.christmasMorningActive) {
+            float t = house.christmasMorningTime;
+            float fy = wy + wh - 1.5f * s;
+            if (isLeftWin) {
+                float tx0 = wx + ww * 0.22f;
+                float tpx[3] = { tx0 - 4.2f * s, tx0, tx0 + 4.2f * s };
+                float tpy[3] = { fy - 1.0f * s, fy - 13.5f * s, fy - 1.0f * s };
+                fillPolygonBlend(fb, W, H, tpx, tpy, 3, rgb565(28, 118, 56), 0.95f);
+                fillCircleBlend(fb, W, H, tx0, fy - 14.0f * s, fmaxf(1.1f, 1.4f * s), rgb565(255, 224, 64), 1.0f);
+                fillCircleBlend(fb, W, H, tx0 - 1.4f * s, fy - 6.0f * s, fmaxf(0.8f, 0.9f * s), rgb565(248, 64, 72), 0.95f);
+                fillCircleBlend(fb, W, H, tx0 + 1.5f * s, fy - 8.8f * s, fmaxf(0.8f, 0.9f * s), rgb565(96, 196, 255), 0.95f);
+
+                bool opened = (fmodf(t, 14.0f) > 2.2f);
+                float bx = wx + ww * 0.50f;
+                int bw = max(4, (int)(4.8f * s)), bh = max(3, (int)(4.2f * s));
+                fillRectBlend(fb, W, H, (int)bx, (int)(fy - bh), bw, bh, rgb565(226, 44, 54), 250);
+                drawLineBlend(fb, W, H, bx + bw * 0.5f, fy - bh, bx + bw * 0.5f, fy, rgb565(255, 224, 72), 0.95f, 1.0f);
+                if (opened) {
+                    drawLineBlend(fb, W, H, bx - 1.5f * s, fy - bh - 1.5f * s, bx + bw * 0.7f, fy - bh - 3.6f * s, rgb565(226, 44, 54), 0.95f, fmaxf(1.2f, 1.5f * s));
+                    float spCyc = fmodf(t * 1.4f, 1.0f);
+                    float spA = sinf(spCyc * 3.14159f);
+                    fillCircleBlend(fb, W, H, bx + bw * 0.4f + sinf(t * 5.0f) * 2.0f * s, fy - bh - 2.0f * s - spCyc * 6.5f * s, fmaxf(0.9f, 1.1f * s), rgb565(255, 245, 130), spA);
+                    fillCircleBlend(fb, W, H, bx + bw * 0.8f - cosf(t * 4.5f) * 2.0f * s, fy - bh - 3.0f * s - spCyc * 5.5f * s, fmaxf(0.8f, 1.0f * s), rgb565(255, 130, 175), spA);
+                } else {
+                    fillCircleBlend(fb, W, H, bx + bw * 0.5f, fy - bh - 0.8f * s, fmaxf(0.9f, 1.0f * s), rgb565(255, 224, 72), 0.95f);
+                }
+
+                uint16_t childSil = rgb565(52, 34, 28);
+                float cx = wx + ww * 0.76f;
+                float hop = opened ? (fabsf(sinf(t * 7.2f)) * 3.2f * s) : 0.0f;
+                float crouch = opened ? 0.0f : (1.6f * s);
+                float chY = fy - hop + crouch;
+                fillUpperSemiCircle(fb, W, H, cx, chY, 3.8f * s, childSil, 0.86f);
+                fillCircleBlend(fb, W, H, cx, chY - 5.2f * s, 2.5f * s, childSil, 0.88f);
+                if (opened) {
+                    float wv = sinf(t * 11.0f) * 1.2f * s;
+                    drawLineBlend(fb, W, H, cx - 1.5f * s, chY - 2.5f * s, cx - 4.2f * s, chY - 7.5f * s + wv, childSil, 0.88f, fmaxf(1.2f, 1.4f * s));
+                    drawLineBlend(fb, W, H, cx + 1.5f * s, chY - 2.5f * s, cx + 4.2f * s, chY - 7.5f * s - wv, childSil, 0.88f, fmaxf(1.2f, 1.4f * s));
+                } else {
+                    drawLineBlend(fb, W, H, cx - 1.2f * s, chY - 2.2f * s, bx + bw * 0.7f, fy - bh * 0.8f, childSil, 0.85f, fmaxf(1.1f, 1.3f * s));
+                }
+            } else {
+                uint16_t silCol = rgb565(48, 32, 26);
+                float nod = sinf(t * 2.4f) * 0.8f * s;
+                float p1x = wx + ww * 0.34f, p2x = wx + ww * 0.68f;
+                fillUpperSemiCircle(fb, W, H, p1x, fy, 4.6f * s, silCol, 0.78f);
+                fillCircleBlend(fb, W, H, p1x, fy - 6.6f * s + nod, 2.9f * s, silCol, 0.80f);
+                fillUpperSemiCircle(fb, W, H, p2x, fy, 4.3f * s, silCol, 0.78f);
+                fillCircleBlend(fb, W, H, p2x, fy - 6.0f * s - nod * 0.6f, 2.7f * s, silCol, 0.80f);
+                int g2x = (int)(wx + ww * 0.48f), g2s = max(3, (int)(3.8f * s));
+                fillRectBlend(fb, W, H, g2x, (int)(fy - g2s), g2s, g2s, rgb565(42, 162, 86), 235);
+                drawLineBlend(fb, W, H, g2x + g2s * 0.5f, fy - g2s, g2x + g2s * 0.5f, fy, rgb565(255, 224, 72), 0.9f, 1.0f);
+            }
+        } else if (glowOn && house.christmasPresentsPlaced && isLeftWin) {
+            float fy = wy + wh - 1.5f * s;
+            int gs = max(3, (int)(4.4f * s));
+            fillRectBlend(fb, W, H, (int)(wx + ww * 0.28f), (int)(fy - gs), gs, gs, rgb565(222, 44, 52), 235);
+            drawLineBlend(fb, W, H, wx + ww * 0.28f + gs * 0.5f, fy - gs, wx + ww * 0.28f + gs * 0.5f, fy, rgb565(255, 224, 72), 0.9f, 1.0f);
+            fillRectBlend(fb, W, H, (int)(wx + ww * 0.56f), (int)(fy - gs * 0.85f), gs, (int)(gs * 0.85f), rgb565(44, 158, 86), 235);
+        } else if (glowOn && showSil && house.silhouetteTimer > 0.0f) {
+            // Recognizable, realistic everyday indoor silhouette activities (NOT random swaying!)
+            uint16_t silCol = rgb565(44, 28, 22);
+            uint16_t steamCol = rgb565(255, 248, 218);
+            float fy = wy + wh - 1.0f * s;
+            float t = windOffset;
+            if (isLeftWin) {
+                uint8_t act = house.sil1FActivityL;
+                if (act == 0) {
+                    // Activity 1: Sitting calmly reading an open book, turning a page every ~4 seconds!
+                    float cx = wx + ww * 0.44f;
+                    float pageCycle = fmodf(t, 4.2f);
+                    float pageLift = (pageCycle > 3.5f) ? sinf(((pageCycle - 3.5f) / 0.7f) * 3.14159f) : 0.0f;
+                    // Chair back + seated person leaning gently over book
+                    fillRectBlend(fb, W, H, (int)(cx - 6.2f * s), (int)(fy - 7.5f * s), max(2, (int)(2.2f * s)), max(4, (int)(7.5f * s)), silCol, 160);
+                    fillUpperSemiCircle(fb, W, H, cx, fy, 5.2f * s, silCol, 0.80f);
+                    fillCircleBlend(fb, W, H, cx + 1.4f * s, fy - 7.2f * s, 3.2f * s, silCol, 0.82f); // slightly tilted down reading!
+                    // Open V-shaped book held in front!
+                    float bx = cx + 5.4f * s, by = fy - 4.0f * s;
+                    drawLineBlend(fb, W, H, cx + 2.0f * s, fy - 3.5f * s, bx, by, silCol, 0.82f, fmaxf(1.2f, 1.4f * s));
+                    drawLineBlend(fb, W, H, bx - 1.4f * s, by - 2.6f * s, bx, by, silCol, 0.90f, fmaxf(1.2f, 1.4f * s));
+                    drawLineBlend(fb, W, H, bx, by, bx + 2.4f * s, by - 2.4f * s - pageLift * 1.4f * s, silCol, 0.90f, fmaxf(1.2f, 1.4f * s));
+                } else if (act == 1) {
+                    // Activity 2: Relaxing at a table sipping from a warm steaming mug!
+                    float cx = wx + ww * 0.38f;
+                    float sipCycle = fmodf(t, 5.2f);
+                    float lift = (sipCycle > 1.8f && sipCycle < 3.6f) ? sinf(((sipCycle - 1.8f) / 1.8f) * 3.14159f) : 0.0f;
+                    // Small table + steaming mug
+                    fillRectBlend(fb, W, H, (int)(wx + ww * 0.56f), (int)(fy - 3.8f * s), max(4, (int)(7.5f * s)), max(2, (int)(3.8f * s)), silCol, 170);
+                    fillUpperSemiCircle(fb, W, H, cx, fy, 5.2f * s, silCol, 0.80f);
+                    fillCircleBlend(fb, W, H, cx + 0.4f * s, fy - 7.4f * s - lift * 0.4f * s, 3.2f * s, silCol, 0.82f);
+                    // Arm smoothly raises mug to mouth & sets it back on table!
+                    float mx = cx + (5.2f - lift * 2.2f) * s;
+                    float my = fy - (4.6f + lift * 2.4f) * s;
+                    drawLineBlend(fb, W, H, cx + 1.8f * s, fy - 3.4f * s, mx, my, silCol, 0.82f, fmaxf(1.2f, 1.4f * s));
+                    fillRectBlend(fb, W, H, (int)(mx - 1.0f * s), (int)(my - 1.4f * s), max(2, (int)(2.2f * s)), max(2, (int)(2.2f * s)), silCol, 220);
+                    // Tiny rising steam wisp from hot tea/coffee!
+                    float stOff = fmodf(t * 1.2f, 1.0f);
+                    fillCircleBlend(fb, W, H, mx + sinf(t * 3.5f) * 0.8f * s, my - 2.0f * s - stOff * 3.4f * s, fmaxf(0.7f, 0.9f * s), steamCol, (1.0f - stOff) * 0.65f);
+                } else {
+                    // Activity 3: Two family members seated across the dining table having a warm meal & chatting!
+                    float p1x = wx + ww * 0.25f, p2x = wx + ww * 0.76f;
+                    // Dining table in center
+                    fillRectBlend(fb, W, H, (int)(wx + ww * 0.34f), (int)(fy - 3.6f * s), max(5, (int)(6.8f * s)), max(2, (int)(3.6f * s)), silCol, 165);
+                    float talk1 = fmaxf(0.0f, sinf(t * 1.5f));
+                    float talk2 = fmaxf(0.0f, -sinf(t * 1.5f));
+                    fillUpperSemiCircle(fb, W, H, p1x, fy, 4.4f * s, silCol, 0.78f);
+                    fillCircleBlend(fb, W, H, p1x + 0.5f * s, fy - 6.4f * s + talk1 * 0.6f * s, 2.8f * s, silCol, 0.80f);
+                    drawLineBlend(fb, W, H, p1x + 1.5f * s, fy - 3.0f * s, p1x + 4.4f * s, fy - (3.8f + talk1 * 1.6f) * s, silCol, 0.78f, fmaxf(1.1f, 1.3f * s));
+                    fillUpperSemiCircle(fb, W, H, p2x, fy, 4.0f * s, silCol, 0.78f);
+                    fillCircleBlend(fb, W, H, p2x - 0.5f * s, fy - 5.8f * s + talk2 * 0.6f * s, 2.5f * s, silCol, 0.80f);
+                    drawLineBlend(fb, W, H, p2x - 1.5f * s, fy - 2.8f * s, p2x - 4.2f * s, fy - (3.5f + talk2 * 1.5f) * s, silCol, 0.78f, fmaxf(1.1f, 1.3f * s));
+                }
+            } else {
+                uint8_t act = house.sil1FActivityR;
+                if (act == 0) {
+                    // Kitchen Activity: Standing by counter stirring a steaming cooking pot with a ladle!
+                    float cx = wx + ww * 0.62f;
+                    float stir = sinf(t * 3.8f);
+                    // Kitchen counter + pot
+                    fillRectBlend(fb, W, H, (int)(wx + ww * 0.14f), (int)(fy - 4.2f * s), max(5, (int)(8.5f * s)), max(2, (int)(4.2f * s)), silCol, 175);
+                    fillRectBlend(fb, W, H, (int)(wx + ww * 0.22f), (int)(fy - 6.6f * s), max(3, (int)(4.8f * s)), max(2, (int)(2.6f * s)), silCol, 220);
+                    // Person standing & stirring!
+                    fillUpperSemiCircle(fb, W, H, cx, fy, 5.0f * s, silCol, 0.80f);
+                    fillCircleBlend(fb, W, H, cx - 0.8f * s, fy - 7.8f * s, 3.1f * s, silCol, 0.82f);
+                    drawLineBlend(fb, W, H, cx - 2.0f * s, fy - 4.2f * s, wx + ww * 0.34f + stir * 1.4f * s, fy - 6.5f * s, silCol, 0.82f, fmaxf(1.2f, 1.4f * s));
+                    // Rising cooking steam!
+                    float st1 = fmodf(t * 0.9f, 1.0f);
+                    fillCircleBlend(fb, W, H, wx + ww * 0.32f + sinf(t * 3.0f) * 1.2f * s, fy - 7.2f * s - st1 * 5.0f * s, fmaxf(0.8f, 1.1f * s), steamCol, (1.0f - st1) * 0.70f);
+                } else if (act == 1) {
+                    // Cozy Overhead Stretch ("うーん、伸び〜！")
+                    float cx = wx + ww * 0.50f;
+                    float stCyc = fmodf(t, 5.6f);
+                    float st = (stCyc > 1.5f && stCyc < 4.1f) ? sinf(((stCyc - 1.5f) / 2.6f) * 3.14159f) : 0.0f;
+                    fillUpperSemiCircle(fb, W, H, cx, fy, 5.2f * s, silCol, 0.80f);
+                    fillCircleBlend(fb, W, H, cx, fy - (7.6f + st * 0.8f) * s, 3.2f * s, silCol, 0.82f);
+                    drawLineBlend(fb, W, H, cx - 2.2f * s, fy - 4.2f * s, cx - (3.8f + st * 1.4f) * s, fy - (2.8f + st * 8.2f) * s, silCol, 0.82f, fmaxf(1.2f, 1.4f * s));
+                    drawLineBlend(fb, W, H, cx + 2.2f * s, fy - 4.2f * s, cx + (3.8f + st * 1.4f) * s, fy - (2.8f + st * 8.2f) * s, silCol, 0.82f, fmaxf(1.2f, 1.4f * s));
+                } else {
+                    // Calmly reading in armchair!
+                    float cx = wx + ww * 0.56f;
+                    fillUpperSemiCircle(fb, W, H, cx, fy, 5.2f * s, silCol, 0.80f);
+                    fillCircleBlend(fb, W, H, cx - 1.2f * s, fy - 7.2f * s, 3.1f * s, silCol, 0.82f);
+                    drawLineBlend(fb, W, H, cx - 2.2f * s, fy - 3.6f * s, cx - 5.2f * s, fy - 5.0f * s, silCol, 0.82f, fmaxf(1.2f, 1.4f * s));
+                }
+            }
+        }
+
+        float c1x[3] = { wx, wx + 5.2f * s, wx };
+        float c1y[3] = { wy, wy, wy + 7.5f * s };
+        fillPolygonBlend(fb, W, H, c1x, c1y, 3, curtainCol, 0.72f);
+        float c2x[3] = { wx + ww, wx + ww - 5.2f * s, wx + ww };
+        float c2y[3] = { wy, wy, wy + 7.5f * s };
+        fillPolygonBlend(fb, W, H, c2x, c2y, 3, curtainCol, 0.72f);
+        drawLineBlend(fb, W, H, wx + ww * 0.5f, wy, wx + ww * 0.5f, wy + wh - 1, frameCol, 0.75f, fmaxf(1.0f, 1.1f * S));
+        drawLineBlend(fb, W, H, wx, wy + wh * 0.5f, wx + ww - 1, wy + wh * 0.5f, frameCol, 0.75f, fmaxf(1.0f, 1.1f * S));
+        fillRectBlend(fb, W, H, (int)wx - 3, (int)wy + wh + 1, ww + 6, max(2, (int)(2.2f * s)), frameCol, 255);
     };
-    drawWin(x - 32 * s, y - 31 * s, (house.silhouetteType == 1 || house.silhouetteType == 3));
-    drawWin(x + 16 * s, y - 31 * s, (house.silhouetteType == 2 || house.silhouetteType == 3));
+    draw1FWin(x - 38.5f * s, y - 36.5f * s, true,  (house.silhouetteType == 1 || house.silhouetteType == 3));
+    draw1FWin(x + 18.0f * s, y - 36.5f * s, false, (house.silhouetteType == 2 || house.silhouetteType == 3));
 
-    // Door with doorknob
-    float doorW = 19 * s, doorH = 29 * s, doorX = x - 9.5f * s, doorY = y - doorH;
+    // 5. Second-Floor Cozy Bedroom Windows + Central Sliding Balcony Glass Door + FULL-WIDTH Balcony!
+    auto draw2FWin = [&](float wx, float wy, bool isLeft, bool lit, bool showSil) {
+        int ww = (int)(17.5f * s);
+        int wh = (int)(16.5f * s);
+        uint16_t wCol = lit ? rgb565(255, 228, 124) : ((isNight || nightBlend > 0.5f) ? rgb565(26, 18, 16) : winDayCol);
+        if (lit) {
+            fillGlowAdd(fb, W, H, wx + ww * 0.5f, wy + wh * 0.5f, 20.0f * s, 255, 178, 52, (isNight || nightBlend > 0.4f) ? 0.46f : 0.24f);
+        }
+        fillRectBlend(fb, W, H, (int)wx - 2, (int)wy - 2, ww + 4, wh + 4, frameCol, 255);
+        fillRectBlend(fb, W, H, (int)wx, (int)wy, ww, wh, wCol, lit ? 245 : 255);
+        if (lit && showSil) {
+            uint16_t silCol = rgb565(46, 30, 24);
+            float fy = wy + wh - 1.0f * s;
+            float t = windOffset;
+            if (isLeft) {
+                // Kids' room: Seated at a desk studying / writing in notebook under a tiny desk lamp!
+                float cx = wx + ww * 0.40f;
+                float write = sinf(t * 5.2f) * 0.8f * s;
+                // Desk & mini lamp on right side of window
+                fillRectBlend(fb, W, H, (int)(wx + ww * 0.54f), (int)(fy - 3.8f * s), max(4, (int)(6.8f * s)), max(2, (int)(3.8f * s)), silCol, 175);
+                drawLineBlend(fb, W, H, wx + ww * 0.80f, fy - 3.8f * s, wx + ww * 0.72f, fy - 7.6f * s, silCol, 0.85f, fmaxf(1.0f, 1.1f * s));
+                fillCircleBlend(fb, W, H, wx + ww * 0.68f, fy - 7.6f * s, 1.4f * s, rgb565(255, 250, 200), 0.90f);
+                // Child leaning gently over notebook writing!
+                fillUpperSemiCircle(fb, W, H, cx, fy, 4.2f * s, silCol, 0.80f);
+                fillCircleBlend(fb, W, H, cx + 1.2f * s, fy - 5.6f * s, 2.7f * s, silCol, 0.82f);
+                drawLineBlend(fb, W, H, cx + 1.5f * s, fy - 2.8f * s, wx + ww * 0.62f + write, fy - 4.0f * s, silCol, 0.82f, fmaxf(1.0f, 1.2f * s));
+            } else {
+                // Parents' bedroom: Relaxing stretch or reading calmly before sleep!
+                float cx = wx + ww * 0.50f;
+                float stCyc = fmodf(t + 1.2f, 5.8f);
+                float st = (house.sil2FActivityR == 1 && stCyc > 1.6f && stCyc < 4.0f) ? sinf(((stCyc - 1.6f) / 2.4f) * 3.14159f) : 0.0f;
+                fillUpperSemiCircle(fb, W, H, cx, fy, 4.8f * s, silCol, 0.78f);
+                fillCircleBlend(fb, W, H, cx, fy - (6.6f + st * 0.6f) * s, 3.0f * s, silCol, 0.80f);
+                if (house.sil2FActivityR == 1) {
+                    drawLineBlend(fb, W, H, cx - 1.8f * s, fy - 3.5f * s, cx - (3.4f + st * 1.2f) * s, fy - (2.6f + st * 6.8f) * s, silCol, 0.80f, fmaxf(1.1f, 1.3f * s));
+                    drawLineBlend(fb, W, H, cx + 1.8f * s, fy - 3.5f * s, cx + (3.4f + st * 1.2f) * s, fy - (2.6f + st * 6.8f) * s, silCol, 0.80f, fmaxf(1.1f, 1.3f * s));
+                } else {
+                    // Holding book / cup quietly
+                    drawLineBlend(fb, W, H, cx - 1.6f * s, fy - 3.2f * s, cx - 4.4f * s, fy - 4.6f * s, silCol, 0.80f, fmaxf(1.1f, 1.3f * s));
+                }
+            }
+        }
+        float c1x[3] = { wx, wx + 4.2f * s, wx };
+        float c1y[3] = { wy, wy, wy + 6.0f * s };
+        fillPolygonBlend(fb, W, H, c1x, c1y, 3, curtain2Col, 0.70f);
+        float c2x[3] = { wx + ww, wx + ww - 4.2f * s, wx + ww };
+        float c2y[3] = { wy, wy, wy + 6.0f * s };
+        fillPolygonBlend(fb, W, H, c2x, c2y, 3, curtain2Col, 0.70f);
+        drawLineBlend(fb, W, H, wx + ww * 0.5f, wy, wx + ww * 0.5f, wy + wh - 1, frameCol, 0.72f, fmaxf(1.0f, 1.0f * S));
+        drawLineBlend(fb, W, H, wx, wy + wh * 0.5f, wx + ww - 1, wy + wh * 0.5f, frameCol, 0.72f, fmaxf(1.0f, 1.0f * S));
+    };
+    bool upLeftLit  = glowOn && (currentHourFloat < 21.8f || house.upstairsSilTimer > 0.0f || rainyOrSnow || house.christmasMorningActive);
+    bool upRightLit = glowOn && (currentHourFloat >= 18.0f || currentHourFloat < 7.5f || rainyOrSnow || house.upstairsSilTimer > 0.0f || house.balconyActive);
+    draw2FWin(x - 39.5f * s, y - 75.5f * s, true,  upLeftLit,  house.upstairsSilTimer > 0.0f && (house.upstairsSilType == 1 || house.upstairsSilType == 3));
+    draw2FWin(x + 22.0f * s, y - 75.5f * s, false, upRightLit, house.upstairsSilTimer > 0.0f && (house.upstairsSilType == 2 || house.upstairsSilType == 3));
+
+    // Central 2nd-Floor Sliding Glass Balcony Door (slides open so family can step out onto the 2F balcony!)
+    {
+        float bdw = 22.0f * s, bdh = 28.0f * s;
+        float bdx = x - bdw * 0.5f, bdy = y - 49.5f * s - bdh;
+        uint16_t roomCol = (glowOn || house.balconyActive) ? rgb565(255, 224, 120) : rgb565(34, 28, 28);
+        fillRectBlend(fb, W, H, (int)bdx - 2, (int)bdy - 2, (int)bdw + 4, (int)bdh + 2, frameCol, 255);
+        // Warm interior visible when door slides open
+        fillRectBlend(fb, W, H, (int)bdx, (int)bdy, (int)bdw, (int)bdh, roomCol, 240);
+        // Left fixed glass pane + right sliding glass pane!
+        float paneW = bdw * 0.52f;
+        uint16_t glassCol = (glowOn || house.balconyActive) ? rgb565(252, 232, 154) : winDayCol;
+        fillRectBlend(fb, W, H, (int)bdx, (int)bdy, (int)paneW, (int)bdh, glassCol, 195);
+        float slideX = bdx + bdw * 0.48f - house.balconyDoorOpen * (bdw * 0.44f);
+        fillRectBlend(fb, W, H, (int)slideX, (int)bdy, (int)paneW, (int)bdh, glassCol, 210);
+        drawLineBlend(fb, W, H, slideX, bdy, slideX, bdy + bdh, frameCol, 0.90f, fmaxf(1.1f, 1.3f * s));
+    }
+
+    // Draw 2nd-Floor Balcony Visitor (standing ON the balcony behind the full-width railing!)
+    if (house.balconyActive && house.balconyPhase >= 1 && house.balconyPhase <= 3) {
+        float bFloorY = y - 49.8f * s;
+        float bsc = (house.balconyStyle == STYLE_CHILD ? 1.15f : (house.balconyStyle == STYLE_MOM ? 1.48f : 1.58f)) * S;
+        float bx = x + house.balconyX * s;
+        float bdir = (house.balconyPhase == 1) ? (house.balconyTargetX >= 0.0f ? 1.0f : -1.0f)
+                   : ((house.balconyPhase == 3) ? (house.balconyTargetX >= 0.0f ? -1.0f : 1.0f) : 0.0f);
+        bool walkingB = (house.balconyPhase == 1 || house.balconyPhase == 3);
+        float bob = walkingB ? fabsf(sinf(house.balconyAnimT * 9.0f)) * 0.9f * bsc : 0.0f;
+
+        uint16_t skinC = lerp565(rgb565(252, 214, 184), rgb565(152, 130, 128), nightBlend * 0.55f);
+        uint16_t hairC = (house.balconyStyle == STYLE_MOM) ? rgb565(96, 56, 36) : rgb565(52, 38, 30);
+        uint16_t topC  = (house.balconyStyle == STYLE_DAD) ? rgb565(78, 134, 168)
+                       : ((house.balconyStyle == STYLE_MOM) ? rgb565(238, 134, 152) : rgb565(106, 186, 238));
+        topC = lerp565(topC, rgb565(46, 54, 72), nightBlend * 0.45f);
+        uint16_t botC  = lerp565(rgb565(68, 78, 102), rgb565(32, 38, 52), nightBlend * 0.50f);
+
+        float hipY = bFloorY - 7.5f * bsc - bob;
+        float shY  = bFloorY - 14.5f * bsc - bob;
+        float hdY  = bFloorY - 18.4f * bsc - bob;
+        float headR = 3.1f * bsc;
+
+        // Legs + Torso
+        float stride = walkingB ? sinf(house.balconyAnimT * 9.0f) * 2.6f * bsc : 0.0f;
+        drawLineBlend(fb, W, H, bx - 1.0f * bsc, hipY, bx - 1.0f * bsc - stride, bFloorY, botC, 1.0f, fmaxf(1.5f, 2.0f * bsc));
+        drawLineBlend(fb, W, H, bx + 1.0f * bsc, hipY, bx + 1.0f * bsc + stride, bFloorY, botC, 1.0f, fmaxf(1.5f, 2.0f * bsc));
+        fillRectBlend(fb, W, H, (int)(bx - 2.6f * bsc), (int)(shY - 0.5f * bsc), max(3, (int)(5.2f * bsc)), max(4, (int)(7.8f * bsc)), topC, 255);
+
+        // Front-facing head & hair (clean smiling face looking out from the balcony!)
+        if (house.balconyStyle == STYLE_MOM) {
+            fillEllipseRot(fb, W, H, bx - 2.4f * bsc, hdY + 1.2f * bsc, 1.4f * bsc, 3.4f * bsc,  0.12f, hairC, 1.0f);
+            fillEllipseRot(fb, W, H, bx + 2.4f * bsc, hdY + 1.2f * bsc, 1.4f * bsc, 3.4f * bsc, -0.12f, hairC, 1.0f);
+        }
+        fillCircleBlend(fb, W, H, bx, hdY, headR, skinC, 1.0f);
+        fillUpperSemiCircle(fb, W, H, bx, hdY - 1.0f * bsc, headR * 1.08f, hairC, 1.0f);
+        if (fabsf(bdir) < 0.3f) {
+            fillCircleBlend(fb, W, H, bx - 1.0f * bsc, hdY + 0.1f * bsc, fmaxf(0.6f, 0.6f * bsc), rgb565(28, 24, 24), 0.95f);
+            fillCircleBlend(fb, W, H, bx + 1.0f * bsc, hdY + 0.1f * bsc, fmaxf(0.6f, 0.6f * bsc), rgb565(28, 24, 24), 0.95f);
+        } else {
+            fillCircleBlend(fb, W, H, bx + bdir * 1.4f * bsc, hdY, fmaxf(0.6f, 0.6f * bsc), rgb565(28, 24, 24), 0.95f);
+        }
+
+        // Balcony activity arms!
+        if (house.balconyPhase == 2 && house.balconyActivity == 1) {
+            // Relaxing Morning Stretch overhead on the 2F balcony!
+            float st = 0.5f + 0.5f * sinf(house.balconyAnimT * 2.0f);
+            drawLineBlend(fb, W, H, bx - 2.2f * bsc, shY, bx - (3.8f + st * 1.6f) * bsc, shY - (1.0f + st * 6.5f) * bsc, topC, 1.0f, fmaxf(1.2f, 1.6f * bsc));
+            drawLineBlend(fb, W, H, bx + 2.2f * bsc, shY, bx + (3.8f + st * 1.6f) * bsc, shY - (1.0f + st * 6.5f) * bsc, topC, 1.0f, fmaxf(1.2f, 1.6f * bsc));
+        } else if (house.balconyPhase == 2 && house.balconyActivity == 3) {
+            // Cheerfully waving down from the 2nd-floor balcony!
+            float wv = sinf(house.balconyAnimT * 9.5f) * 2.6f * bsc;
+            drawLineBlend(fb, W, H, bx - 2.2f * bsc, shY, bx - 3.2f * bsc, shY + 5.0f * bsc, topC, 1.0f, fmaxf(1.2f, 1.6f * bsc));
+            drawLineBlend(fb, W, H, bx + 2.2f * bsc, shY, bx + 4.8f * bsc + wv, shY - 5.8f * bsc, topC, 1.0f, fmaxf(1.2f, 1.6f * bsc));
+        } else if (house.balconyPhase == 2 && house.balconyActivity == 2) {
+            // Holding a steaming warm coffee/tea mug on the balcony!
+            drawLineBlend(fb, W, H, bx - 2.2f * bsc, shY, bx - 2.8f * bsc, shY + 4.5f * bsc, topC, 1.0f, fmaxf(1.2f, 1.6f * bsc));
+            drawLineBlend(fb, W, H, bx + 2.2f * bsc, shY, bx + 3.6f * bsc, shY + 2.5f * bsc, topC, 1.0f, fmaxf(1.2f, 1.6f * bsc));
+            fillRectBlend(fb, W, H, (int)(bx + 2.8f * bsc), (int)(shY + 1.4f * bsc), max(2, (int)(2.2f * bsc)), max(2, (int)(2.4f * bsc)), rgb565(245, 240, 230), 255);
+            float stP = fmodf(house.balconyAnimT * 0.9f, 1.0f);
+            fillCircleBlend(fb, W, H, bx + 3.8f * bsc + sinf(house.balconyAnimT * 3.0f) * bsc, shY - stP * 4.5f * bsc, fmaxf(0.8f, 1.0f * bsc), rgb565(250, 250, 255), (1.0f - stP) * 0.55f);
+        } else {
+            // Resting hands calmly on the balcony handrail gazing at the sky/stars!
+            drawLineBlend(fb, W, H, bx - 2.2f * bsc, shY, bx - 3.4f * bsc, shY + 4.6f * bsc, topC, 1.0f, fmaxf(1.2f, 1.6f * bsc));
+            drawLineBlend(fb, W, H, bx + 2.2f * bsc, shY, bx + 3.4f * bsc, shY + 4.6f * bsc, topC, 1.0f, fmaxf(1.2f, 1.6f * bsc));
+        }
+    }
+
+    // FULL-WIDTH 2nd-Floor Balcony Railing ("2階ベランダの柵いっぱい!") drawn cleanly IN FRONT of balcony visitor!
+    {
+        float bLeft  = x - 50.0f * s;
+        float bRight = x + 50.0f * s;
+        float bDeckY = y - 49.5f * s;
+        float bRailY = y - 61.5f * s;
+        // Solid balcony floor deck & upper handrail
+        fillRectBlend(fb, W, H, (int)bLeft, (int)(bDeckY - 1.2f * s), (int)(bRight - bLeft), max(2, (int)(3.4f * s)), woodTrim, 255);
+        fillRectBlend(fb, W, H, (int)bLeft, (int)(bRailY - 1.2f * s), (int)(bRight - bLeft), max(2, (int)(2.4f * s)), woodTrim, 255);
+        // Evenly spaced full-width vertical balusters across the entire 2nd floor!
+        for (int bi = -48; bi <= 48; bi += 6) {
+            float rx = x + (float)bi * s;
+            drawLineBlend(fb, W, H, rx, bRailY, rx, bDeckY, woodTrim, 0.94f, fmaxf(1.1f, 1.45f * s));
+        }
+        // Subtle horizontal mid-rail bar for authentic Japanese wooden balcony feel
+        drawLineBlend(fb, W, H, bLeft, (bRailY + bDeckY) * 0.52f, bRight, (bRailY + bDeckY) * 0.52f, woodTrim, 0.80f, fmaxf(1.0f, 1.1f * s));
+        // Cute seasonal flower planter boxes tucked at both ends of the balcony!
+        if (activeSeason != SEASON_WINTER) {
+            uint16_t flw = (activeSeason == SEASON_SPRING) ? rgb565(255, 165, 195)
+                         : ((activeSeason == SEASON_AUTUMN) ? rgb565(238, 134, 42) : rgb565(242, 86, 98));
+            flw = lerp565(flw, rgb565(56, 36, 40), nightBlend * 0.65f);
+            for (int side = -1; side <= 1; side += 2) {
+                float fx = x + side * 38.0f * s;
+                fillCircleBlend(fb, W, H, fx - 3.5f * s, bRailY - 1.2f * s, 1.6f * s, flw, 0.95f);
+                fillCircleBlend(fb, W, H, fx,            bRailY - 1.6f * s, 1.7f * s, flw, 0.95f);
+                fillCircleBlend(fb, W, H, fx + 3.5f * s, bRailY - 1.2f * s, 1.6f * s, flw, 0.95f);
+            }
+        }
+
+        // ☀️ Sunny 2F Balcony Futon & Laundry Drying in the Sun! (draped over railing / fluttering on line!)
+        if (house.laundryState > 0 && house.laundryProgress > 0.05f) {
+            float prog = house.laundryProgress;
+            float sway = fastSin(windOffset * (2.6f + currentWindSpeed * 1.4f)) * (1.2f + currentWindSpeed * 2.6f) * s;
+            // Clothesline & fluttering shirts/towels (laundryType 1 or 2)
+            if (house.laundryType == 1 || house.laundryType == 2) {
+                float lineY = bRailY - 11.5f * s;
+                drawLineBlend(fb, W, H, x + 6.0f * s, lineY, x + 44.0f * s, lineY, rgb565(212, 218, 226), 0.78f, 1.0f);
+                static const uint16_t CL_COLS[3] = {
+                    rgb565(250, 250, 252), rgb565(132, 206, 248), rgb565(252, 168, 188)
+                };
+                for (int ci = 0; ci < 3; ++ci) {
+                    if (prog < (0.28f + ci * 0.26f)) continue;
+                    float cx = x + (14.0f + ci * 12.0f) * s;
+                    float cw = (ci == 0 ? 7.2f : 6.4f) * s;
+                    float ch = (ci == 1 ? 8.8f : 7.6f) * s;
+                    float sw = sway * (0.8f + ci * 0.25f);
+                    uint16_t cCol = lerp565(CL_COLS[ci], rgb565(72, 78, 92), nightBlend * 0.65f);
+                    float px[4] = { cx - cw * 0.5f, cx + cw * 0.5f, cx + cw * 0.5f + sw, cx - cw * 0.5f + sw };
+                    float py[4] = { lineY + 0.5f * s, lineY + 0.5f * s, lineY + ch, lineY + ch };
+                    fillPolygonBlend(fb, W, H, px, py, 4, cCol, 0.96f);
+                }
+            }
+            // Fluffy Sun-Drying Futons draped warmly over the front 2F balcony railing! (laundryType 0 or 2)
+            if (house.laundryType == 0 || house.laundryType == 2) {
+                static const uint16_t FUT_MAIN[2] = { rgb565(252, 232, 236), rgb565(222, 238, 252) };
+                static const uint16_t FUT_TRIM[2] = { rgb565(238, 146, 166), rgb565(126, 178, 228) };
+                int nFut = (house.laundryType == 0) ? 2 : 1;
+                for (int fi = 0; fi < nFut; ++fi) {
+                    if (prog < (0.18f + fi * 0.40f)) continue;
+                    float fx = x + (-36.0f + fi * 24.0f) * s;
+                    float fw = 19.0f * s, fh = 12.5f * s;
+                    uint16_t fm = lerp565(FUT_MAIN[fi], rgb565(82, 86, 98), nightBlend * 0.65f);
+                    uint16_t ft = lerp565(FUT_TRIM[fi], rgb565(56, 62, 74), nightBlend * 0.65f);
+                    // Rounded plump futon pillowing over the railing
+                    fillRectBlend(fb, W, H, (int)fx, (int)(bRailY - 2.0f * s), (int)fw, (int)fh, fm, 250);
+                    fillRectBlend(fb, W, H, (int)fx, (int)(bRailY + fh * 0.45f), (int)fw, max(2, (int)(2.2f * s)), ft, 240);
+                    fillEllipseRot(fb, W, H, fx + fw * 0.5f, bRailY - 1.8f * s, fw * 0.50f, 2.2f * s, 0.0f, fm, 0.98f);
+                }
+            }
+            // Subtle warm sunshine fluffiness sparkle while drying on a sunny day!
+            if (house.laundryState == 2 && !isNight && weather == WEATHER_CLEAR) {
+                float sp = sinf(windOffset * 3.8f);
+                if (sp > 0.35f) {
+                    float sx = x - 18.0f * s + sinf(windOffset * 0.9f) * 28.0f * s;
+                    float sy = bRailY - 6.0f * s + cosf(windOffset * 1.4f) * 4.0f * s;
+                    fillCircleBlend(fb, W, H, sx, sy, fmaxf(1.0f, 1.5f * s), rgb565(255, 250, 200), (sp - 0.35f) * 1.2f);
+                }
+            }
+        }
+    }
+
+    // 6. Properly Tall Front Door (doorH = 38*s -> comfortably taller than Dad's head!) + Porch Awning!
+    float doorW = 21.5f * s, doorH = 38.0f * s, doorX = x - 10.75f * s, doorY = y - doorH;
     fillRectBlend(fb, W, H, (int)doorX - 1, (int)doorY - 1, (int)doorW + 2, (int)doorH + 1, frameCol, 255);
     fillRectBlend(fb, W, H, (int)doorX, (int)doorY, (int)doorW, (int)doorH, rgb565(17, 17, 17), 255);
     int curDoorW = max(1, (int)(doorW * (1.0f - house.doorOpen * 0.8f)));
     fillRectBlend(fb, W, H, (int)doorX, (int)doorY, curDoorW, (int)doorH, doorCol, 255);
-    if (house.doorOpen < 0.3f) {
-        fillCircleBlend(fb, W, H, doorX + curDoorW - 3.5f * s, doorY + doorH * 0.55f, fmaxf(0.9f, 1.3f * s), rgb565(240, 210, 120), 1.0f);
+    // Decorative upper transom panel + warm brass doorknob
+    if (house.doorOpen < 0.35f) {
+        fillRectBlend(fb, W, H, (int)(doorX + 3.2f * s), (int)(doorY + 4.0f * s), max(3, (int)(curDoorW - 6.4f * s)), max(3, (int)(8.0f * s)),
+                      glowOn ? rgb565(255, 224, 128) : rgb565(112, 162, 192), 210);
+        fillCircleBlend(fb, W, H, doorX + curDoorW - 3.6f * s, doorY + doorH * 0.56f, fmaxf(1.0f, 1.35f * s), rgb565(240, 210, 120), 1.0f);
+    }
+    // Small cozy porch eave & warm glowing porch lantern above the tall door!
+    fillRectBlend(fb, W, H, (int)(doorX - 3.5f * s), (int)(doorY - 4.2f * s), (int)(doorW + 7.0f * s), max(2, (int)(3.2f * s)), roofCol, 255);
+    if (glowOn) {
+        fillGlowAdd(fb, W, H, x, doorY - 5.2f * s, 11.0f * s, 255, 212, 108, 0.55f);
+        fillCircleBlend(fb, W, H, x, doorY - 5.0f * s, fmaxf(1.1f, 1.5f * s), rgb565(255, 244, 180), 0.95f);
+    }
+    // Crisp visual knock ripple arcs right at the front door when tapped!
+    if (house.doorKnockFxTimer > 0.0f) {
+        float u = 1.0f - (house.doorKnockFxTimer / 0.42f);
+        float a = (1.0f - u) * 0.92f;
+        float kx = x, ky = doorY + doorH * 0.46f;
+        uint16_t kCol = rgb565(255, 242, 186);
+        float r1 = (4.0f + u * 14.0f) * s;
+        float r2 = (2.0f + u * 9.0f) * s;
+        for (int k = 0; k < 10; ++k) {
+            float a0 = k * (6.283185f / 10.0f), a1 = (k + 1) * (6.283185f / 10.0f);
+            drawLineBlend(fb, W, H, kx + cosf(a0) * r1, ky + sinf(a0) * r1, kx + cosf(a1) * r1, ky + sinf(a1) * r1, kCol, a, fmaxf(1.1f, 1.4f * S));
+            drawLineBlend(fb, W, H, kx + cosf(a0) * r2, ky + sinf(a0) * r2, kx + cosf(a1) * r2, ky + sinf(a1) * r2, kCol, a * 0.65f, 1.0f);
+        }
+    }
+}
+
+void NatureScene::drawPuddles(uint16_t* fb) {
+    if (puddleLevel <= 0.04f) return;
+    uint16_t skyRef = skyLut[min(H - 1, (int)(H * 0.45f))];
+    uint16_t baseWater = lerp565(skyRef, rgb565(72, 98, 124), 0.35f);
+    uint16_t edgeCol   = lerp565(baseWater, rgb565(210, 232, 248), 0.42f);
+    bool rainingNow = isRainyWeather();
+
+    for (int i = 0; i < 3; ++i) {
+        const auto& pd = puddles[i];
+        float sc = constrain(puddleLevel, 0.0f, 1.0f);
+        float rx = pd.rx * (0.45f + 0.55f * sc);
+        float ry = pd.ry * (0.45f + 0.55f * sc);
+        fillEllipseRot(fb, W, H, pd.x, pd.y, rx, ry, 0.0f, baseWater, 0.62f * sc);
+        fillEllipseRot(fb, W, H, pd.x - rx * 0.14f, pd.y - ry * 0.16f, rx * 0.55f, ry * 0.40f, 0.0f, edgeCol, 0.28f * sc);
+        // Expanding concentric raindrop / splash ripple rings!
+        float rip = pd.rippleT;
+        if (rip > 0.01f || rainingNow) {
+            float rp = (rip > 0.01f) ? (1.0f - rip) : fmodf(windOffset * 1.15f + pd.ripplePhase, 1.0f);
+            float rrx = rx * (0.20f + 0.72f * rp);
+            float rry = ry * (0.20f + 0.72f * rp);
+            float ra  = (1.0f - rp) * sc * (rip > 0.01f ? 0.72f : 0.44f);
+            if (ra > 0.04f) {
+                for (int k = 0; k < 12; ++k) {
+                    float a0 = k * (6.283185f / 12.0f), a1 = (k + 1) * (6.283185f / 12.0f);
+                    drawLineBlend(fb, W, H,
+                                  pd.x + cosf(a0) * rrx, pd.y + sinf(a0) * rry,
+                                  pd.x + cosf(a1) * rrx, pd.y + sinf(a1) * rry,
+                                  edgeCol, ra, 1.0f);
+                }
+            }
+        }
+    }
+}
+
+void NatureScene::drawSeasonalFestivalDecor(uint16_t* fb, bool isNight) {
+    if (activeFestival == FEST_NONE) return;
+    float s = S;
+
+    if (activeFestival == FEST_KOINOBORI) {
+        // 🎏 Children's Day Koinobori (こいのぼり) pole beside the house, rippling gracefully in the wind!
+        float px = house.x - 74.0f * house.scale;
+        float baseY = house.y + 4.0f * s;
+        float poleH = 175.0f * s;
+        float topY = baseY - poleH;
+        uint16_t poleCol = lerp565(rgb565(178, 146, 108), rgb565(64, 52, 42), nightBlend * 0.7f);
+        uint16_t goldCol = lerp565(rgb565(248, 210, 68), rgb565(140, 118, 46), nightBlend * 0.7f);
+        drawLineBlend(fb, W, H, px, baseY, px, topY, poleCol, 1.0f, fmaxf(2.0f, 3.4f * s));
+        // Golden finial ball + spinning Yagurama wind-wheel!
+        fillCircleBlend(fb, W, H, px, topY - 3.0f * s, 3.6f * s, goldCol, 1.0f);
+        float spin = windOffset * (3.5f + currentWindSpeed * 4.0f);
+        for (int sp = 0; sp < 6; ++sp) {
+            float a = spin + sp * 1.0472f;
+            drawLineBlend(fb, W, H, px, topY + 6.0f * s, px + cosf(a) * 8.5f * s, topY + 6.0f * s + sinf(a) * 8.5f * s, goldCol, 0.92f, fmaxf(1.0f, 1.4f * s));
+        }
+
+        // Billowing Streamers (吹き流し + 真鯉 Black + 緋鯉 Red + 子鯉 Blue)!
+        static const uint16_t K_COLS[4] = {
+            rgb565(120, 212, 248), rgb565(38, 42, 52), rgb565(232, 62, 62), rgb565(56, 142, 232)
+        };
+        static const float K_YOFF[4] = { 18.0f, 44.0f, 74.0f, 100.0f };
+        static const float K_LEN[4]  = { 68.0f, 64.0f, 52.0f,  40.0f };
+        static const float K_RAD[4]  = {  5.5f,  9.5f,  7.8f,   6.2f };
+        float windLift = constrain(0.35f + currentWindSpeed * 0.55f, 0.35f, 1.0f);
+        for (int k = 0; k < 4; ++k) {
+            float sy = topY + K_YOFF[k] * s;
+            float len = K_LEN[k] * s * (0.72f + 0.28f * windLift);
+            float rad = K_RAD[k] * s;
+            uint16_t col = lerp565(K_COLS[k], rgb565(24, 28, 38), nightBlend * 0.65f);
+            // Rope tie to pole
+            drawLineBlend(fb, W, H, px, sy, px - 7.0f * s, sy + 2.0f * s, rgb565(220, 218, 210), 0.85f, 1.0f);
+            float sx0 = px - 7.0f * s;
+            float prevX = sx0, prevY = sy + 2.0f * s;
+            for (int seg = 1; seg <= 6; ++seg) {
+                float u = (float)seg / 6.0f;
+                float droop = (1.0f - windLift) * u * u * 16.0f * s;
+                float wave = fastSin(windOffset * (4.5f + currentWindSpeed * 2.5f) - u * 4.2f + k * 1.1f) * (3.5f + 2.5f * windLift) * u * s;
+                float cx = sx0 - u * len;
+                float cy = sy + 2.0f * s + droop + wave;
+                float thick = rad * (1.0f - u * 0.52f) * 1.7f;
+                uint16_t segCol = col;
+                if (k == 0 && (seg & 1)) segCol = lerp565(rgb565(248, 128, 168), rgb565(62, 42, 54), nightBlend * 0.65f);
+                drawLineBlend(fb, W, H, prevX, prevY, cx, cy, segCol, 0.96f, fmaxf(2.0f, thick));
+                prevX = cx; prevY = cy;
+            }
+            // Carp mouth ring & cute big eye!
+            if (k >= 1) {
+                fillCircleBlend(fb, W, H, sx0 - 6.0f * s, sy + 1.5f * s, fmaxf(1.6f, rad * 0.38f), rgb565(250, 250, 252), 0.95f);
+                fillCircleBlend(fb, W, H, sx0 - 6.8f * s, sy + 1.5f * s, fmaxf(0.9f, rad * 0.20f), rgb565(20, 22, 26), 0.98f);
+            }
+        }
+    } else if (activeFestival == FEST_TANABATA) {
+        // 🎋 Tanabata Bamboo (笹飾り) with colorful swaying Tanzaku strips + Starry Milky Way (天の川)!
+        if (isNight || nightBlend > 0.35f) {
+            // Shimmering diagonal Milky Way band across the sky!
+            float mwA = fmaxf(nightBlend, 0.35f) * (1.0f - cloudyBlend * 0.7f - rainSkyBlend * 0.85f);
+            if (mwA > 0.08f) {
+                for (int i = 0; i < 16; ++i) {
+                    float u = (float)i / 15.0f;
+                    float mx = W * (0.10f + u * 0.80f);
+                    float my = H * (0.44f - u * 0.36f) + sinf(u * 6.0f) * 12.0f * s;
+                    fillGlowAdd(fb, W, H, mx, my, 46.0f * s, 140, 185, 255, mwA * 0.14f);
+                    fillCircleBlend(fb, W, H, mx + sinf(i * 3.7f) * 16.0f * s, my + cosf(i * 2.9f) * 10.0f * s,
+                                    fmaxf(1.0f, 1.4f * s), rgb565(245, 250, 255), mwA * (0.55f + 0.45f * sinf(windOffset * 2.5f + i)));
+                }
+            }
+        }
+        float bx = house.x - 66.0f * house.scale;
+        float by = house.y + 3.0f * s;
+        float sway = fastSin(windOffset * 1.8f) * (4.0f + currentWindSpeed * 5.0f) * s;
+        uint16_t bamCol = lerp565(rgb565(56, 152, 68), rgb565(18, 56, 28), nightBlend * 0.72f);
+        uint16_t leafCol = lerp565(rgb565(74, 178, 82), rgb565(24, 68, 34), nightBlend * 0.72f);
+        drawLineBlend(fb, W, H, bx, by, bx + sway * 0.4f, by - 55.0f * s, bamCol, 1.0f, fmaxf(2.0f, 3.0f * s));
+        drawLineBlend(fb, W, H, bx + sway * 0.4f, by - 55.0f * s, bx + sway, by - 115.0f * s, bamCol, 1.0f, fmaxf(1.5f, 2.2f * s));
+        static const uint16_t TAN_COLS[5] = {
+            rgb565(248, 96, 126), rgb565(252, 220, 72), rgb565(96, 206, 252), rgb565(144, 232, 126), rgb565(212, 148, 252)
+        };
+        for (int bi = 0; bi < 5; ++bi) {
+            float frac = 0.36f + bi * 0.14f;
+            float nx = bx + sway * frac;
+            float ny = by - 115.0f * s * frac;
+            float side = (bi & 1) ? 1.0f : -1.0f;
+            float tx = nx + side * (22.0f + (bi % 2) * 8.0f) * s + sway * 0.25f;
+            float ty = ny - 10.0f * s;
+            drawLineBlend(fb, W, H, nx, ny, tx, ty, leafCol, 0.96f, fmaxf(1.2f, 1.6f * s));
+            fillEllipseRot(fb, W, H, tx, ty, 7.5f * s, 2.5f * s, side * -0.4f, leafCol, 0.95f);
+            // Swaying colorful tanzaku paper strip!
+            float tSway = fastSin(windOffset * 3.8f + bi * 1.3f) * (2.5f + currentWindSpeed * 3.0f) * s;
+            uint16_t tc = lerp565(TAN_COLS[bi], rgb565(64, 68, 86), nightBlend * 0.45f);
+            drawLineBlend(fb, W, H, tx, ty, tx + tSway, ty + 13.0f * s, tc, 0.96f, fmaxf(2.5f, 4.2f * s));
+        }
+    } else if (activeFestival == FEST_HALLOWEEN) {
+        // 🎃 Halloween Jack-o'-lanterns glowing by the house + playful night ghost & bats!
+        auto drawPumpkin = [&](float px, float py, float r) {
+            uint16_t pCol = lerp565(rgb565(238, 122, 24), rgb565(128, 62, 14), nightBlend * 0.55f);
+            fillEllipseRot(fb, W, H, px, py, r * 1.18f, r * 0.92f, 0.0f, pCol, 1.0f);
+            drawLineBlend(fb, W, H, px, py - r * 0.9f, px + r * 0.2f, py - r * 1.35f, rgb565(62, 118, 44), 1.0f, fmaxf(1.4f, 2.0f * s));
+            // Glowing carved eyes & toothy grin!
+            float flick = 0.78f + 0.22f * sinf(windOffset * 11.0f + px);
+            uint16_t glowC = rgb565(255, 224, 78);
+            if (isNight || nightBlend > 0.35f) {
+                fillGlowAdd(fb, W, H, px, py, r * 2.8f, 255, 160, 32, 0.45f * flick);
+            }
+            fillCircleBlend(fb, W, H, px - r * 0.38f, py - r * 0.16f, fmaxf(1.1f, r * 0.22f), glowC, 0.95f * flick);
+            fillCircleBlend(fb, W, H, px + r * 0.38f, py - r * 0.16f, fmaxf(1.1f, r * 0.22f), glowC, 0.95f * flick);
+            drawLineBlend(fb, W, H, px - r * 0.45f, py + r * 0.32f, px + r * 0.45f, py + r * 0.32f, glowC, 0.95f * flick, fmaxf(1.2f, r * 0.22f));
+        };
+        drawPumpkin(house.x - 56.0f * house.scale, house.y - 4.0f * s, 9.5f * s);
+        drawPumpkin(house.x - 42.0f * house.scale, house.y - 2.0f * s, 7.2f * s);
+        drawPumpkin(house.x + 54.0f * house.scale, house.y - 3.5f * s, 8.8f * s);
+
+        // Cute floating little ghost & tiny bats around dusk/night!
+        if (isNight || nightBlend > 0.28f || debugFestival == FEST_HALLOWEEN) {
+            float gx = house.x - 95.0f * house.scale + sinf(windOffset * 1.1f) * 32.0f * s;
+            float gy = house.y - 62.0f * s + cosf(windOffset * 2.1f) * 11.0f * s;
+            fillGlowAdd(fb, W, H, gx, gy, 18.0f * s, 210, 230, 255, 0.32f);
+            fillCircleBlend(fb, W, H, gx, gy - 4.0f * s, 6.8f * s, rgb565(246, 250, 255), 0.78f);
+            fillRectBlend(fb, W, H, (int)(gx - 6.8f * s), (int)(gy - 4.0f * s), max(4, (int)(13.6f * s)), max(4, (int)(9.5f * s)), rgb565(246, 250, 255), 195);
+            fillCircleBlend(fb, W, H, gx - 2.2f * s, gy - 4.5f * s, fmaxf(1.0f, 1.2f * s), rgb565(26, 28, 38), 0.95f);
+            fillCircleBlend(fb, W, H, gx + 2.2f * s, gy - 4.5f * s, fmaxf(1.0f, 1.2f * s), rgb565(26, 28, 38), 0.95f);
+            // 2 tiny fluttering bats circling above roof
+            for (int bi = 0; bi < 2; ++bi) {
+                float bx = house.x + sinf(windOffset * 1.5f + bi * 3.1f) * 85.0f * s;
+                float by = house.y - 115.0f * house.scale - 18.0f * s + cosf(windOffset * 2.4f + bi * 2.0f) * 14.0f * s;
+                float fl = sinf(windOffset * 14.0f + bi * 2.2f) * 4.5f * s;
+                uint16_t batC = rgb565(28, 24, 38);
+                drawLineBlend(fb, W, H, bx, by, bx - 7.5f * s, by - fl, batC, 0.95f, fmaxf(1.4f, 2.0f * s));
+                drawLineBlend(fb, W, H, bx, by, bx + 7.5f * s, by - fl, batC, 0.95f, fmaxf(1.4f, 2.0f * s));
+                fillCircleBlend(fb, W, H, bx, by, fmaxf(1.2f, 1.8f * s), batC, 0.95f);
+            }
+        }
+    } else if (activeFestival == FEST_HANAMI) {
+        // 🌸 Hanami picnic blanket with bento box & three-color dango under the cherry blossom tree!
+        float mx = W * 0.87f;
+        float my = H * 0.71f;
+        uint16_t matCol = lerp565(rgb565(82, 168, 242), rgb565(34, 68, 108), nightBlend * 0.65f);
+        uint16_t matTrim = lerp565(rgb565(255, 206, 224), rgb565(112, 86, 98), nightBlend * 0.65f);
+        float px[4] = { mx - 46.0f * s, mx + 42.0f * s, mx + 52.0f * s, mx - 56.0f * s };
+        float py[4] = { my - 5.0f * s,  my - 5.0f * s,  my + 11.0f * s, my + 11.0f * s };
+        fillPolygonBlend(fb, W, H, px, py, 4, matCol, 0.92f);
+        drawLineBlend(fb, W, H, px[0], py[0], px[1], py[1], matTrim, 0.85f, fmaxf(1.2f, 1.8f * s));
+        // Cute stacked bento box + pink/white/green hanami dango!
+        fillRectBlend(fb, W, H, (int)(mx - 7.0f * s), (int)(my - 2.0f * s), max(4, (int)(13.0f * s)), max(3, (int)(6.5f * s)), rgb565(198, 52, 48), 255);
+        fillCircleBlend(fb, W, H, mx + 14.0f * s, my + 1.5f * s, 2.2f * s, rgb565(255, 166, 196), 1.0f);
+        fillCircleBlend(fb, W, H, mx + 18.0f * s, my + 1.5f * s, 2.2f * s, rgb565(252, 250, 246), 1.0f);
+        fillCircleBlend(fb, W, H, mx + 22.0f * s, my + 1.5f * s, 2.2f * s, rgb565(128, 202, 108), 1.0f);
     }
 }
 
@@ -2892,36 +4551,43 @@ void NatureScene::drawTree(uint16_t* fb) {
         lerp565(leafDay[2], leafNight[2], nightBlend)
     };
 
-    // Realistic dimensional snow cushions perched ONLY along top-exposed bough contours (sheltered underside stays leafy!)
-    float treeSnow = constrain((snowLevel - 0.14f) * 1.15f, 0.0f, 0.96f);
-    uint16_t snowTopCol   = lerp565(rgb565(248, 252, 255), rgb565(170, 192, 218), nightBlend * 0.74f);
-    uint16_t snowLipCol   = lerp565(rgb565(192, 210, 230), rgb565( 96, 118, 150), nightBlend * 0.76f);
+    // Per-bough physical snow load colors & elastic weight droop!
+    uint16_t snowTopCol = lerp565(rgb565(248, 252, 255), rgb565(170, 192, 218), nightBlend * 0.74f);
+    uint16_t snowLipCol = lerp565(rgb565(192, 210, 230), rgb565( 96, 118, 150), nightBlend * 0.76f);
 
-    uint16_t snowBoughCol[3][3]; // [shade][snowZone]
-    for (int sh = 0; sh < 3; ++sh) {
-        snowBoughCol[sh][0] = leafCol[sh];
-        snowBoughCol[sh][1] = (treeSnow > 0.02f) ? lerp565(leafCol[sh], snowLipCol, treeSnow * 0.72f) : leafCol[sh];
-        snowBoughCol[sh][2] = (treeSnow > 0.02f) ? lerp565(leafCol[sh], snowTopCol, treeSnow * 0.94f) : leafCol[sh];
+    uint16_t snowBoughCol[4][3][3]; // [boughIdx][shade][snowZone]
+    int boughSagY[4];
+    for (int b = 0; b < 4; ++b) {
+        float bSnow = constrain(fmaxf((snowLevel - 0.14f) * 0.65f, snowZones[b].load * 1.15f), 0.0f, 0.96f);
+        if (snowLevel < 0.14f) bSnow = 0.0f;
+        boughSagY[b] = (int)roundf(snowZones[b].sag);
+        for (int sh = 0; sh < 3; ++sh) {
+            snowBoughCol[b][sh][0] = leafCol[sh];
+            snowBoughCol[b][sh][1] = (bSnow > 0.02f) ? lerp565(leafCol[sh], snowLipCol, bSnow * 0.72f) : leafCol[sh];
+            snowBoughCol[b][sh][2] = (bSnow > 0.02f) ? lerp565(leafCol[sh], snowTopCol, bSnow * 0.96f) : leafCol[sh];
+        }
     }
 
-    // Dynamic organic tree-canopy wind sway & leaf rustle (trunk stays firmly rooted!)
+    // Dynamic organic tree-canopy wind sway + physical per-bough snow weight droop (trunk stays rooted!)
     float treeH = (float)max(1, treeBaseY - treeTopY);
     float invTreeH = 1.0f / treeH;
     float gustWave = (fastSin(windOffset * 1.15f) + 0.45f * fastSin(windOffset * 2.7f) - 0.35f) * currentWindSpeed * 7.8f * S;
     float rustleAmp = currentWindSpeed * 1.1f * S;
 
     for (const auto& sp : treeSpans) {
-        uint16_t c = sp.isTrunk ? trunkCol : snowBoughCol[sp.shade][sp.snowZone];
+        uint16_t c = sp.isTrunk ? trunkCol : snowBoughCol[sp.boughIdx & 3][sp.shade][sp.snowZone];
         int shiftX = 0;
+        int drawY = sp.y;
         if (!sp.isTrunk) {
             float hFrac = constrain((float)(treeBaseY - sp.y) * invTreeH, 0.0f, 1.0f);
             float rustle = fastSin(windOffset * 5.2f + sp.y * 0.25f) * rustleAmp * hFrac;
             shiftX = (int)roundf(gustWave * hFrac * hFrac + rustle);
+            drawY = constrain((int)sp.y + boughSagY[sp.boughIdx & 3], 0, H - 1);
         }
         int x0 = max(0, (int)sp.x0 + shiftX);
         int x1 = min(W - 1, (int)sp.x1 + shiftX);
         if (x0 > x1) continue;
-        uint16_t* row = fb + sp.y * W;
+        uint16_t* row = fb + drawY * W;
         for (int xx = x0; xx <= x1; ++xx) row[xx] = c;
     }
 }
@@ -3227,11 +4893,20 @@ void NatureScene::drawResidents(uint16_t* fb) {
         bool isKissing = isActing && (r.action == RES_ACT_KISS_LEFT || r.action == RES_ACT_KISS_RIGHT);
 
         ResidentOutfit o = resolveResidentOutfit(r.style, activeSeason, currentHourFloat, effTemp, weather, nightBlend);
-        // Active play (Jump Rope, Tag, Snowman, Radio Taiso) NEVER holds umbrellas in rain — everyone wears hooded raincoats (かっぱ)!
+        // Active play (Jump Rope, Tag, Snowman, Radio Taiso, Puddle Splash) wears raincoats / yellow rain boots in wet weather!
         bool isHandsBusyActivity = (r.action == RES_ACT_ROPE_TURN_L || r.action == RES_ACT_ROPE_TURN_R ||
                                     r.action == RES_ACT_ROPE_JUMP || r.action == RES_ACT_TAG_PLAY ||
-                                    r.action == RES_ACT_BUILD_SNOWMAN || r.action == RES_ACT_RADIO_TAISO);
-        if (wet && isHandsBusyActivity) {
+                                    r.action == RES_ACT_BUILD_SNOWMAN || r.action == RES_ACT_RADIO_TAISO ||
+                                    r.action == RES_ACT_PUDDLE_SPLASH || r.action == RES_ACT_VALENTINE ||
+                                    r.action == RES_ACT_HANAMI);
+        if (r.action == RES_ACT_PUDDLE_SPLASH) {
+            // Bright yellow raincoat + yellow hood + tall bright yellow rain boots ("長靴")!
+            o.isCoat = true;
+            o.top = lerp565(rgb565(248, 202, 44), rgb565(132, 108, 28), nightBlend * 0.65f);
+            o.topShade = lerp565(rgb565(212, 164, 24), rgb565(104, 82, 18), nightBlend * 0.65f);
+            o.hatType = 3; o.hat = o.top;
+            o.shoe = lerp565(rgb565(250, 212, 48), rgb565(142, 118, 30), nightBlend * 0.65f);
+        } else if (wet && isHandsBusyActivity) {
             o.isCoat = true;
             o.hatType = 3; // Raincoat hood ("かっぱ") for Dad, Mom & Child!
             o.hat = o.top;
@@ -3282,8 +4957,13 @@ void NatureScene::drawResidents(uint16_t* fb) {
                 drawLineBlend(fb, W, H, hipX, hipY, midX, midY, pantCol, 1.0f, legThick);
                 drawLineBlend(fb, W, H, midX, midY, fx, fy - 0.8f * sc, pantCol, 1.0f, legThick * 0.92f);
             }
-            // Shoe smoothly rotates with dir!
-            fillEllipseRot(fb, W, H, fx + 0.8f * sc * dir, fy - 0.5f * sc, 1.85f * sc, 1.0f * sc, 0.0f, o.shoe, 1.0f);
+            // Shoe (or tall bright yellow rain boots when splashing in puddles!)
+            if (r.action == RES_ACT_PUDDLE_SPLASH) {
+                drawLineBlend(fb, W, H, (midX + fx) * 0.5f, (midY + fy) * 0.5f, fx, fy - 0.5f * sc, o.shoe, 1.0f, legThick * 1.15f);
+                fillEllipseRot(fb, W, H, fx + 0.9f * sc * dir, fy - 0.5f * sc, 2.05f * sc, 1.15f * sc, 0.0f, o.shoe, 1.0f);
+            } else {
+                fillEllipseRot(fb, W, H, fx + 0.8f * sc * dir, fy - 0.5f * sc, 1.85f * sc, 1.0f * sc, 0.0f, o.shoe, 1.0f);
+            }
         };
         drawHumanLeg(footFarX, footFarY, o.bottomShade, true);
 
@@ -3346,6 +5026,31 @@ void NatureScene::drawResidents(uint16_t* fb) {
         bool isFrontGoodbyeWave = (r.state == 10);
         if (isDoingTaiso || isFrontGoodbyeWave) {
             // Both arms drawn cleanly in step 7 (front-facing)!
+        } else if (r.petTimer > 0.0f) {
+            // Gently reaching down & patting ("なでなで") a friendly animal!
+            float pat = sinf(r.petTimer * 9.5f) * 1.4f * sc;
+            drawArm(shoulderX, shoulderY, shoulderX + dirSign * 5.6f * sc, shoulderY + 6.4f * sc + pat, o.top, false);
+        } else if (isActing && r.action == RES_ACT_PUDDLE_SPLASH) {
+            // Child happily flinging arms out wide while splashing "チャポンチャポン!" in rain boots!
+            float sp = fabsf(sinf(r.animCycle * 1.15f)) * 4.2f * sc;
+            drawArm(shoulderX, shoulderY, shoulderX + dirSign * 4.8f * sc, shoulderY + 2.2f * sc - sp, o.top, false);
+        } else if (isActing && r.action == RES_ACT_VALENTINE) {
+            // Mom holds out cute pink ribboned Valentine chocolate box; Dad happily reaches out to receive it!
+            float reach = r.chocoGiven ? 5.8f : 4.2f;
+            float hx = shoulderX + dirSign * reach * sc;
+            float hy = shoulderY + 2.8f * sc;
+            drawArm(shoulderX, shoulderY, hx, hy, o.top, false);
+            if (r.style == STYLE_MOM && r.hasChocoBox) {
+                float bx = r.chocoGiven ? (hx + 2.4f * sc) : hx;
+                int bs = max(3, (int)(3.8f * sc));
+                fillRectBlend(fb, W, H, (int)(bx - bs * 0.5f), (int)(hy - bs * 0.6f), bs, bs, rgb565(242, 112, 152), 255);
+                drawLineBlend(fb, W, H, bx, hy - bs * 0.6f, bx, hy + bs * 0.4f, rgb565(255, 224, 96), 0.98f, 1.0f);
+                drawLineBlend(fb, W, H, bx - bs * 0.5f, hy - bs * 0.1f, bx + bs * 0.5f, hy - bs * 0.1f, rgb565(255, 224, 96), 0.98f, 1.0f);
+            }
+        } else if (isActing && r.action == RES_ACT_HANAMI) {
+            // Cheerful picnic cup / sakura viewing wave while sitting on the blanket!
+            float wv = sinf(r.animCycle * 1.1f + (float)i) * 1.8f * sc;
+            drawArm(shoulderX, shoulderY, shoulderX + dirSign * 4.2f * sc, shoulderY + 1.5f * sc + wv, o.top, false);
         } else if (isKissing) {
             drawArm(shoulderX, shoulderY, shoulderX + dir * 4.8f * sc, shoulderY + 3.2f * sc, o.topShade, true);
         } else if (isHoldingHands) {
@@ -3378,12 +5083,32 @@ void NatureScene::drawResidents(uint16_t* fb) {
             drawLineBlend(fb, W, H, shoulderX + dir * 0.6f * sc, shoulderY, hipX + dir * 0.6f * sc, hemY, o.topShade, 0.7f, fmaxf(0.8f, 0.8f * sc));
         }
 
-        // 6. Neck + Head + Hair + Face (Eye & Rosy Cheek smoothly track dir!)
+        // 6. Neck + Head + Hair + Face (Clean front-facing smiling face when waving/Radio Taiso — ZERO back-hair over face!)
         drawLineBlend(fb, W, H, shoulderX, shoulderY, headX, headY + 2.2f * sc, o.skin, 1.0f, fmaxf(1.2f, 1.8f * sc));
         float headR = (r.style == STYLE_CHILD ? 3.5f : 3.25f) * sc;
+        bool isFrontFace = (fabsf(dir) < 0.35f) || (r.state == 10) || isDoingTaiso;
+
+        // Back hair drawn BEHIND head so it frames the face naturally when facing front!
+        if (isFrontFace) {
+            if (r.style == STYLE_MOM) {
+                fillEllipseRot(fb, W, H, headX - 2.6f * sc, headY + 1.4f * sc, 1.6f * sc, 3.8f * sc,  0.14f, o.hair, 1.0f);
+                fillEllipseRot(fb, W, H, headX + 2.6f * sc, headY + 1.4f * sc, 1.6f * sc, 3.8f * sc, -0.14f, o.hair, 1.0f);
+            } else {
+                fillCircleBlend(fb, W, H, headX, headY - 0.5f * sc, headR * 1.06f, o.hair, 1.0f);
+            }
+        }
+
+        // Skin head circle
         fillCircleBlend(fb, W, H, headX, headY, headR, o.skin, 1.0f);
 
-        if (r.style == STYLE_MOM) {
+        // Top hair & bangs (strictly above eyes when front-facing so face is 100% clearly visible!)
+        if (isFrontFace) {
+            fillUpperSemiCircle(fb, W, H, headX, headY - 1.15f * sc, headR * 1.08f, o.hair, 1.0f);
+            if (r.style == STYLE_MOM) {
+                fillCircleBlend(fb, W, H, headX - 2.4f * sc, headY - 0.8f * sc, 1.2f * sc, o.hair, 1.0f);
+                fillCircleBlend(fb, W, H, headX + 2.4f * sc, headY - 0.8f * sc, 1.2f * sc, o.hair, 1.0f);
+            }
+        } else if (r.style == STYLE_MOM) {
             fillUpperSemiCircle(fb, W, H, headX, headY - 0.3f * sc, headR * 1.12f, o.hair, 1.0f);
             fillEllipseRot(fb, W, H, headX - dir * 2.3f * sc, headY + 1.4f * sc, 2.0f * sc, 3.8f * sc, 0.12f * dir, o.hair, 1.0f);
             fillCircleBlend(fb, W, H, headX - dir * 1.2f * sc, headY - 1.8f * sc, 1.7f * sc, o.hair, 1.0f);
@@ -3395,22 +5120,36 @@ void NatureScene::drawResidents(uint16_t* fb) {
             fillCircleBlend(fb, W, H, headX - dir * 2.2f * sc, headY + 0.3f * sc, 1.4f * sc, o.hair, 1.0f);
         }
 
-        // Cute eyes & blush smoothly follow head turn (softly closed happy eyes when genuinely kissing!)
+        // Cute eyes, rosy cheeks & warm smile (front-facing shows BOTH eyes, BOTH cheeks & friendly smile!)
         if (isKissing && r.kissLean > 0.62f) {
             float ex = headX + dir * 1.65f * sc;
             float ey = headY - 0.05f * sc;
             drawLineBlend(fb, W, H, ex - 0.85f * sc, ey - 0.15f * sc, ex + 0.85f * sc, ey + 0.15f * sc, eyeCol, 0.95f, fmaxf(0.9f, 0.85f * sc));
-        } else if (fabsf(dir) > 0.22f) {
-            fillCircleBlend(fb, W, H, headX + dir * 1.6f * sc, headY - 0.1f * sc, fmaxf(0.65f, 0.65f * sc), eyeCol, 0.95f);
+            fillCircleBlend(fb, W, H, headX + dir * 1.8f * sc, headY + 1.1f * sc, fmaxf(0.75f, 0.85f * sc), blushCol, 0.48f + 0.46f * r.kissLean);
+        } else if (isFrontFace) {
+            fillCircleBlend(fb, W, H, headX - 1.15f * sc, headY + 0.05f * sc, fmaxf(0.68f, 0.66f * sc), eyeCol, 0.96f);
+            fillCircleBlend(fb, W, H, headX + 1.15f * sc, headY + 0.05f * sc, fmaxf(0.68f, 0.66f * sc), eyeCol, 0.96f);
+            fillCircleBlend(fb, W, H, headX - 1.95f * sc, headY + 1.05f * sc, fmaxf(0.70f, 0.80f * sc), blushCol, 0.36f);
+            fillCircleBlend(fb, W, H, headX + 1.95f * sc, headY + 1.05f * sc, fmaxf(0.70f, 0.80f * sc), blushCol, 0.36f);
+            // Friendly warm smiling mouth facing the viewer!
+            drawLineBlend(fb, W, H, headX - 0.95f * sc, headY + 1.55f * sc, headX, headY + 1.95f * sc, rgb565(188, 76, 86), 0.90f, fmaxf(0.8f, 0.75f * sc));
+            drawLineBlend(fb, W, H, headX, headY + 1.95f * sc, headX + 0.95f * sc, headY + 1.55f * sc, rgb565(188, 76, 86), 0.90f, fmaxf(0.8f, 0.75f * sc));
         } else {
-            fillCircleBlend(fb, W, H, headX - 1.1f * sc, headY - 0.1f * sc, fmaxf(0.6f, 0.6f * sc), eyeCol, 0.9f);
-            fillCircleBlend(fb, W, H, headX + 1.1f * sc, headY - 0.1f * sc, fmaxf(0.6f, 0.6f * sc), eyeCol, 0.9f);
+            fillCircleBlend(fb, W, H, headX + dir * 1.6f * sc, headY - 0.1f * sc, fmaxf(0.65f, 0.65f * sc), eyeCol, 0.95f);
+            float blushA = (effTemp < 10.0f || r.action == RES_ACT_VALENTINE) ? 0.46f : 0.16f;
+            fillCircleBlend(fb, W, H, headX + dir * 1.8f * sc, headY + 1.1f * sc, fmaxf(0.75f, 0.85f * sc), blushCol, blushA);
         }
-        float blushA = isKissing ? (0.48f + 0.46f * r.kissLean) : (effTemp < 10.0f ? 0.38f : 0.16f);
-        fillCircleBlend(fb, W, H, headX + dir * 1.8f * sc, headY + 1.1f * sc, fmaxf(0.75f, 0.85f * sc), blushCol, blushA);
 
-        // Seasonal Hat
-        if (o.hatType == 1) {
+        // Seasonal Hat (or cute pointy Halloween Witch Hat!)
+        if (r.isWitchHat) {
+            uint16_t wCol = rgb565(48, 32, 76);
+            uint16_t bandC = rgb565(242, 138, 32);
+            fillEllipseRot(fb, W, H, headX, headY - 2.1f * sc, headR * 1.75f, 1.1f * sc, 0.0f, wCol, 1.0f);
+            float wx[3] = { headX - headR * 0.95f, headX + headR * 0.95f, headX - dir * 1.2f * sc };
+            float wy[3] = { headY - 2.2f * sc, headY - 2.2f * sc, headY - headR * 3.1f };
+            fillPolygonBlend(fb, W, H, wx, wy, 3, wCol, 1.0f);
+            drawLineBlend(fb, W, H, headX - headR * 0.88f, headY - 2.5f * sc, headX + headR * 0.88f, headY - 2.5f * sc, bandC, 1.0f, fmaxf(1.0f, 1.2f * sc));
+        } else if (o.hatType == 1) {
             fillUpperSemiCircle(fb, W, H, headX, headY - 1.2f * sc, headR * 1.14f, o.hat, 1.0f);
             fillCircleBlend(fb, W, H, headX - dir * 0.4f * sc, headY - headR * 1.35f, 1.25f * sc, o.hat, 1.0f);
         } else if (o.hatType == 2) {
@@ -3469,21 +5208,103 @@ void NatureScene::drawResidents(uint16_t* fb) {
                 fillUpperSemiCircle(fb, W, H, canopyX, canopyY, canopyR, o.umbrella, 1.0f);
                 fillUpperSemiCircle(fb, W, H, canopyX + dirSign * 1.2f * sc, canopyY - 0.5f * sc, canopyR * 0.55f, o.umbrellaHi, 0.45f);
                 drawLineBlend(fb, W, H, canopyX, canopyY - canopyR, canopyX, canopyY - canopyR - 1.8f * sc, stickCol, 1.0f, fmaxf(1.0f, 1.1f * sc));
+            } else if (r.state == 8 || r.umbPhase >= 1) {
+                // Detailed Porch Umbrella Folding Routine: Close canopy -> Shake off water -> Wrap strap -> Carry closed inside!
+                uint16_t strapCol = rgb565(246, 236, 212);
+                if (r.umbPhase == 1) {
+                    // Step 1: Closing canopy (umbrella lowers forward & canopy collapses smoothly from open dome to folded cone!)
+                    float oAmt = r.umbOpenAmt;
+                    float handX = shoulderX + dirSign * (4.6f - (1.0f - oAmt) * 0.8f) * sc;
+                    float handY = shoulderY + (1.6f + (1.0f - oAmt) * 2.2f) * sc;
+                    drawArm(shoulderX, shoulderY, handX, handY, o.top, false);
+                    float topX = handX + dirSign * (1.0f - oAmt) * 2.5f * sc;
+                    float topY = headY - (9.0f * oAmt + 1.5f * (1.0f - oAmt)) * sc;
+                    float radW = (2.4f + 9.4f * oAmt) * sc;
+                    drawLineBlend(fb, W, H, handX, handY + 2.0f * sc, topX, topY - 1.5f * sc, stickCol, 1.0f, fmaxf(1.1f, 1.2f * sc));
+                    if (oAmt > 0.28f) {
+                        fillUpperSemiCircle(fb, W, H, topX, topY, radW, o.umbrella, 1.0f);
+                    } else {
+                        // Collapsing furled umbrella cone!
+                        float cx[3] = { topX, handX - 2.3f * sc, handX + 2.3f * sc };
+                        float cy[3] = { topY - 1.2f * sc, handY + 0.5f * sc, handY + 0.5f * sc };
+                        fillPolygonBlend(fb, W, H, cx, cy, 3, o.umbrella, 1.0f);
+                    }
+                } else if (r.umbPhase == 2) {
+                    // Step 2: Shaking water droplets off! Closed umbrella tilted outward & briskly flicked!
+                    float shake = sinf(r.umbShakePhase);
+                    float handX = shoulderX - 4.4f * sc;
+                    float handY = shoulderY + (3.2f + shake * 1.4f) * sc;
+                    drawArm(shoulderX, shoulderY, handX, handY, o.top, false);
+                    float tipX = handX - 7.8f * sc;
+                    float tipY = handY + (4.2f + shake * 3.6f) * sc;
+                    // Handle hook + shaft + folded umbrella body angled outward
+                    drawLineBlend(fb, W, H, handX + 1.2f * sc, handY - 1.4f * sc, tipX, tipY, stickCol, 1.0f, fmaxf(1.1f, 1.25f * sc));
+                    float ux = tipX - handX, uy = tipY - handY;
+                    float ulen = fmaxf(1.0f, sqrtf(ux * ux + uy * uy));
+                    float nx = -uy / ulen, ny = ux / ulen;
+                    float cx[3] = { tipX, handX + ux * 0.22f + nx * 2.2f * sc, handX + ux * 0.22f - nx * 2.2f * sc };
+                    float cy[3] = { tipY, handY + uy * 0.22f + ny * 2.2f * sc, handY + uy * 0.22f - ny * 2.2f * sc };
+                    fillPolygonBlend(fb, W, H, cx, cy, 3, o.umbrella, 1.0f);
+                } else if (r.umbPhase == 3) {
+                    // Step 3: Neatly wrapping & fastening the tie-strap (留めひも) with both hands!
+                    float sp = r.umbStrapProg;
+                    float umbX = shoulderX + 4.4f * sc;
+                    float topY = shoulderY + 0.2f * sc;
+                    float tipY = groundY - 0.8f * sc;
+                    float midY = (topY + tipY) * 0.52f;
+                    // Umbrella held vertically in front; gets slimmer as strap cinches tight!
+                    float halfW = (2.1f - sp * 0.85f) * sc;
+                    // Both hands reaching to mid-shaft wrapping the fastener strap!
+                    float wrapWiggle = sinf(sp * 9.42f) * 1.2f * sc * (1.0f - sp * 0.7f);
+                    drawArm(shoulderX - 1.0f * sc, shoulderY, umbX - 1.2f * sc + wrapWiggle, midY - 0.6f * sc, o.topShade, true);
+                    drawArm(shoulderX + 1.0f * sc, shoulderY, umbX + 1.2f * sc - wrapWiggle, midY + 0.6f * sc, o.top, false);
+                    // Handle hook + shaft + sleek furled fabric cone
+                    drawLineBlend(fb, W, H, umbX, topY - 1.8f * sc, umbX - 1.4f * sc, topY - 2.0f * sc, stickCol, 1.0f, fmaxf(1.0f, 1.1f * sc));
+                    drawLineBlend(fb, W, H, umbX, topY - 1.8f * sc, umbX, tipY + 0.5f * sc, stickCol, 1.0f, fmaxf(1.0f, 1.15f * sc));
+                    float cx[4] = { umbX - halfW * 0.85f, umbX + halfW * 0.85f, umbX + 0.7f * sc, umbX - 0.7f * sc };
+                    float cy[4] = { topY + 1.2f * sc, topY + 1.2f * sc, tipY - 0.6f * sc, tipY - 0.6f * sc };
+                    fillPolygonBlend(fb, W, H, cx, cy, 4, o.umbrella, 1.0f);
+                    // Visible fastening strap wrapping & securing neatly around the middle!
+                    float strapHalf = (halfW + 0.6f * sc) * fminf(1.0f, sp * 1.3f);
+                    drawLineBlend(fb, W, H, umbX - strapHalf, midY, umbX + strapHalf, midY, strapCol, 0.98f, fmaxf(1.4f, 1.6f * sc));
+                    if (sp > 0.75f) {
+                        fillCircleBlend(fb, W, H, umbX + strapHalf * 0.4f, midY, fmaxf(0.8f, 0.9f * sc), rgb565(255, 224, 96), 0.95f);
+                    }
+                } else {
+                    // Step 4: Neatly folded & strapped umbrella carried vertically at side while waving / stepping inside!
+                    float umbX = shoulderX + (isFrontGoodbyeWave ? -4.2f : (dirSign * 3.6f)) * sc;
+                    float handY = shoulderY + 4.8f * sc;
+                    float tipY = groundY - 0.8f * sc;
+                    float midY = (handY + tipY) * 0.52f;
+                    drawArm(shoulderX + (isFrontGoodbyeWave ? -1.8f * sc : 0.0f), shoulderY, umbX, handY, o.top, false);
+                    drawLineBlend(fb, W, H, umbX, handY - 1.4f * sc, umbX - 1.2f * sc, handY - 1.6f * sc, stickCol, 1.0f, fmaxf(1.0f, 1.1f * sc));
+                    drawLineBlend(fb, W, H, umbX, handY - 1.4f * sc, umbX, tipY + 0.5f * sc, stickCol, 1.0f, fmaxf(1.0f, 1.15f * sc));
+                    float cx[4] = { umbX - 1.25f * sc, umbX + 1.25f * sc, umbX + 0.65f * sc, umbX - 0.65f * sc };
+                    float cy[4] = { handY + 0.6f * sc, handY + 0.6f * sc, tipY - 0.5f * sc, tipY - 0.5f * sc };
+                    fillPolygonBlend(fb, W, H, cx, cy, 4, o.umbrella, 1.0f);
+                    drawLineBlend(fb, W, H, umbX - 1.5f * sc, midY, umbX + 1.5f * sc, midY, strapCol, 0.98f, fmaxf(1.3f, 1.5f * sc));
+                    if (isFrontGoodbyeWave) {
+                        float waveOff = sinf(r.animCycle * 2.5f) * 2.8f * sc;
+                        drawArm(shoulderX + 2.2f * sc, shoulderY, shoulderX + 5.2f * sc + waveOff, shoulderY - 5.6f * sc, o.top, false, 0.8f * sc);
+                    }
+                }
             } else {
+                float oAmt = constrain(r.umbOpenAmt, 0.0f, 1.0f);
                 float handX = shoulderX + (isFrontGoodbyeWave ? -4.4f : (dirSign * 5.0f)) * sc;
                 float handY = shoulderY + 1.4f * sc;
                 drawArm(shoulderX + (isFrontGoodbyeWave ? -1.6f * sc : 0.0f), shoulderY, handX, handY, o.top, false);
 
                 float canopyX = handX - (isFrontGoodbyeWave ? -0.4f : (dirSign * 0.5f)) * sc;
-                float canopyY = headY - 9.2f * sc;
-                float canopyR = 11.8f * sc;
+                float canopyY = headY - (2.5f + 6.7f * oAmt) * sc;
+                float canopyR = (2.8f + 9.0f * oAmt) * sc;
 
                 drawLineBlend(fb, W, H, handX, handY + 2.2f * sc, handX - dirSign * 1.1f * sc, handY + 2.6f * sc, stickCol, 1.0f, fmaxf(1.0f, 1.1f * sc));
                 drawLineBlend(fb, W, H, handX, handY + 2.2f * sc, canopyX, canopyY - 1.6f * sc, stickCol, 1.0f, fmaxf(1.1f, 1.2f * sc));
                 fillUpperSemiCircle(fb, W, H, canopyX, canopyY, canopyR, o.umbrella, 1.0f);
-                fillUpperSemiCircle(fb, W, H, canopyX + dirSign * 1.2f * sc, canopyY - 0.5f * sc, canopyR * 0.55f, o.umbrellaHi, 0.45f);
+                if (oAmt > 0.5f) {
+                    fillUpperSemiCircle(fb, W, H, canopyX + dirSign * 1.2f * sc, canopyY - 0.5f * sc, canopyR * 0.55f, o.umbrellaHi, 0.45f * oAmt);
+                }
                 drawLineBlend(fb, W, H, canopyX, canopyY - canopyR, canopyX, canopyY - canopyR - 1.8f * sc, stickCol, 1.0f, fmaxf(1.0f, 1.1f * sc));
-                // Even while holding an umbrella in rain, wave goodbye with the free hand toward the viewer!
                 if (isFrontGoodbyeWave) {
                     float waveOff = sinf(r.animCycle * 2.5f) * 2.8f * sc;
                     drawArm(shoulderX + 2.2f * sc, shoulderY, shoulderX + 5.2f * sc + waveOff, shoulderY - 5.6f * sc, o.top, false, 0.8f * sc);
@@ -3636,6 +5457,31 @@ void NatureScene::drawResidents(uint16_t* fb) {
             (void)angL; (void)angR;
             drawArm(shL, shoulderY, lx, ly, o.top, false, -0.5f * sc);
             drawArm(shR, shoulderY, rx, ry, o.top, false,  0.5f * sc);
+        } else if (r.petTimer > 0.0f) {
+            // Gently reaching down & patting ("なでなで") a friendly animal!
+            float pat = sinf(r.petTimer * 9.5f) * 1.4f * sc;
+            drawArm(shoulderX, shoulderY, shoulderX + dirSign * 5.6f * sc, shoulderY + 6.4f * sc + pat, o.top, false);
+        } else if (isActing && r.action == RES_ACT_PUDDLE_SPLASH) {
+            // Child happily flinging arms out wide while splashing "チャポンチャポン!" in rain boots!
+            float sp = fabsf(sinf(r.animCycle * 1.15f)) * 4.2f * sc;
+            drawArm(shoulderX, shoulderY, shoulderX + dirSign * 4.8f * sc, shoulderY + 2.2f * sc - sp, o.top, false);
+        } else if (isActing && r.action == RES_ACT_VALENTINE) {
+            // Mom holds out cute pink ribboned Valentine chocolate box; Dad happily reaches out to receive it!
+            float reach = r.chocoGiven ? 5.8f : 4.2f;
+            float hx = shoulderX + dirSign * reach * sc;
+            float hy = shoulderY + 2.8f * sc;
+            drawArm(shoulderX, shoulderY, hx, hy, o.top, false);
+            if (r.style == STYLE_MOM && r.hasChocoBox) {
+                float bx = r.chocoGiven ? (hx + 2.4f * sc) : hx;
+                int bs = max(3, (int)(3.8f * sc));
+                fillRectBlend(fb, W, H, (int)(bx - bs * 0.5f), (int)(hy - bs * 0.6f), bs, bs, rgb565(242, 112, 152), 255);
+                drawLineBlend(fb, W, H, bx, hy - bs * 0.6f, bx, hy + bs * 0.4f, rgb565(255, 224, 96), 0.98f, 1.0f);
+                drawLineBlend(fb, W, H, bx - bs * 0.5f, hy - bs * 0.1f, bx + bs * 0.5f, hy - bs * 0.1f, rgb565(255, 224, 96), 0.98f, 1.0f);
+            }
+        } else if (isActing && r.action == RES_ACT_HANAMI) {
+            // Cheerful picnic cup / sakura viewing wave while sitting on the blanket!
+            float wv = sinf(r.animCycle * 1.1f + (float)i) * 1.8f * sc;
+            drawArm(shoulderX, shoulderY, shoulderX + dirSign * 4.2f * sc, shoulderY + 1.5f * sc + wv, o.top, false);
         } else if (isKissing) {
             // Warm affectionate embrace: Dad holds Mom's waist/back, Mom rests hand gently on Dad's shoulder!
             float embraceY = (r.style == STYLE_MOM) ? (shoulderY + 0.6f * sc) : (shoulderY + 3.2f * sc);
@@ -3711,80 +5557,106 @@ void NatureScene::drawForegroundGrass(uint16_t* fb) {
         default:            gDay = rgb565( 27,  94,  32); gNight = rgb565( 5, 24, 10); break;
     }
     uint16_t grassCol = lerp565(gDay, gNight, nightBlend);
+    uint16_t grassTip = lerp565(grassCol, lerp565(rgb565(126, 198, 86), rgb565(34, 72, 46), nightBlend), 0.28f);
     if (snowLevel > 0.6f) {
         uint16_t snow = lerp565(rgb565(225, 236, 245), rgb565(120, 140, 160), nightBlend);
-        grassCol = lerp565(grassCol, snow, (snowLevel - 0.6f) * 1.1f);
+        float sf = constrain((snowLevel - 0.6f) * 1.1f, 0.0f, 0.9f);
+        grassCol = lerp565(grassCol, snow, sf);
+        grassTip = lerp565(grassTip, snow, sf);
     }
 
     float wO = windOffset, wS = currentWindSpeed;
-    const int N = (int)grassBlades.size();
-    static float bLean[640];
-    static float bInvH[640];
-    static int16_t bH[640];
-    int maxBL = 0;
+    const int count = min((int)grassBlades.size(), 640);
+    int baseBladeW = max(1, (int)roundf(3.0f * S));
+    int midBladeW  = max(1, (int)roundf(2.0f * S));
 
-    int count = min(N, 640);
-    int baseBladeW = max(1, (int)roundf(3.2f * S));
-    int tipBladeW  = max(1, (int)roundf(1.6f * S));
-    // Physically grounded arc-length-preserving elastic grass bending:
-    // - Calm breeze: gentle two-way sway
-    // - Strong wind / typhoon: lays downwind (left) with travelling meadow ripples + tip flutter,
-    //   NEVER stretches longer than the blade or snaps violently back upwind!
-    float strongW = constrain((wS - 0.55f) / 1.35f, 0.0f, 1.0f);
-    float steadyTheta = -tanhf(wS * 0.44f) * 1.12f; // smooth saturation up to ~-64 deg in typhoon
-    float rippleSpd   = 1.15f + fminf(wS, 3.2f) * 0.72f;
-    float flutterSpd  = 3.4f  + fminf(wS, 3.2f) * 1.35f;
+    // Supple, flowing elastic meadow grass with travelling gust waves ("穂波 / しなやかななびき"):
+    // - Roots stay planted upright; mid-stalks & tips curve smoothly into a graceful whip-arc!
+    // - Travelling gust crests bend blades downwind, while wave troughs let them breathe & rebound elastically!
+    // - Tip bends further AND phase-lags behind the mid-stalk like real flexible ribbons (ZERO stiff frozen sticks!).
+    float strongW   = constrain((wS - 0.35f) / 1.45f, 0.0f, 1.0f);
+    float gustSpeed = 1.6f + fminf(wS, 3.2f) * 1.15f;
+    float baseLeanAng = -tanhf(wS * 0.28f) * 0.58f; // Moderate steady bend so waves still breathe & flow!
+
+    const int STEPS = (W >= 960) ? 14 : 11;
+    const float invSteps = 1.0f / (float)STEPS;
 
     for (int idx = 0; idx < count; ++idx) {
         const auto& gb = grassBlades[idx];
-        float iOrig = gb.x / S;
-        // Per-blade flexibility variation (stiffer short blades vs supple tall blades)
-        float flex = 0.82f + 0.36f * sinf((float)idx * 1.618f);
-        // 1) Calm two-way breeze sway (fades gracefully as strong directional wind takes over)
-        float calmSway = (fastSin(wO * 0.95f + iOrig * 0.007f) * 0.22f
-                        + fastSin(wO * 1.75f + iOrig * 0.019f) * 0.10f) * fminf(wS, 1.0f) * (1.0f - strongW * 0.65f);
-        // 2) Travelling wind-gust wave sweeping right->left across the meadow (always pushes downwind!)
-        float gustRipple = 0.5f + 0.5f * fastSin(wO * rippleSpd + iOrig * 0.012f);
-        float gustRipple2 = 0.5f + 0.5f * fastSin(wO * (rippleSpd * 1.65f) + iOrig * 0.026f + 1.3f);
-        float gustPush = -(gustRipple * 0.26f + gustRipple2 * 0.14f) * strongW * flex;
-        // 3) Subtle high-frequency tip flutter in strong wind (never exceeds elastic angle)
-        float flutter = fastSin(wO * flutterSpd + (float)idx * 2.31f + iOrig * 0.04f) * (0.04f + 0.10f * strongW) * flex;
+        float x0 = gb.x;
+        float iOrig = x0 / S;
+        float h = gb.baseH;
+        // Natural per-blade suppleness & micro-phase variation so neighboring blades flow organically
+        float flex = 0.78f + 0.42f * fastSin((float)idx * 1.618f);
+        float microPhase = (float)(idx & 15) * 0.37f;
 
-        float baseAng = gb.staticLean / fmaxf(10.0f * S, gb.baseH);
-        float theta = constrain(baseAng + steadyTheta * flex + calmSway + gustPush + flutter, -1.36f, 0.42f);
+        // Travelling meadow gust wave sweeping smoothly right->left across the field!
+        float wavePos1 = wO * gustSpeed + iOrig * 0.0115f;
+        float wavePos2 = wO * (gustSpeed * 1.58f) + iOrig * 0.023f + 1.4f;
+        // Smooth breathing wave crest (0..1): bends deeply as gust passes, springs up gracefully in the trough!
+        float gustCrestMid = 0.5f + 0.5f * fastSin(wavePos1);
+        gustCrestMid = gustCrestMid * gustCrestMid; // sharper gust crest, graceful rebound!
+        float gustCrest2   = 0.5f + 0.5f * fastSin(wavePos2);
+        // Tip lags slightly behind mid-stalk (phase delay -0.58 rad) for true whip-like suppleness!
+        float gustCrestTip = 0.5f + 0.5f * fastSin(wavePos1 - 0.58f);
+        gustCrestTip = gustCrestTip * gustCrestTip;
 
-        // True arc-length-preserving elastic bend: blade lowers cleanly as it leans!
-        float l  = gb.baseH * sinf(theta) * 0.94f;
-        float bL = fmaxf(4.5f * S, gb.baseH * cosf(theta * 0.90f));
-        int iBL = (int)bL;
-        bLean[idx] = l;
-        bH[idx] = (int16_t)iBL;
-        bInvH[idx] = (iBL > 0) ? (1.0f / bL) : 0.0f;
-        if (iBL > maxBL) maxBL = iBL;
-    }
+        // Calm two-way sway in gentle breeze
+        float calmMid = fastSin(wO * 1.05f + iOrig * 0.008f) * 0.24f * fminf(wS, 0.9f) * (1.0f - strongW * 0.55f);
+        float calmTip = fastSin(wO * 1.05f + iOrig * 0.008f - 0.52f) * 0.32f * fminf(wS, 0.9f) * (1.0f - strongW * 0.55f);
+        float tipFlutter = fastSin(wO * (4.2f + wS * 1.4f) + microPhase + iOrig * 0.03f) * (0.04f + 0.14f * strongW) * flex;
 
-    int yStart = max(0, H - maxBL);
-    const int yStep = (W >= 1200) ? 2 : 1;
-    // Supple quadratic-cubic bend curve: rooted upright at base, gracefully streaming at tips in high wind!
-    float rootStiff = 0.34f - 0.16f * strongW;
-    float tipCurve  = 1.0f - rootStiff;
-    for (int y = yStart; y < H; y += yStep) {
-        int dy = H - 1 - y;
-        uint16_t* row = fb + y * W;
-        uint16_t* row2 = (yStep == 2 && y + 1 < H) ? (fb + (y + 1) * W) : nullptr;
-        for (int idx = 0; idx < count; ++idx) {
-            if (dy >= bH[idx]) continue;
-            float t = (float)dy * bInvH[idx];
-            float tCurve = t * (rootStiff + tipCurve * t);
-            int x0 = (int)(grassBlades[idx].x + bLean[idx] * tCurve);
-            int wBlade = (t < 0.55f) ? baseBladeW : tipBladeW;
-            int x1 = x0 + wBlade;
-            if (x0 < 0) x0 = 0;
-            if (x1 >= W) x1 = W - 1;
-            for (int x = x0; x <= x1; ++x) {
-                row[x] = grassCol;
-                if (row2) row2[x] = grassCol;
+        float initAng = gb.staticLean / fmaxf(12.0f * S, h);
+        // Mid-stalk bend angle (supple, never overly stiff!)
+        float angMid = constrain(initAng + (baseLeanAng - (gustCrestMid * 0.52f + gustCrest2 * 0.18f) * strongW) * flex + calmMid, -1.08f, 0.45f);
+        // Tip curves significantly deeper & streams downwind during gusts!
+        float angTip = constrain(angMid * 1.38f - gustCrestTip * 0.42f * strongW * flex + calmTip * 0.5f + tipFlutter, -1.52f, 0.62f);
+
+        // True arc-length-preserving 3-point quadratic/cubic elastic stalk:
+        // P0 = rooted vertically at ground (x0, H-1)
+        // P1 = lower-mid control point (stays upright near root, curves smoothly into angMid)
+        // P2 = flowing upper tip (curves from P1 along angTip -> natural streaming arc!)
+        float seg1 = h * 0.52f;
+        float seg2 = h * 0.50f;
+        float p0x = x0, p0y = (float)(H - 1);
+        float p1x = p0x + sinf(angMid * 0.62f) * seg1;
+        float p1y = p0y - cosf(angMid * 0.62f) * seg1;
+        float p2x = p1x + sinf(angTip) * seg2;
+        float p2y = p1y - cosf(angTip) * seg2;
+        if (p2y > (float)(H - 3)) p2y = (float)(H - 3);
+
+        uint16_t bladeCol = (idx & 1) ? grassCol : grassTip;
+        int prevX = (int)p0x, prevY = (int)p0y;
+
+        // Ultra-fast direct Bezier curve walk (touches ONLY actual blade pixels -> 2.5x faster than full-screen row scan!)
+        for (int st = 1; st <= STEPS; ++st) {
+            float t = (float)st * invSteps;
+            float u = 1.0f - t;
+            int cx = (int)(u * u * p0x + 2.0f * u * t * p1x + t * t * p2x);
+            int cy = (int)(u * u * p0y + 2.0f * u * t * p1y + t * t * p2y);
+            int bw = (t < 0.38f) ? baseBladeW : ((t < 0.76f) ? midBladeW : 1);
+
+            int dx = cx - prevX, dy = cy - prevY;
+            int adx = abs(dx), ady = abs(dy);
+            int nPix = max(1, max(adx, ady));
+            int32_t xf = (prevX << 16) + 32768;
+            int32_t yf = (prevY << 16) + 32768;
+            int32_t sxf = (dx << 16) / nPix;
+            int32_t syf = (dy << 16) / nPix;
+            for (int k = 0; k <= nPix; ++k) {
+                int px = xf >> 16;
+                int py = yf >> 16;
+                if ((unsigned)py < (unsigned)H) {
+                    int rx0 = max(0, px);
+                    int rx1 = min(W - 1, px + bw - 1);
+                    uint16_t* row = fb + py * W;
+                    for (int xx = rx0; xx <= rx1; ++xx) row[xx] = bladeCol;
+                }
+                xf += sxf;
+                yf += syf;
             }
+            prevX = cx;
+            prevY = cy;
         }
     }
 }
@@ -4129,8 +6001,8 @@ void NatureScene::drawSeasonalParticles(uint16_t* fb, bool snowLayerOnly) {
     uint16_t snowShadeCol = lerp565(rgb565(204, 220, 238), rgb565(116, 138, 168), nightBlend * 0.75f);
 
     for (const auto& sp : seasonalParticles) {
-        bool isSnow = (sp.kind == PARTICLE_SNOW_CLUMP || sp.kind == PARTICLE_SNOW_DUST);
-        if (snowLayerOnly != isSnow) continue;
+        bool isSnowOrDrop = (sp.kind == PARTICLE_SNOW_CLUMP || sp.kind == PARTICLE_SNOW_DUST || sp.kind == PARTICLE_WATER_DROP);
+        if (snowLayerOnly != isSnowOrDrop) continue;
         if (sp.kind == PARTICLE_SNOW_CLUMP) {
             float fade = fminf(1.0f, (sp.maxLife - sp.life) * 2.0f);
             fillEllipseRot(fb, W, H, sp.x, sp.y + 0.6f * S, sp.size * 1.05f, sp.size * 0.75f, sp.phase * 0.4f, snowShadeCol, 0.75f * fade);
@@ -4138,6 +6010,11 @@ void NatureScene::drawSeasonalParticles(uint16_t* fb, bool snowLayerOnly) {
         } else if (sp.kind == PARTICLE_SNOW_DUST) {
             float fade = constrain(1.0f - sp.life / sp.maxLife, 0.0f, 1.0f);
             fillCircleBlend(fb, W, H, sp.x, sp.y, sp.size, snowClumpCol, 0.68f * fade);
+        } else if (sp.kind == PARTICLE_WATER_DROP) {
+            float fade = constrain(1.0f - sp.life / sp.maxLife, 0.0f, 1.0f);
+            uint16_t dropCol = lerp565(rgb565(205, 234, 255), rgb565(135, 168, 205), nightBlend * 0.65f);
+            drawFastGradLine(fb, W, H, sp.x - sp.vx * 0.025f, sp.y - sp.vy * 0.025f, sp.x, sp.y, dropCol, 0.12f * fade, 0.85f * fade, false);
+            fillCircleBlend(fb, W, H, sp.x, sp.y, sp.size * 0.65f, dropCol, 0.88f * fade);
         } else {
             const uint16_t* pal = (weather == WEATHER_TYPHOON) ? STORM_LEAF_COLS
                                 : (sp.kind == PARTICLE_SAKURA ? SAKURA_COLS
@@ -4192,60 +6069,100 @@ void NatureScene::drawCloud(uint16_t* fb, const CloudEnt& c) {
 }
 
 // =========================================================================
-// LIFELIKE ARTICULATED FLAPPING & GLIDING BIRDS
+// LIFELIKE ARTICULATED JAPANESE BIRDS (スズメ・カラス・ウグイス・白鳥)
 // =========================================================================
 void NatureScene::drawBird(uint16_t* fb, const BirdEnt& b) {
     float dir = (b.speed >= 0.0f) ? 1.0f : -1.0f;
-    float s = b.scale * 1.45f; // Crisp, clearly visible flying birds!
-    float pitch = constrain(b.vy / (fabsf(b.speed) + 30.0f), -0.32f, 0.32f) * dir;
-    float cp = cosf(pitch), sp = sinf(pitch);
+    float s = b.scale * (b.species == BIRD_SWAN ? 1.72f : (b.species == BIRD_CROW ? 1.52f : 1.30f));
 
+    // Species plumage palettes (Sparrow, Crow, Uguisu, White Swan!)
+    uint16_t bodyCol, bellyCol, wingNearCol, wingFarCol, beakCol, headCol;
+    if (b.species == BIRD_CROW) { // カラス (Glossy Raven Black with subtle blue sheen)
+        bodyCol     = lerp565(rgb565( 28,  32,  42), rgb565( 10,  12,  18), nightBlend * 0.72f);
+        headCol     = lerp565(rgb565( 22,  26,  36), rgb565(  8,  10,  16), nightBlend * 0.72f);
+        bellyCol    = lerp565(rgb565( 44,  50,  64), rgb565( 16,  18,  26), nightBlend * 0.72f);
+        wingNearCol = lerp565(rgb565( 20,  24,  34), rgb565(  8,  10,  14), nightBlend * 0.72f);
+        wingFarCol  = lerp565(rgb565( 12,  14,  20), rgb565(  6,   6,  10), nightBlend * 0.72f);
+        beakCol     = lerp565(rgb565( 56,  58,  66), rgb565( 24,  24,  30), nightBlend * 0.70f);
+    } else if (b.species == BIRD_UGUISU) { // ウグイス (Olive-Jade Japanese Bush Warbler!)
+        bodyCol     = lerp565(rgb565(108, 134,  78), rgb565( 38,  48,  32), nightBlend * 0.74f);
+        headCol     = lerp565(rgb565( 96, 122,  68), rgb565( 34,  44,  28), nightBlend * 0.74f);
+        bellyCol    = lerp565(rgb565(228, 224, 198), rgb565( 84,  84,  78), nightBlend * 0.74f);
+        wingNearCol = lerp565(rgb565( 86, 108,  62), rgb565( 30,  38,  24), nightBlend * 0.74f);
+        wingFarCol  = lerp565(rgb565( 62,  78,  46), rgb565( 22,  28,  18), nightBlend * 0.74f);
+        beakCol     = lerp565(rgb565(168, 132,  74), rgb565( 66,  54,  34), nightBlend * 0.72f);
+    } else if (b.species == BIRD_SWAN) { // 白鳥 (Luminous Pure White Swan!)
+        bodyCol     = lerp565(rgb565(250, 252, 255), rgb565(142, 154, 174), nightBlend * 0.68f);
+        headCol     = bodyCol;
+        bellyCol    = lerp565(rgb565(234, 240, 248), rgb565(118, 130, 152), nightBlend * 0.68f);
+        wingNearCol = lerp565(rgb565(244, 248, 254), rgb565(128, 140, 162), nightBlend * 0.68f);
+        wingFarCol  = lerp565(rgb565(198, 208, 224), rgb565( 92, 104, 124), nightBlend * 0.68f);
+        beakCol     = lerp565(rgb565(248, 152,  32), rgb565(132,  82,  24), nightBlend * 0.68f);
+    } else if (b.species == BIRD_PIGEON) { // ハト (Soft Dove-Gray Pigeon with iridescent neck sheen!)
+        bodyCol     = lerp565(rgb565(162, 172, 186), rgb565( 58,  64,  76), nightBlend * 0.74f);
+        headCol     = lerp565(rgb565(114, 124, 142), rgb565( 42,  48,  60), nightBlend * 0.74f);
+        bellyCol    = lerp565(rgb565(196, 204, 214), rgb565( 72,  78,  92), nightBlend * 0.74f);
+        wingNearCol = lerp565(rgb565(138, 148, 164), rgb565( 48,  54,  66), nightBlend * 0.74f);
+        wingFarCol  = lerp565(rgb565( 92, 102, 118), rgb565( 32,  38,  48), nightBlend * 0.74f);
+        beakCol     = lerp565(rgb565(212, 114,  88), rgb565( 88,  52,  44), nightBlend * 0.72f);
+    } else { // スズメ (Warm Chestnut-Brown Tree Sparrow with white cheek & black dot!)
+        bodyCol     = lerp565(rgb565(146,  98,  64), rgb565( 52,  36,  28), nightBlend * 0.76f);
+        headCol     = lerp565(rgb565(126,  72,  46), rgb565( 44,  28,  20), nightBlend * 0.76f);
+        bellyCol    = lerp565(rgb565(234, 222, 204), rgb565( 88,  84,  82), nightBlend * 0.76f);
+        wingNearCol = lerp565(rgb565(118,  76,  48), rgb565( 40,  28,  20), nightBlend * 0.76f);
+        wingFarCol  = lerp565(rgb565( 82,  54,  36), rgb565( 28,  20,  16), nightBlend * 0.76f);
+        beakCol     = lerp565(rgb565( 78,  64,  54), rgb565( 34,  28,  26), nightBlend * 0.74f);
+    }
+
+    // Cute perched/walking pose when landed on the meadow (pigeons walk with classic head-bobbing!)
+    if (b.isForaging) {
+        float hop = (b.species == BIRD_PIGEON) ? 0.0f : (fmaxf(0.0f, sinf(b.wingPhase)) * 2.8f * s);
+        float headBob = (b.species == BIRD_PIGEON) ? (sinf(b.wingPhase) * 1.4f * s * dir) : 0.0f;
+        float legWalk = (b.species == BIRD_PIGEON) ? (sinf(b.wingPhase) * 1.4f * s) : 0.0f;
+        float bx = b.x, by = b.y - 3.8f * s - hop;
+        drawLineBlend(fb, W, H, bx - 1.2f * s, by + 2.0f * s, bx - 1.6f * s + legWalk, b.y, beakCol, 1.0f, fmaxf(1.0f, 1.15f * s));
+        drawLineBlend(fb, W, H, bx + 1.2f * s, by + 2.0f * s, bx + 1.4f * s - legWalk, b.y, beakCol, 1.0f, fmaxf(1.0f, 1.15f * s));
+        fillEllipseRot(fb, W, H, bx, by, (b.species == BIRD_PIGEON ? 5.6f : 4.8f) * s, (b.species == BIRD_PIGEON ? 3.4f : 3.0f) * s, -0.18f * dir, bodyCol, 1.0f);
+        fillEllipseRot(fb, W, H, bx + 0.4f * s * dir, by + 1.0f * s, 3.6f * s, 1.8f * s, 0.0f, bellyCol, 0.92f);
+        if (b.species == BIRD_PIGEON) {
+            // Iconic twin dark wing-bars + iridescent emerald-violet neck ring!
+            drawLineBlend(fb, W, H, bx - 1.8f * s * dir, by - 1.2f * s, bx - 0.2f * s * dir, by + 1.4f * s, rgb565(56, 62, 74), 0.85f, fmaxf(1.0f, 1.2f * s));
+            fillCircleBlend(fb, W, H, bx + 3.2f * s * dir + headBob * 0.5f, by - 1.8f * s, 1.8f * s, rgb565(76, 148, 128), 0.85f);
+        }
+        fillCircleBlend(fb, W, H, bx + 3.8f * s * dir + headBob, by - 2.8f * s, 2.3f * s, headCol, 1.0f);
+        if (b.species == BIRD_SPARROW) {
+            fillCircleBlend(fb, W, H, bx + 4.2f * s * dir, by - 2.2f * s, 1.2f * s, bellyCol, 0.95f);
+            fillCircleBlend(fb, W, H, bx + 4.3f * s * dir, by - 2.1f * s, fmaxf(0.6f, 0.65f * s), rgb565(24, 20, 20), 0.95f);
+        } else if (b.species == BIRD_PIGEON) {
+            fillCircleBlend(fb, W, H, bx + 4.4f * s * dir + headBob, by - 3.0f * s, fmaxf(0.65f, 0.75f * s), rgb565(246, 142, 48), 0.95f);
+        }
+        drawLineBlend(fb, W, H, bx + 5.6f * s * dir + headBob, by - 2.6f * s, bx + 8.0f * s * dir + headBob, by - 2.1f * s,
+                      (b.species == BIRD_PIGEON ? rgb565(82, 86, 96) : beakCol), 1.0f, fmaxf(1.1f, 1.3f * s));
+        drawLineBlend(fb, W, H, bx - 3.5f * s * dir, by - 0.5f * s, bx - 8.2f * s * dir, by - 2.2f * s, wingNearCol, 1.0f, fmaxf(1.3f, 1.8f * s));
+        return;
+    }
+
+    float pitch = constrain(b.vy / (fabsf(b.speed) + 30.0f), -0.38f, 0.38f) * dir;
+    float cp = cosf(pitch), sp = sinf(pitch);
     auto xf = [&](float lx, float ly, float& ox, float& oy) {
         lx *= dir;
         ox = b.x + lx * cp - ly * sp;
         oy = b.y + lx * sp + ly * cp;
     };
 
-    // Species plumage palettes (gently dimmed at night)
-    uint16_t bodyCol, bellyCol, wingNearCol, wingFarCol, beakCol;
-    if (b.species == 1) { // White gull / egret
-        bodyCol     = lerp565(rgb565(242, 246, 250), rgb565(120, 132, 150), nightBlend * 0.72f);
-        bellyCol    = lerp565(rgb565(255, 255, 255), rgb565(138, 150, 168), nightBlend * 0.72f);
-        wingNearCol = lerp565(rgb565(220, 228, 238), rgb565( 96, 108, 126), nightBlend * 0.72f);
-        wingFarCol  = lerp565(rgb565(168, 178, 192), rgb565( 66,  76,  92), nightBlend * 0.72f);
-        beakCol     = lerp565(rgb565(242, 178,  48), rgb565(120,  92,  40), nightBlend * 0.7f);
-    } else if (b.species == 2) { // Migratory goose / crane (V-formation)
-        bodyCol     = lerp565(rgb565( 96,  84,  74), rgb565( 28,  30,  38), nightBlend * 0.78f);
-        bellyCol    = lerp565(rgb565(176, 166, 152), rgb565( 58,  62,  72), nightBlend * 0.78f);
-        wingNearCol = lerp565(rgb565( 78,  68,  60), rgb565( 22,  24,  32), nightBlend * 0.78f);
-        wingFarCol  = lerp565(rgb565( 48,  42,  38), rgb565( 14,  16,  22), nightBlend * 0.78f);
-        beakCol     = lerp565(rgb565(216, 146,  52), rgb565( 90,  68,  34), nightBlend * 0.75f);
-    } else { // Swallow / songbird
-        bodyCol     = lerp565(rgb565( 44,  56,  78), rgb565( 16,  20,  30), nightBlend * 0.78f);
-        bellyCol    = lerp565(rgb565(232, 224, 210), rgb565( 82,  86,  98), nightBlend * 0.78f);
-        wingNearCol = lerp565(rgb565( 34,  44,  66), rgb565( 12,  16,  24), nightBlend * 0.78f);
-        wingFarCol  = lerp565(rgb565( 22,  28,  44), rgb565(  8,  10,  16), nightBlend * 0.78f);
-        beakCol     = lerp565(rgb565(228, 168,  58), rgb565(100,  78,  36), nightBlend * 0.75f);
-    }
-
-    // 2-segment articulated wingbeat with natural phase-lagged wrist flex!
+    // Energetic 2-segment articulated wingbeat with natural phase-lagged wrist flex (ZERO rigid glide!)
     float g = b.glideBlend;
-    float shoulderFlap = sinf(b.wingPhase) * (1.0f - g) + (-0.18f) * g;
-    float wristFlap    = sinf(b.wingPhase - 0.78f) * (1.0f - g) + (0.04f) * g;
-
-    float spanMul = (b.species == 1 || b.species == 2) ? 1.22f : 1.0f;
+    float shoulderFlap = sinf(b.wingPhase) * (1.0f - g) + (-0.10f) * g;
+    float wristFlap    = sinf(b.wingPhase - 0.72f) * (1.0f - g) + (0.05f) * g;
+    float spanMul = (b.species == BIRD_SWAN) ? 1.48f : ((b.species == BIRD_CROW) ? 1.26f : 1.0f);
 
     auto drawArticulatedWing = [&](float offX, float offY, float scaleW, uint16_t col) {
-        // Inner wing (shoulder -> wrist/elbow)
         float shFx = (offX + 2.4f) * s, shFy = (offY - 0.6f) * s;
         float shBx = (offX - 2.6f) * s, shBy = (offY + 0.7f) * s;
-
-        float elbowX = (offX - 1.2f * spanMul) * s * scaleW;
-        float elbowY = (offY - shoulderFlap * 6.8f * spanMul - 1.2f) * s * scaleW;
-
-        // Outer primaries (wrist -> swept tapered wingtip!)
-        float tipX = (offX - 7.8f * spanMul - fabsf(wristFlap) * 1.6f) * s * scaleW;
-        float tipY = (offY - (shoulderFlap * 5.2f + wristFlap * 7.6f) * spanMul - 1.5f) * s * scaleW;
+        float elbowX = (offX - 1.0f * spanMul) * s * scaleW;
+        float elbowY = (offY - shoulderFlap * 7.2f * spanMul - 1.0f) * s * scaleW;
+        float tipX = (offX - 7.8f * spanMul - fabsf(wristFlap) * 1.8f) * s * scaleW;
+        float tipY = (offY - (shoulderFlap * 5.6f + wristFlap * 8.2f) * spanMul - 1.4f) * s * scaleW;
 
         float px[4], py[4];
         xf(shFx, shFy, px[0], py[0]);
@@ -4253,56 +6170,62 @@ void NatureScene::drawBird(uint16_t* fb, const BirdEnt& b) {
         xf(tipX, tipY, px[2], py[2]);
         xf(shBx, shBy, px[3], py[3]);
         fillPolygonBlend(fb, W, H, px, py, 4, col, 1.0f);
-        // Crisp primary edge stroke so wingtips stay sharp at any angle
-        drawLineBlend(fb, W, H, px[1], py[1], px[2], py[2], col, 1.0f, fmaxf(1.0f, 1.2f * s));
+        drawLineBlend(fb, W, H, px[1], py[1], px[2], py[2], col, 1.0f, fmaxf(1.0f, 1.3f * s));
     };
 
-    // 1. Far wing (slightly behind & higher in perspective, shaded darker!)
+    // 1. Far wing
     drawArticulatedWing(1.2f, -1.0f, 0.86f, wingFarCol);
 
-    // 2. Tail feathers (forked for swallows, sleek fan for gulls/geese)
+    // 2. Tail feathers
     float tx[4], ty[4];
-    if (b.species == 0) {
-        xf(-5.0f * s,  0.0f,      tx[0], ty[0]);
-        xf(-11.0f * s, -2.2f * s, tx[1], ty[1]);
-        xf(-8.5f * s,  0.2f * s,  tx[2], ty[2]);
-        xf(-11.0f * s,  2.2f * s, tx[3], ty[3]);
-    } else {
-        xf(-5.2f * s, -0.8f * s,  tx[0], ty[0]);
-        xf(-10.5f * s, -2.0f * s, tx[1], ty[1]);
-        xf(-10.5f * s,  1.8f * s, tx[2], ty[2]);
-        xf(-5.2f * s,  1.0f * s,  tx[3], ty[3]);
-    }
+    xf(-5.0f * s, -0.9f * s, tx[0], ty[0]);
+    xf(-10.4f * s, -2.0f * s, tx[1], ty[1]);
+    xf(-10.4f * s,  1.8f * s, tx[2], ty[2]);
+    xf(-5.0f * s,  0.9f * s, tx[3], ty[3]);
     fillPolygonBlend(fb, W, H, tx, ty, 4, bodyCol, 1.0f);
 
-    // 3. Streamlined Body + Lighter Belly + Extended Neck/Head + Pointed Beak
+    // 3. Body + Belly + Neck/Head + Beak (Long outstretched graceful neck for White Swans!)
     float bx, by, hx, hy;
     xf(0.0f, 0.0f, bx, by);
-    fillEllipseRot(fb, W, H, bx, by, 5.8f * s, 2.3f * s, pitch, bodyCol, 1.0f);
+    fillEllipseRot(fb, W, H, bx, by, (b.species == BIRD_SWAN ? 6.6f : 5.4f) * s, (b.species == BIRD_SPARROW ? 2.6f : 2.3f) * s, pitch, bodyCol, 1.0f);
     float belX, belY;
-    xf(0.5f * s, 0.8f * s, belX, belY);
-    fillEllipseRot(fb, W, H, belX, belY, 4.2f * s, 1.2f * s, pitch, bellyCol, 0.9f);
+    xf(0.5f * s, 0.85f * s, belX, belY);
+    fillEllipseRot(fb, W, H, belX, belY, 4.0f * s, 1.25f * s, pitch, bellyCol, 0.92f);
 
-    float neckLen = (b.species == 2) ? 7.8f : 5.8f;
+    float neckLen = (b.species == BIRD_SWAN) ? 11.8f : ((b.species == BIRD_CROW) ? 6.2f : 5.2f);
     xf(neckLen * s, -0.7f * s, hx, hy);
-    if (b.species == 2) {
+    if (b.species == BIRD_SWAN) {
         float nx0, ny0;
-        xf(4.0f * s, -0.3f * s, nx0, ny0);
-        drawLineBlend(fb, W, H, nx0, ny0, hx, hy, bodyCol, 1.0f, fmaxf(1.4f, 1.8f * s));
+        xf(4.5f * s, -0.3f * s, nx0, ny0);
+        drawLineBlend(fb, W, H, nx0, ny0, hx, hy, bodyCol, 1.0f, fmaxf(1.6f, 2.2f * s));
     }
-    fillCircleBlend(fb, W, H, hx, hy, fmaxf(1.2f, 1.85f * s), bodyCol, 1.0f);
+    fillCircleBlend(fb, W, H, hx, hy, fmaxf(1.2f, (b.species == BIRD_SWAN ? 1.75f : 1.95f) * s), headCol, 1.0f);
+    if (b.species == BIRD_SPARROW) {
+        float chX, chY;
+        xf((neckLen + 0.3f) * s, -0.2f * s, chX, chY);
+        fillCircleBlend(fb, W, H, chX, chY, fmaxf(0.9f, 1.1f * s), bellyCol, 0.95f);
+        fillCircleBlend(fb, W, H, chX, chY, fmaxf(0.5f, 0.55f * s), rgb565(22, 18, 18), 0.95f);
+    }
 
-    // Pointed beak
+    // Beak (stout black beak for crow, bright orange beak for swan, dainty beak for sparrow/uguisu!)
+    float beakLen = (b.species == BIRD_CROW || b.species == BIRD_SWAN) ? 4.4f : 3.2f;
     float bkX0, bkY0, bkX1, bkY1, bkX2, bkY2;
-    xf((neckLen + 1.2f) * s, -1.2f * s, bkX0, bkY0);
-    xf((neckLen + 4.2f) * s, -0.4f * s, bkX1, bkY1);
-    xf((neckLen + 1.2f) * s,  0.4f * s, bkX2, bkY2);
+    xf((neckLen + 1.1f) * s, -1.2f * s, bkX0, bkY0);
+    xf((neckLen + beakLen) * s, -0.3f * s, bkX1, bkY1);
+    xf((neckLen + 1.1f) * s,  0.5f * s, bkX2, bkY2);
     float bkx[3] = { bkX0, bkX1, bkX2 };
     float bky[3] = { bkY0, bkY1, bkY2 };
     fillPolygonBlend(fb, W, H, bkx, bky, 3, beakCol, 1.0f);
 
-    // 4. Near wing (full foreground plumage!)
+    // 4. Near wing
     drawArticulatedWing(0.2f, 0.2f, 1.04f, wingNearCol);
+
+    // Cute tiny startled "!" when a foraging bird takes off from an approaching human!
+    if (b.startleIconTimer > 0.0f) {
+        float mx = b.x, my = b.y - 11.0f * s;
+        drawLineBlend(fb, W, H, mx, my - 3.5f * S, mx, my, rgb565(255, 224, 78), 0.95f, fmaxf(1.3f, 1.8f * S));
+        fillCircleBlend(fb, W, H, mx, my + 2.2f * S, fmaxf(0.9f, 1.1f * S), rgb565(255, 224, 78), 0.95f);
+    }
 }
 
 void NatureScene::drawFireworks(uint16_t* fb) {
@@ -4374,7 +6297,31 @@ void NatureScene::drawEntities(uint16_t* fb) {
         fillCircleBlend(fb, W, H, f.x, f.y, f.r * 0.6f, rgb565(255, 255, 200), a);
     }
 
-    for (const auto& a : animals) drawGroundAnimal(fb, a);
+    // 2.5D Depth-sorted Ground Animals (farther animals drawn behind closer ones!) + Startled "!" bubble!
+    if (!animals.empty()) {
+        size_t idxArr[24];
+        size_t nAn = min(animals.size(), (size_t)24);
+        for (size_t i = 0; i < nAn; ++i) idxArr[i] = i;
+        for (size_t i = 1; i < nAn; ++i) {
+            size_t key = idxArr[i];
+            size_t j = i;
+            while (j > 0 && animals[idxArr[j - 1]].y > animals[key].y) {
+                idxArr[j] = idxArr[j - 1];
+                --j;
+            }
+            idxArr[j] = key;
+        }
+        for (size_t i = 0; i < nAn; ++i) {
+            const auto& a = animals[idxArr[i]];
+            drawGroundAnimal(fb, a);
+            if (a.startleIconTimer > 0.0f) {
+                float mx = a.x, my = a.y - 29.0f * a.scale;
+                fillCircleBlend(fb, W, H, mx, my, 4.4f * S, rgb565(24, 28, 40), 0.78f);
+                drawLineBlend(fb, W, H, mx, my - 2.6f * S, mx, my + 0.4f * S, rgb565(255, 96, 96), 1.0f, fmaxf(1.3f, 1.6f * S));
+                fillCircleBlend(fb, W, H, mx, my + 2.2f * S, fmaxf(0.8f, 1.0f * S), rgb565(255, 96, 96), 1.0f);
+            }
+        }
+    }
 
     for (const auto& lv : loveEffects) {
         float fadeIn = fminf(1.0f, lv.age * 4.0f);
@@ -4407,17 +6354,15 @@ void NatureScene::drawPrecipitations(uint16_t* fb) {
         if (p.type == WEATHER_SNOW) {
             fillCircleBlend(fb, W, H, p.x, p.y, p.size, snowCol, 0.82f);
         } else if (p.type == WEATHER_DRIZZLE) {
-            // Silky tapered drizzle streaks (transparent tail -> soft glowing droplet tip) — buttery smooth!
             float dx = p.speedX * 0.085f;
-            drawGradLineBlend(fb, W, H, p.x, p.y, p.x + dx, p.y + p.size, rainCol, 0.04f, 0.42f, 1.0f);
+            drawFastGradLine(fb, W, H, p.x, p.y, p.x + dx, p.y + p.size, rainCol, 0.04f, 0.42f, false);
         } else if (p.type == WEATHER_TYPHOON) {
-            // Driving steep-slanted typhoon rain sheets!
             float dx = p.speedX * 0.055f;
             float dy = p.size * 0.82f;
-            drawGradLineBlend(fb, W, H, p.x, p.y, p.x + dx, p.y + dy, rainCol, 0.12f, 0.72f, 1.35f);
+            drawFastGradLine(fb, W, H, p.x, p.y, p.x + dx, p.y + dy, rainCol, 0.12f, 0.72f, true);
         } else {
             float tipAlpha = (p.type == WEATHER_THUNDERSTORM) ? 0.68f : 0.54f;
-            drawGradLineBlend(fb, W, H, p.x, p.y, p.x + p.speedX * 0.085f, p.y + p.size, rainCol, 0.06f, tipAlpha, 1.05f);
+            drawFastGradLine(fb, W, H, p.x, p.y, p.x + p.speedX * 0.085f, p.y + p.size, rainCol, 0.06f, tipAlpha, false);
         }
     }
     // Dynamic horizontal wind-gust ribbons during Typhoon or Strong Wind!
@@ -4430,28 +6375,34 @@ void NatureScene::drawPrecipitations(uint16_t* fb) {
             float gy = H * (0.16f + i * 0.16f) + fastSin(windOffset * 2.2f + i * 1.7f) * 14.0f * S;
             float gx = (float)W - fmodf(windOffset * (ribSpd + i * 38.0f) * S + i * 165.0f, (float)W + 180.0f * S) + 90.0f * S;
             float glen = (75.0f + (i % 3) * 38.0f) * S;
-            drawGradLineBlend(fb, W, H, gx, gy, gx - glen, gy + 4.0f * S, gustCol, ribAlpha, 0.0f, fmaxf(1.4f, 2.2f * S));
+            drawFastGradLine(fb, W, H, gx, gy, gx - glen, gy + 4.0f * S, gustCol, ribAlpha, 0.0f, true);
         }
     }
 }
 
 void NatureScene::draw(uint16_t* fb) {
     bool isN = (currentHourFloat < 6.0f || currentHourFloat >= 18.0f);
-    float celestialVis = 1.0f - fminf(0.88f, cloudyBlend * 0.72f + fogBlend * 0.68f + rainSkyBlend * 0.75f + stormSkyBlend * 0.90f);
+    // Sun, Moon & Stars are naturally hidden behind overcast/rain/drizzle/snow/storm clouds!
+    float cloudOccl = fmaxf(cloudyBlend * 1.15f, fmaxf(rainSkyBlend * 1.45f, fmaxf(snowSkyBlend * 1.35f, stormSkyBlend * 1.6f)));
+    float celestialVis = constrain(1.0f - fmaxf(cloudOccl, fogBlend * 0.90f), 0.0f, 1.0f);
 
     drawSky(fb);
-    drawStars(fb, currentHourFloat, nightBlend);
-    drawConstellation(fb);
-    drawAurora(fb);
+    drawStars(fb, currentHourFloat, nightBlend * celestialVis);
+    if (celestialVis > 0.15f) drawConstellation(fb);
+    if (celestialVis > 0.10f) drawAurora(fb);
     drawSun(fb, currentHourFloat, celestialVis);
     drawMoon(fb, currentHourFloat, celestialVis);
+    drawOvercastCanopy(fb);
     drawRainbow(fb);
     if (!fireworks.empty()) drawFireworks(fb);
     drawTerrain(fb);
+    drawPuddles(fb);
     drawFogLayers(fb, false);
     drawHouse(fb, isN);
+    drawSeasonalFestivalDecor(fb, isN);
+    if (santa.active) drawSantaEvent(fb);
     drawTree(fb);
-    drawSeasonalParticles(fb, true); // Falling snow clumps & ground puffs stay cleanly at tree/house depth behind foreground grass!
+    drawSeasonalParticles(fb, true); // Falling snow clumps, ground puffs & umbrella water droplets!
     if (owl.active) drawOwl(fb);
     if (snowman.active) drawSnowman(fb);
     if (!house.residents.empty()) drawResidents(fb);
@@ -4473,7 +6424,9 @@ bool NatureScene::hasLivelyAnimations() const {
            !lightnings.empty() || !airplanes.empty() || !skywritings.empty() ||
            !birds.empty() || !animals.empty() || !house.residents.empty() ||
            !fireflies.empty() || !loveEffects.empty() || !seasonalParticles.empty() ||
-           !insects.empty() || owl.active || ufo.active || aurora.active;
+           !insects.empty() || owl.active || ufo.active || aurora.active ||
+           santa.active || house.christmasMorningActive || house.balconyActive ||
+           house.doorKnockFxTimer > 0.0f || activeFestival != FEST_NONE;
 }
 
 int NatureScene::getTotalEntityCount() const {
@@ -4481,7 +6434,7 @@ int NatureScene::getTotalEntityCount() const {
                  birds.size() + shootingStars.size() + meteorShowers.size() + fireflies.size() +
                  lightnings.size() + fireworkDisplays.size() + fireworks.size() + animals.size() +
                  loveEffects.size() + precipitations.size() + seasonalParticles.size() +
-                 insects.size() + house.residents.size() + (owl.active ? 1 : 0) + (ufo.active ? 1 : 0));
+                 insects.size() + house.residents.size() + (owl.active ? 1 : 0) + (ufo.active ? 1 : 0) + (santa.active ? 1 : 0));
 }
 
 void NatureScene::fillAudioState(AmbientAudioState& out) const {
@@ -4502,14 +6455,14 @@ void NatureScene::fillAudioState(AmbientAudioState& out) const {
     out.ufoBeamIntensity = ufo.active ? (ufo.beamAlpha * ufo.beamFlicker) : 0.0f;
     out.ufoBeamPitch = (ufo.active && ufo.isAbductionScare && ufo.humanLiftY > 2.0f) ? 1.24f : 1.0f;
 
-    // Check if any visible resident is outside holding an umbrella (exclude raincoat-only active play!)
+    // Umbrella rain patter ONLY while umbrella is actually open outside (stops once closed on porch!)
     bool umb = false;
     if (isWetWeather()) {
         for (const auto& r : house.residents) {
             bool handsBusy = (r.action == RES_ACT_ROPE_TURN_L || r.action == RES_ACT_ROPE_TURN_R ||
                               r.action == RES_ACT_ROPE_JUMP || r.action == RES_ACT_TAG_PLAY ||
                               r.action == RES_ACT_BUILD_SNOWMAN || r.action == RES_ACT_RADIO_TAISO);
-            if (r.alive && r.isVisible && !handsBusy && r.state >= 1 && r.state <= 6) {
+            if (r.alive && r.isVisible && !handsBusy && r.state >= 1 && r.state <= 5 && r.umbOpenAmt > 0.45f) {
                 umb = true;
                 break;
             }

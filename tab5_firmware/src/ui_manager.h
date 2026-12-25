@@ -68,7 +68,8 @@ private:
     UiModalMode modalMode = UI_NONE;
     SettingsTab settingsTab = TAB_CLOCK;
     bool debugKeepOpen = false;
-    uint8_t debugPage = 0; // 0: 天気・空・人・UFO, 1: 動物・虫・フクロウ・音
+    uint8_t debugPage = 0; // 0: 天気・時間, 1: 家族・レア, 2: 動物・鳥・虫, 3: 音・システム
+    bool pendingSliderSave = false;
 
     // Smooth UI hide/show fade (like ui-hidden in style.css)
     bool uiHidden = false;

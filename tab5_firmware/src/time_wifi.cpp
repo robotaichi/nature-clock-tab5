@@ -522,11 +522,12 @@ WeatherType TimeWifiManager::mapWmoToWeather(int wmo, int cloudPct, float windKm
     if ((wmo >= 61 && wmo <= 67) || (wmo >= 80 && wmo <= 82)) return WEATHER_RAIN;
     if (wmo >= 51 && wmo <= 57) return WEATHER_DRIZZLE;
     if (wmo == 45 || wmo == 48) return WEATHER_FOG;
-    // Real-world strong wind / gale on dry days -> WEATHER_WINDY!
-    if (windKmh >= 32.0f || gustsKmh >= 48.0f) return WEATHER_WINDY;
-    if (wmo == 3) return WEATHER_CLOUDY;
-    if (wmo == 2) return WEATHER_PARTLY_CLOUDY;
-    if (wmo == 1) return (cloudPct >= 45) ? WEATHER_PARTLY_CLOUDY : WEATHER_CLEAR;
+    // Accurate sky-cover matching so cloudy skies ALWAYS animate cloudy (not sunny clear!)
+    if (wmo == 3 || cloudPct >= 82) return WEATHER_CLOUDY;
+    // Real-world strong wind / gale on clear/partly-cloudy days -> WEATHER_WINDY!
+    if (windKmh >= 34.0f || gustsKmh >= 50.0f) return WEATHER_WINDY;
+    if (wmo == 2 || cloudPct >= 42) return WEATHER_PARTLY_CLOUDY;
+    if (wmo == 1) return (cloudPct >= 28) ? WEATHER_PARTLY_CLOUDY : WEATHER_CLEAR;
     return WEATHER_CLEAR; // 0 = Clear sky
 }
 

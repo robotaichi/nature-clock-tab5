@@ -36,7 +36,25 @@ enum ResidentAction : uint8_t {
     RES_ACT_KISS_LEFT, RES_ACT_KISS_RIGHT,
     RES_ACT_ROPE_TURN_L, RES_ACT_ROPE_TURN_R, RES_ACT_ROPE_JUMP,
     RES_ACT_TAG_PLAY, RES_ACT_BUILD_SNOWMAN, RES_ACT_UFO_WATCH,
-    RES_ACT_WATCH_FIREWORKS, RES_ACT_RADIO_TAISO
+    RES_ACT_WATCH_FIREWORKS, RES_ACT_RADIO_TAISO,
+    RES_ACT_PUDDLE_SPLASH, RES_ACT_VALENTINE, RES_ACT_HANAMI
+};
+
+enum BirdSpecies : uint8_t {
+    BIRD_SPARROW = 0, // スズメ (Main!)
+    BIRD_CROW    = 1, // カラス (Main!)
+    BIRD_UGUISU  = 2, // ウグイス (ホーホケキョ!)
+    BIRD_SWAN    = 3, // 白鳥 (Rare!)
+    BIRD_PIGEON  = 4  // ハト (人懐っこい！人が近づいても逃げない)
+};
+
+enum SeasonalFestivalType : uint8_t {
+    FEST_NONE      = 0,
+    FEST_VALENTINE = 1, // 2/14 バレンタインデー
+    FEST_HANAMI    = 2, // 3/25-4/15 花見
+    FEST_KOINOBORI = 3, // 4/25-5/5 こいのぼり
+    FEST_TANABATA  = 4, // 7/1-7/7 七夕
+    FEST_HALLOWEEN = 5  // 10/25-10/31 ハロウィン
 };
 enum ResidentRole : uint8_t { ROLE_NONE = 0, ROLE_LEADER, ROLE_FOLLOWER };
 enum ResidentStyle : uint8_t { STYLE_DAD = 0, STYLE_MOM = 1, STYLE_CHILD = 2 };
@@ -91,10 +109,24 @@ struct BirdEnt {
     float wingPhase, flapFreq;
     float glideTimer, glideBlend;
     float scale;
-    uint8_t species; // 0=swallow, 1=gull/white bird, 2=migratory goose
+    uint8_t species; // BirdSpecies: 0=sparrow, 1=crow, 2=uguisu, 3=swan, 4=pigeon
+    uint8_t flightState = 0; // 0:flying across, 1:descending to land, 2:landed/foraging, 3:taking off!
+    float landX = 0.0f, landY = 0.0f;
     bool isNight;
     bool visible = false;
+    bool isForaging = false;   // True while landed & walking/hopping on lawn
+    bool startled = false;
+    float forageTimer = 0.0f;
+    float callTimer = 0.0f;
+    float startleIconTimer = 0.0f;
+    float friendlyHeartTimer = 0.0f;
     bool alive = true;
+};
+
+struct PuddleEnt {
+    float x, y, rx, ry;
+    float rippleT = 0.0f;
+    float ripplePhase = 0.0f;
 };
 
 struct ShootingStarEnt {
@@ -152,10 +184,18 @@ struct GroundAnimalEnt {
     float heartTimer = 0.0f;
     int8_t direction;
     float faceDir = 1.0f;    // Smooth -1..+1 horizontal turn interpolation!
+    float baseScale = 1.2f;  // Unscaled species base size (depth scaling applied dynamically!)
     float scale, x, y, baseSpeed, animTime;
+    float targetY = 0.0f;    // 2.5D depth wandering target Y!
+    float vy = 0.0f;
+    float depthTimer = 2.0f;
+    float fleeTimer = 0.0f;  // >0: startled by human -> runs away quickly!
+    float petTimer = 0.0f;   // >0: being petted ("なでなで") happily by a human!
+    float startleIconTimer = 0.0f;
+    bool isShy = false;      // Shy wildlife flees from humans; friendly animals enjoy petting!
     float walkBlend = 1.0f;  // Smooth 0=standing .. 1=walking so legs plant naturally!
     float tailPhase = 0.0f;
-    uint8_t actionState;     // 0: walk, 1: stop, 2: turn, 3: nuzzle/play!
+    uint8_t actionState;     // 0: walk, 1: stop, 2: turn, 3: nuzzle/play, 4: flee, 5: being petted!
     float actionTimer;
     bool alive = true;
 };
@@ -232,7 +272,8 @@ enum ParticleKind : uint8_t {
     PARTICLE_SAKURA     = 0,
     PARTICLE_LEAF       = 1,
     PARTICLE_SNOW_CLUMP = 2,
-    PARTICLE_SNOW_DUST  = 3
+    PARTICLE_SNOW_DUST  = 3,
+    PARTICLE_WATER_DROP = 4
 };
 
 // Seasonal fluttering petals, rocking falling leaves, and shedding snow clumps from tree & roof!
@@ -273,7 +314,53 @@ struct ResidentEnt {
     bool isChaser = false;   // For おにごっこ (Tag): true = 鬼 (chaser), false = 逃げる (runner)
     float tagCooldown = 0.0f;
     float runSpeedMul = 1.0f;
+    // Porch umbrella-folding routine (close -> shake water -> wrap strap -> enter!)
+    uint8_t umbPhase = 0;    // 0:open/normal, 1:closing, 2:shaking water, 3:strapping, 4:closed & strapped
+    float umbOpenAmt = 1.0f; // 1.0=open canopy .. 0.0=neatly folded
+    float umbTimer = 0.0f;
+    float umbShakePhase = 0.0f;
+    float umbStrapProg = 0.0f;
+    uint8_t umbShakeCount = 0;
+    // Human-animal petting, puddle splash & seasonal festival props
+    uint32_t petTargetAnimalId = 0;
+    float petTimer = 0.0f;
+    float splashTimer = 0.0f;
+    bool isWitchHat = false;
+    bool hasChocoBox = false;
+    bool chocoGiven = false;
     bool alive = true;
+};
+
+struct SantaSparkle {
+    float x, y, vx, vy, life, maxLife, size;
+    uint16_t col;
+};
+
+struct SantaEventState {
+    bool active = false;
+    uint8_t phase = 0; // 0:fly-in, 1:land, 2:to chimney, 3:descend, 4:place gifts, 5:climb up, 6:board, 7:fly away
+    float timer = 0.0f;
+    float sleighX = 0.0f, sleighY = 0.0f;
+    float sleighAngle = 0.0f;
+    float santaX = 0.0f, santaY = 0.0f;
+    float santaClipY = 9999.0f;
+    bool santaVisible = false;
+    bool santaInHouse = false;
+    bool giftSackFull = true;
+    float reindeerPhase = 0.0f;
+    float bellTimer = 0.0f;
+    float sparkleAccum = 0.0f;
+    std::vector<SantaSparkle> sparkles;
+};
+
+struct SnowLoadZone {
+    float load = 0.0f;      // 0..1 accumulated snow weight
+    float capacity = 0.90f; // Gravity overload threshold
+    float sag = 0.0f;       // Current elastic vertical droop (px)
+    float sagVel = 0.0f;    // Elastic spring velocity
+    float offX = 0.0f;
+    float offY = 0.0f;
+    bool isRoof = false;
 };
 
 struct HouseState {
@@ -295,7 +382,42 @@ struct HouseState {
     float taisoTime = 0.0f;      // Elapsed Radio Taiso routine time (0..16.2s)
     float taisoRadioX = 0.0f;    // Ground position of cute portable morning radio
     int taisoLastCue = -1;       // Last 4-sec piano music phrase index triggered
-    int lastMorningTaisoDay = -1;// Tracks daily automatic 6:30am Radio Taiso bonus
+    int lastMorningTaisoDay = -1;// Tracks daily automatic 6:30am Radio Taiso (strictly 1x/day!)
+    int lastSnowmanDay = -1;     // Max 1 snowman build per snowy day
+    int lastValentineDay = -1;
+    int lastHanamiDay = -1;
+    uint8_t upstairsSilType = 0; // 2nd-floor bedroom silhouette type
+    float upstairsSilTimer = 0.0f;
+    // Specific recognizable everyday indoor silhouette activities!
+    uint8_t sil1FActivityL = 0;  // 0:reading book, 1:sipping hot mug, 2:family dinner/chat
+    uint8_t sil1FActivityR = 0;  // 0:cooking/stirring pot, 1:reading, 2:cozy stretch
+    uint8_t sil2FActivityL = 0;  // 0:desk study/writing, 1:reading book
+    uint8_t sil2FActivityR = 0;  // 0:sipping tea, 1:stretching before bed/morning
+    // 2nd-floor full-width balcony visitor state!
+    bool balconyActive = false;
+    uint8_t balconyPhase = 0;    // 0:open door, 1:walk out, 2:enjoy view/stretch/mug/wave, 3:walk back, 4:close door
+    ResidentStyle balconyStyle = STYLE_MOM;
+    uint8_t balconyActivity = 0; // 0:gazing at sky/stars, 1:morning stretch, 2:warm mug, 3:waving!
+    float balconyX = 0.0f;       // horizontal offset from house.x (in house.scale units)
+    float balconyTargetX = 0.0f;
+    float balconyDoorOpen = 0.0f;
+    float balconyTimer = 0.0f;
+    float balconyAnimT = 0.0f;
+    // 2nd-floor Sunny Futon & Laundry Drying Event (ONLY on sunny dry days; rushes in if rain starts!)
+    uint8_t laundryState = 0;    // 0:none, 1:hanging out, 2:drying in sun, 3:bringing inside
+    uint8_t laundryType = 0;     // 0:futon, 1:laundry clothes, 2:both futon + laundry!
+    float laundryProgress = 0.0f;// 0..1 hang/gather progress
+    float laundryDryTimer = 0.0f;// remaining sun-drying time
+    int lastLaundryDay = -1;
+    // Interactive front-door knock (2 consecutive knocks -> resident comes out!)
+    uint8_t doorKnockCount = 0;
+    float doorKnockWindow = 0.0f;
+    float doorKnockFxTimer = 0.0f;
+    bool christmasPresentsPlaced = false;
+    bool christmasMorningActive = false;
+    bool christmasMorningDebug = false;
+    float christmasMorningTime = 0.0f;
+    int santaVisitedDay = -1;
     std::vector<ResidentEnt> residents;
 };
 
@@ -344,9 +466,10 @@ public:
     void triggerWindGust(float strength = 1.65f);
     void setRealTemperatureC(float tempC) { realTempC = tempC; hasRealTemp = true; }
     float getEffectiveTempC() const;
-    void setSnowLevel(float lv) { snowLevel = constrain(lv, 0.0f, 1.0f); }
+    void setSnowLevel(float lv) { snowLevel = constrain(lv, 0.0f, 1.0f); resetSnowZones(snowLevel * 0.60f); }
     float getSnowLevel() const { return snowLevel; }
     SeasonType getActiveSeason() const { return activeSeason; }
+    bool isWeatherLockedByRealApi() const { return weatherLockedByRealApi; }
     void restoreNormalState(bool hasRealWeather, WeatherType realW, float realWindKmh, float realTempC);
 
     // Event triggers (random events & Debug Mode)
@@ -355,6 +478,10 @@ public:
     void spawnMeteorShower();
     void spawnCloud(bool forceHeart, bool dark = false);
     void spawnBirds(int countOverride, int pattern);
+    void spawnBirdSpecies(uint8_t species, int countOverride = 0);
+    void spawnPuddleSplash();
+    void triggerSeasonalFestival(SeasonalFestivalType fest);
+    SeasonalFestivalType getActiveFestival() const { return activeFestival; }
     void spawnCircleSkywriting();
     void spawnAirplane();
     void spawnNightAirplane();
@@ -376,7 +503,13 @@ public:
     void spawnFamilyTag();
     void spawnFamilyWatchFireworks();
     void spawnFamilyRadioTaiso();
+    void spawnSantaEvent();
+    void triggerChristmasMorning();
     void triggerWindowSilhouette();
+    void spawnBalconyVisit();
+    void triggerBalconyLaundry();
+    bool isDoorHit1280(int tx, int ty) const;
+    bool handleDoorKnockTap();
     void clearAllEvents();
 
     bool hasLivelyAnimations() const;
@@ -403,12 +536,14 @@ private:
     std::vector<GrassBlade> grassBlades;
     float sinLut[1024];
 
-    struct TreeSpan { int16_t y, x0, x1; bool isTrunk; uint8_t shade; uint8_t snowZone; };
+    struct TreeSpan { int16_t y, x0, x1; bool isTrunk; uint8_t shade; uint8_t snowZone; uint8_t boughIdx; };
     std::vector<TreeSpan> treeSpans;
     int treeBaseY = 0, treeTopY = 0;
+    SnowLoadZone snowZones[6]; // 0..3: tree boughs, 4..5: house roof slopes
     float snowShedTimer = 2.0f;
     float windGustBoost = 0.0f;
     void precomputeTree(float x, float y, float scale);
+    void resetSnowZones(float baseLoad);
     inline float fastSin(float rad) const {
         int idx = (int)(rad * (1024.0f / 6.2831853f)) & 1023;
         return sinLut[idx];
@@ -423,6 +558,7 @@ private:
     float nightBlend = 0.0f;
     float cloudyBlend = 0.0f;
     float rainSkyBlend = 0.0f;
+    float snowSkyBlend = 0.0f;
     float stormSkyBlend = 0.0f;
     float fogBlend = 0.0f;
     float fogScroll = 0.0f;
@@ -439,6 +575,14 @@ private:
     float auroraCooldown = 1200.0f;    // Grace period after boot
     float meteorCooldown = 900.0f;     // Grace period after boot
     float fireworksCooldown = 600.0f;  // Grace period after boot
+    float swanCooldown = 600.0f;       // Rare white swan cooldown
+    float kissCooldown = 600.0f;       // Couple kiss cooldown
+    float puddleSplashCooldown = 0.0f;
+    float puddleLevel = 0.0f;          // 0..1 rain puddle accumulation on meadow
+    PuddleEnt puddles[3];
+    SeasonalFestivalType activeFestival = FEST_NONE;
+    SeasonalFestivalType debugFestival = FEST_NONE;
+    float festivalTime = 0.0f;
     float seasonalSpawnTimer = 0.0f;
     WeatherType weather = WEATHER_CLEAR;
 
@@ -472,15 +616,18 @@ private:
     OwlEnt owl;
     UfoEventState ufo;
     SnowmanState snowman;
+    SantaEventState santa;
     uint32_t nextAnimalId = 1;
     float snowPatSfxTimer = 0.0f;
 
     static float frand(float a = 0.0f, float b = 1.0f);
     static SeasonType computeSeasonFromDate(int month1Based, bool southern);
-    bool isWetWeather() const {
+    bool isRainyWeather() const {
         return weather == WEATHER_DRIZZLE || weather == WEATHER_RAIN ||
-               weather == WEATHER_SNOW || weather == WEATHER_THUNDERSTORM ||
-               weather == WEATHER_TYPHOON;
+               weather == WEATHER_THUNDERSTORM || weather == WEATHER_TYPHOON;
+    }
+    bool isWetWeather() const {
+        return isRainyWeather() || weather == WEATHER_SNOW;
     }
     bool isSevereWeather() const {
         return weather == WEATHER_THUNDERSTORM || weather == WEATHER_TYPHOON;
@@ -491,6 +638,7 @@ private:
     void getCelestialPosition(float hF, float rRatio, float timeOffset, float& ox, float& oy, bool& vis) const;
     void updateSkyLut(float hF);
     void updateHouse(float dt, bool isNight);
+    void updateSantaEvent(float dt);
     void updateSeasonalParticles(float dt);
     void updateWildlifeAndSpecials(float dt, bool isNight);
     void spawnRandomResidents();
@@ -499,6 +647,7 @@ private:
 
     // Draw layers
     void drawSky(uint16_t* fb);
+    void drawOvercastCanopy(uint16_t* fb);
     void drawStars(uint16_t* fb, float hF, float starAlpha);
     void drawConstellation(uint16_t* fb);
     void drawAurora(uint16_t* fb);
@@ -507,11 +656,14 @@ private:
     void drawRainbow(uint16_t* fb);
     void drawFireworks(uint16_t* fb);
     void drawTerrain(uint16_t* fb);
+    void drawPuddles(uint16_t* fb);
+    void drawSeasonalFestivalDecor(uint16_t* fb, bool isNight);
     void drawFogLayers(uint16_t* fb, bool foregroundPass);
     void drawHouse(uint16_t* fb, bool isNight);
     void drawTree(uint16_t* fb);
     void drawSnowman(uint16_t* fb);
     void drawResidents(uint16_t* fb);
+    void drawSantaEvent(uint16_t* fb);
     void drawForegroundGrass(uint16_t* fb);
     void drawPlaneSprite(uint16_t* fb, float x, float y, float angle, bool flipX, bool isNightPlane);
     void drawCloud(uint16_t* fb, const CloudEnt& c);

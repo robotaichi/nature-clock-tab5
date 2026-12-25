@@ -405,16 +405,17 @@ static uint8_t computeTargetBrightness(float hourFloat, bool& outIsDimmed) {
 
 static int computeTargetFps(bool isDimmed) {
     if (g_ui.isModalOpen() || (millis() - g_lastTouchMs) < 3000) {
-        return 35;
+        return 30;
     }
     if (isDimmed) {
-        return g_scene.hasLivelyAnimations() ? 22 : 12;
+        return g_scene.hasLivelyAnimations() ? 20 : 12;
     }
     if (g_settings.lowBatteryEco && g_tel.batteryLevel >= 0 && g_tel.batteryLevel < 25 && !g_tel.isCharging) {
         return 16;
     }
-    // Silky 40fps whenever weather/events/animals are animating; smart 15fps when completely calm!
-    return g_scene.hasLivelyAnimations() ? 40 : 15;
+    // Rock-steady cadence: 35fps at 640p, 30fps at 1024p/1280p when lively (zero jitter!), 15fps when calm
+    if (!g_scene.hasLivelyAnimations()) return 15;
+    return (g_settings.resolutionMode == RES_ECO_640) ? 35 : 30;
 }
 
 void setup() {
@@ -504,6 +505,15 @@ void loop() {
     }
     if (g_ui.consumeSettingsChanged()) {
         syncExternalLightSensorPower();
+        // Immediately re-sync scene weather when real-time weather option is enabled
+        if (g_settings.realWeatherEnabled) {
+            RealWeatherData rwNow = g_timeWifi.getWeatherData();
+            if (rwNow.valid) {
+                g_scene.setWeather(rwNow.weather, true);
+                g_scene.setRealWindSpeedKmh(rwNow.windSpeedKmh);
+                g_scene.setRealTemperatureC(rwNow.temperatureC);
+            }
+        }
     }
     pollExternalLightSensor(frameStartMs);
 

@@ -243,92 +243,41 @@ static const char* KB_SYMS[3][10] = {
     {"'","\"",",",".","/","?","\\","|","~","`"}
 };
 
+// Clean Categorized Debug Menu Data (4 spacious, high-contrast tabs!)
 struct DebugEventDef {
     const char* label;
     uint32_t accentRgb;
 };
 
-static constexpr int DEBUG_P1_COUNT = 36;
-static const DebugEventDef DEBUG_P1[DEBUG_P1_COUNT] = {
-    {"天気: 快晴",       0x3B82F6U},
-    {"天気: 薄曇",       0x60A5FAU},
-    {"天気: くもり",     0x64748BU},
-    {"天気: 霧",         0xCBD5E1U},
-    {"天気: 小雨",       0x38BDF8U},
-    {"天気: 雨",         0x2563EBU},
-
-    {"天気: 雪",         0xE0F2FEU},
-    {"天気: 雷雨",       0xF59E0BU},
-    {"天気: 台風",       0x7C3AEDU},
-    {"天気: 強風",       0x14B8A6U},
-    {"風 (突風)",        0x2DD4BFU},
-    {"花火大会",         0xE84393U},
-
-    {"虹",               0xF39C12U},
-    {"流星群",           0x6C5CE7U},
-    {"雲 (ハート)",      0xFD79A8U},
-    {"雲 (通常)",        0x94A3B8U},
-    {"雷",               0xFDCB6EU},
-    {"鳥: 1羽 (乱)",     0x00B894U},
-
-    {"鳥: 5羽 (乱)",     0x00B894U},
-    {"鳥: V字 (5羽)",    0x00CEC9U},
-    {"飛行機 (円)",      0x0984E3U},
-    {"飛行機 (昼)",      0x0984E3U},
-    {"飛行機 (夜)",      0x334155U},
-    {"流れ星",           0xA29BFEU},
-
-    {"オーロラ",         0x00E676U},
-    {"ホタル",           0xBADC58U},
-    {"12星座",           0x7E57C2U},
-    {"夫婦 (散歩)",      0x26A69AU},
-    {"親子 (散歩)",      0x26A69AU},
-    {"夫婦 (キス)",      0xFF5252U},
-
-    {"家族 (3人)",       0x26A69AU},
-    {"親子 (なわとび)",  0xF472B6U},
-    {"親子 (おにごっこ)",0xFB923CU},
-    {"親子 (雪だるま)",  0xBAE6FDU},
-    {"UFO (宇宙人と遊ぶ)",0xA3E635U},
-    {"UFO (連れ去り未遂)",0xFACC15U}
+static const DebugEventDef DBG_WEATHER[10] = {
+    {"快晴",   0x3B82F6U}, {"薄曇",   0x60A5FAU}, {"くもり", 0x64748BU}, {"霧",     0xCBD5E1U}, {"小雨",   0x38BDF8U},
+    {"雨",     0x2563EBU}, {"雪",     0xE0F2FEU}, {"雷雨",   0xF59E0BU}, {"台風",   0x7C3AEDU}, {"強風",   0x14B8A6U}
 };
-
-static constexpr int DEBUG_P2_COUNT = 30;
-static const DebugEventDef DEBUG_P2[DEBUG_P2_COUNT] = {
-    {"動物: ねこ",       0xE17055U},
-    {"動物: たぬき",     0x8D6E63U},
-    {"動物: きつね",     0xD35400U},
-    {"動物: いぬ",       0xF59E0BU},
-    {"動物: ひつじ",     0xE2E8F0U},
-    {"動物: やぎ",       0xCBD5E1U},
-
-    {"動物: うま",       0xB45309U},
-    {"にわとり＆ひよこ", 0xFBBF24U},
-    {"動物: クマ",       0x78350FU},
-    {"動物: リス",       0xEA580CU},
-    {"フクロウ (木)",    0x818CF8U},
-    {"フクロウ (飛行)",  0x6366F1U},
-
-    {"動物: 親子/集団",  0x10B981U},
-    {"動物: すりすり",   0xFB7185U},
-    {"窓の人影 (夜)",    0xF59E0BU},
-    {"虫: ちょうちょ",   0xFDE047U},
-    {"虫: てんとう虫",   0xEF4444U},
-    {"虫: カブトムシ",   0x92400EU},
-
-    {"虫: クワガタ",     0x475569U},
-    {"虫: セミ",         0xD97706U},
-    {"虫: バッタ",       0x84CC16U},
-    {"虫: コオロギ",     0xA16207U},
-    {"虫: 鈴虫",         0x38BDF8U},
-    {"音: フクロウ",     0x818CF8U},
-
-    {"音: ひぐらし",     0x34D399U},
-    {"音: セミ (昼)",    0xF59E0BU},
-    {"音: 鳥の声",       0x2DD4BFU},
-    {"音: 動物の声",     0xFBBF24U},
-    {"朝のラジオ体操",   0xFACC15U},
-    {"音: 鈴虫・コオロギ",0x38BDF8U}
+static const DebugEventDef DBG_SKY[10] = {
+    {"風 (突風)",   0x2DD4BFU}, {"虹",         0xF59E0BU}, {"雷",         0xFACC15U}, {"雲 (通常)",  0x94A3B8U}, {"雲 (ハート)",0xF472B6U},
+    {"流星群",      0x818CF8U}, {"流れ星",     0xA78BFAU}, {"オーロラ",   0x34D399U}, {"12星座",     0xC084FCU}, {"ホタル",     0xA3E635U}
+};
+static const DebugEventDef DBG_FAMILY[10] = {
+    {"夫婦 (散歩)",     0x2DD4BFU}, {"親子 (散歩)",     0x38BDF8U}, {"家族 (3人)",      0x4ADE80U}, {"夫婦 (キス)",     0xFB7185U}, {"雨の水たまり遊び",0x38BDF8U},
+    {"親子 (なわとび)", 0xF472B6U}, {"親子 (おにごっこ)",0xFB923CU},{"親子 (雪だるま)", 0xBAE6FDU}, {"2F布団・洗濯干し",0xFACC15U}, {"2Fベランダ・人影",0xF59E0BU}
+};
+static const DebugEventDef DBG_RARE[12] = {
+    {"バレンタイン(2/14)",0xFB7185U},{"花見 (春)",        0xF472B6U}, {"こいのぼり (5月)",0x38BDF8U}, {"七夕・天の川",    0x818CF8U},
+    {"ハロウィン (10月)", 0xFB923CU},{"サンタ (25日0時)", 0xEF4444U}, {"クリスマスの朝",  0x22C55EU}, {"花火大会",        0xEC4899U},
+    {"UFO (宇宙人と遊ぶ)",0xA3E635U},{"UFO (連れ去り未遂)",0xFACC15U},{"飛行機 (円を描く)",0x38BDF8U},{"飛行機 (昼/夜+音)",0x60A5FAU}
+};
+static const DebugEventDef DBG_ANIMALS[15] = {
+    {"ねこ",         0xFB923CU}, {"たぬき",       0xA16207U}, {"きつね",       0xEA580CU}, {"いぬ",         0xF59E0BU}, {"ひつじ・やぎ", 0xE2E8F0U},
+    {"うま",         0xB45309U}, {"にわとり親子", 0xFBBF24U}, {"クマ・リス",   0x92400EU}, {"動物: 親子/組",0x10B981U}, {"ハト (人懐っこ)",0x94A3B8U},
+    {"スズメ (群)",  0xD97706U}, {"カラス (群)",  0x64748BU}, {"ウグイス",     0x84CC16U}, {"白鳥 (レア)",  0xE0F2FEU}, {"フクロウ(木/飛)",0x818CF8U}
+};
+static const DebugEventDef DBG_INSECTS[8] = {
+    {"ちょうちょ",   0xFDE047U}, {"てんとう虫",   0xEF4444U}, {"カブトムシ",   0x92400EU}, {"クワガタ",     0x64748BU},
+    {"セミ",         0xD97706U}, {"バッタ",       0x84CC16U}, {"コオロギ",     0xA16207U}, {"鈴虫",         0x38BDF8U}
+};
+static const DebugEventDef DBG_SOUNDS[8] = {
+    {"ウグイス(ﾎｰﾎｹｷｮ)",0x84CC16U},{"カラス・スズメ", 0xF59E0BU}, {"白鳥・フクロウ", 0x818CF8U}, {"サンタの鈴",     0xEF4444U},
+    {"ひぐらし・セミ", 0x34D399U}, {"鈴虫・コオロギ", 0x38BDF8U}, {"動物の声 (順番)",0xFBBF24U}, {"水たまり・花火", 0xF472B6U}
 };
 
 void UiManager::begin(AppSettings* s, NatureScene* sc, TimeWifiManager* tw, SoundEngine* snd) {
@@ -440,12 +389,11 @@ void UiManager::drawSceneClock(M5Canvas& canvas, const SystemTelemetry& tel) {
         String cityLine = timeWifi->getCityLabel();
 
         RealWeatherData rw = timeWifi->getWeatherData();
-        if (rw.valid) {
+        if (scene) {
+            float dispTemp = rw.valid ? rw.temperatureC : scene->getEffectiveTempC();
             char wbuf[48];
-            snprintf(wbuf, sizeof(wbuf), "  %s %.1f℃", weatherLabelJa(scene->getWeather()), rw.temperatureC);
+            snprintf(wbuf, sizeof(wbuf), "  %s %.1f℃", weatherLabelJa(scene->getWeather()), dispTemp);
             cityLine += wbuf;
-        } else if (scene) {
-            cityLine += String("  (") + seasonLabelJa(scene->getActiveSeason()) + "・" + weatherLabelJa(scene->getWeather()) + ")";
         }
 
         uint8_t txtVal = (uint8_t)(255.0f * uiAlpha);
@@ -508,7 +456,7 @@ void UiManager::drawSceneClock(M5Canvas& canvas, const SystemTelemetry& tel) {
             canvas.drawString(cityLine, cx, cityY);
         }
 
-        // 4. Crisp Top-Right Status Pill (Wi-Fi Status Icon + Battery Icon + %)
+        // 4. Clean Floating Top-Right Status Icons (NO black background box; crisp white % INSIDE Battery!)
         if (settings->showStatusBar) {
             String leftStr = "";
             if (timeWifi->isDebugTimeActive()) {
@@ -517,73 +465,96 @@ void UiManager::drawSceneClock(M5Canvas& canvas, const SystemTelemetry& tel) {
             if (timeWifi->isBusy()) leftStr += "同期中 ";
             String pctStr = (tel.batteryLevel >= 0) ? (String(tel.batteryLevel) + "%") : "--%";
 
-            const lgfx::IFont* pillFont = (cw >= 1200) ? (const lgfx::IFont*)&fonts::lgfxJapanGothicP_28
-                                        : ((cw >= 900) ? (const lgfx::IFont*)&fonts::lgfxJapanGothicP_20
-                                                       : (const lgfx::IFont*)&fonts::lgfxJapanGothicP_16);
-            canvas.setFont(pillFont);
+            const lgfx::IFont* tagFont = (cw >= 1200) ? (const lgfx::IFont*)&fonts::lgfxJapanGothicP_24
+                                       : ((cw >= 900) ? (const lgfx::IFont*)&fonts::lgfxJapanGothicP_16
+                                                      : (const lgfx::IFont*)&fonts::lgfxJapanGothicP_12);
+            const lgfx::IFont* batFont = (cw >= 1200) ? (const lgfx::IFont*)&fonts::DejaVu18
+                                       : ((cw >= 900) ? (const lgfx::IFont*)&fonts::DejaVu12
+                                                      : (const lgfx::IFont*)&fonts::Font0);
+
+            int bw = (int)(44 * U), bh = (int)(20 * U);
+            int nubW = max(2, (int)(3.0f * U)), nubH = (int)(8 * U);
+            int rightEdge = cw - (int)(12 * U);
+            int bx = rightEdge - nubW - bw;
+            int by = (int)(10 * U);
+
+            // Graphical Battery Icon (clean translucent dark interior + colored fill + CRISP WHITE % inside!)
+            int rad = max(3, (int)(3.5f * U));
+            // Subtle outer shadow for crisp contrast against bright daytime sky
+            canvas.drawRoundRect(bx + 1, by + 1, bw, bh, rad, 0x101620U);
+            // Soft tinted interior inside ONLY the battery body so white text is readable even at low charge!
+            fillRectBlend(fb, cw, ch, bx + 1, by + 1, bw - 2, bh - 2, rgb565(12, 18, 28), (uint8_t)(120 * uiAlpha));
+
+            int lv = constrain(tel.batteryLevel, 0, 100);
+            uint32_t fillCol = tel.isCharging ? 0x0284C7U : (lv >= 50 ? 0x16A34AU : (lv >= 20 ? 0xD97706U : 0xDC2626U));
+            int inset = max(2, (int)(2.0f * U));
+            if (tel.batteryLevel >= 0) {
+                int innerW = (int)roundf((bw - inset * 2) * (lv / 100.0f));
+                if (innerW > 0) {
+                    canvas.fillRoundRect(bx + inset, by + inset, innerW, bh - inset * 2, max(1, rad - 1), fillCol);
+                }
+            }
+            // Crisp white battery outline + terminal nub
+            canvas.drawRoundRect(bx, by, bw, bh, rad, fgCol);
+            canvas.fillRect(bx + bw, by + (bh - nubH) / 2, nubW, nubH, fgCol);
+
+            // Crisp WHITE percentage text directly INSIDE the battery!
+            canvas.setFont(batFont);
             canvas.setTextSize(1.0f, 1.0f);
-            int pad = (int)(10 * U);
-            int leftW = leftStr.length() > 0 ? (canvas.textWidth(leftStr) + (int)(6 * U)) : 0;
-            int pctW  = canvas.textWidth(pctStr);
-            int wifiIconW = (int)(20 * U);
-            int batIconW  = (int)(28 * U);
-            int pillW = pad + leftW + wifiIconW + (int)(8 * U) + batIconW + (int)(6 * U) + pctW + pad;
-            int pillH = (int)(24 * U);
-            int pillX = cw - pillW - (int)(9 * U);
-            int pillY = (int)(7 * U);
+            canvas.setTextDatum(middle_center);
+            int txtCx = bx + bw / 2;
+            int txtCy = by + bh / 2 + (cw < 900 ? 0 : 1);
+            // Tiny 1px dark shadow behind white text for effortless legibility
+            canvas.setTextColor(0x0B1018U);
+            canvas.drawString(pctStr, txtCx + 1, txtCy + 1);
+            canvas.setTextColor(0xFFFFFFU);
+            canvas.drawString(pctStr, txtCx, txtCy);
 
-            fillRectBlend(fb, cw, ch, pillX, pillY, pillW, pillH, rgb565(0, 0, 0), (uint8_t)(110 * uiAlpha));
-            canvas.drawRoundRect(pillX, pillY, pillW, pillH, pillH / 2, 0x7A8B99U);
-
-            if (leftStr.length() > 0) {
-                canvas.setTextDatum(middle_left);
-                canvas.setTextColor(timeWifi->isDebugTimeActive() ? 0xFFD166U : fgCol);
-                canvas.drawString(leftStr, pillX + pad, pillY + pillH / 2);
+            // Optional crisp lightning bolt immediately left of battery if charging
+            int curLeftX = bx - (int)(10 * U);
+            if (tel.isCharging) {
+                int lx = curLeftX - (int)(4 * U), ly = by + (int)(2 * U);
+                canvas.drawWideLine(lx + (int)(2 * U), ly, lx - (int)(2 * U), ly + (int)(8 * U), max(1.2f, 1.4f * U), 0x38BDF8U);
+                canvas.drawWideLine(lx - (int)(2 * U), ly + (int)(8 * U), lx + (int)(3 * U), ly + (int)(8 * U), max(1.2f, 1.4f * U), 0x38BDF8U);
+                canvas.drawWideLine(lx + (int)(3 * U), ly + (int)(8 * U), lx - (int)(1 * U), ly + (int)(16 * U), max(1.2f, 1.4f * U), 0x38BDF8U);
+                curLeftX -= (int)(14 * U);
             }
 
-            // Graphical Wi-Fi Status Icon
+            // Floating Graphical Wi-Fi Status Icon (directly over sky with subtle drop shadow!)
             WifiTaskState wst = timeWifi->getState();
             bool wifiOk = timeWifi->isWifiConnectedOk();
             bool hasSsid = settings->wifiSsid.length() > 0;
-            uint32_t wifiCol = 0x94A3B8U;
+            uint32_t wifiCol = 0xCBD5E1U;
             if (wst == WIFI_SYNCING || wst == WIFI_SCANNING) wifiCol = 0xFACC15U;
             else if (wst == WIFI_DONE_ERR)                   wifiCol = 0xF87171U;
             else if (wifiOk)                                 wifiCol = 0x4ADE80U;
             else if (hasSsid)                                wifiCol = 0x38BDF8U;
 
-            int wx = pillX + pad + leftW + (int)(9 * U);
-            int wy = pillY + (int)(17 * U);
-            canvas.fillCircle(wx, wy, max(1, (int)(1.3f * U)), wifiCol);
-            canvas.drawArc(wx, wy, (int)(3.8f * U), (int)(5.0f * U), 225, 315, wifiCol);
-            canvas.drawArc(wx, wy, (int)(7.6f * U), (int)(9.0f * U), 225, 315, wifiCol);
+            int wx = curLeftX - (int)(10 * U);
+            int wy = by + (int)(16 * U);
+            // Subtle shadow
+            canvas.fillCircle(wx + 1, wy + 1, max(1, (int)(1.4f * U)), 0x101620U);
+            canvas.drawArc(wx + 1, wy + 1, (int)(4.0f * U), (int)(5.4f * U), 225, 315, 0x101620U);
+            canvas.drawArc(wx + 1, wy + 1, (int)(8.0f * U), (int)(9.6f * U), 225, 315, 0x101620U);
+            // Foreground Wi-Fi arcs
+            canvas.fillCircle(wx, wy, max(1, (int)(1.4f * U)), wifiCol);
+            canvas.drawArc(wx, wy, (int)(4.0f * U), (int)(5.4f * U), 225, 315, wifiCol);
+            canvas.drawArc(wx, wy, (int)(8.0f * U), (int)(9.6f * U), 225, 315, wifiCol);
             if (!hasSsid && wst != WIFI_SCANNING) {
-                canvas.drawWideLine(wx - (int)(7 * U), wy - (int)(8 * U), wx + (int)(7 * U), wy + (int)(1 * U), max(1.0f, U), 0x94A3B8U);
+                canvas.drawWideLine(wx - (int)(7 * U), wy - (int)(8 * U), wx + (int)(7 * U), wy + (int)(1 * U), max(1.0f, U), 0xCBD5E1U);
             }
 
-            // Graphical Battery Icon
-            int bx = pillX + pad + leftW + wifiIconW + (int)(8 * U);
-            int by = pillY + (int)(6 * U);
-            int bw = (int)(24 * U), bh = (int)(12 * U);
-            canvas.drawRoundRect(bx, by, bw, bh, max(2, (int)(2 * U)), fgCol);
-            canvas.fillRect(bx + bw, by + (int)(3 * U), max(2, (int)(2.5f * U)), (int)(6 * U), fgCol);
-
-            int lv = constrain(tel.batteryLevel, 0, 100);
-            uint32_t fillCol = tel.isCharging ? 0x38BDF8U : (lv >= 50 ? 0x4ADE80U : (lv >= 20 ? 0xFACC15U : 0xF87171U));
-            int inset = max(2, (int)(2 * U));
-            if (tel.batteryLevel >= 0) {
-                int innerW = (int)roundf((bw - inset * 2) * (lv / 100.0f));
-                if (innerW > 0) canvas.fillRect(bx + inset, by + inset, innerW, bh - inset * 2, fillCol);
+            if (leftStr.length() > 0) {
+                canvas.setFont(tagFont);
+                canvas.setTextSize(1.0f, 1.0f);
+                canvas.setTextDatum(middle_right);
+                int tx = wx - (int)(14 * U);
+                int ty = by + bh / 2;
+                canvas.setTextColor(0x101620U);
+                canvas.drawString(leftStr, tx + 1, ty + 1);
+                canvas.setTextColor(timeWifi->isDebugTimeActive() ? 0xFFD166U : fgCol);
+                canvas.drawString(leftStr, tx, ty);
             }
-            if (tel.isCharging) {
-                int cxB = bx + bw / 2;
-                canvas.drawWideLine(cxB + (int)(1 * U), by + (int)(2 * U), cxB - (int)(2 * U), by + (int)(6 * U), max(1.0f, U), 0xFFFFFFU);
-                canvas.drawWideLine(cxB - (int)(2 * U), by + (int)(6 * U), cxB + (int)(2 * U), by + (int)(6 * U), max(1.0f, U), 0xFFFFFFU);
-                canvas.drawWideLine(cxB + (int)(2 * U), by + (int)(6 * U), cxB - (int)(1 * U), by + (int)(10 * U), max(1.0f, U), 0xFFFFFFU);
-            }
-
-            canvas.setTextDatum(middle_left);
-            canvas.setTextColor(tel.batteryLevel >= 0 && tel.batteryLevel < 20 && !tel.isCharging ? 0xF87171U : fgCol);
-            canvas.drawString(pctStr, bx + batIconW + (int)(4 * U), pillY + pillH / 2);
         }
 
         // 5. Crisp Bottom-Right Circular Buttons: [DBG]  [Sync (時刻+天気)]  [Settings]
@@ -699,80 +670,169 @@ void UiManager::drawCornerButtons(M5Canvas& canvas) {
 }
 
 void UiManager::drawDebugModal(M5Canvas& canvas, const SystemTelemetry& tel) {
-    const int ox = 36, oy = 18, ow = SCREEN_W - 72, oh = SCREEN_H - 36;
-    canvas.fillRoundRect(ox, oy, ow, oh, 18, 0x1E222BU);
-    canvas.drawRoundRect(ox, oy, ow, oh, 18, 0x38BDF8U);
+    const int ox = 28, oy = 18, ow = SCREEN_W - 56, oh = SCREEN_H - 36;
+    canvas.fillRoundRect(ox, oy, ow, oh, 20, 0x11151DU);
+    canvas.drawRoundRect(ox, oy, ow, oh, 20, 0x38BDF8U);
 
-    // Header
-    drawFitString(canvas, debugPage == 0 ? "DEBUG [1/2] 天気・空・人・雪だるま・UFO" : "DEBUG [2/2] 動物・親子/すりすり・虫・音",
-                  ox + 22, oy + 24, ow - 690,
-                  &fonts::lgfxJapanGothicP_24, middle_left, 0x7DD3FCU);
-
-    char infoBuf[140];
-    snprintf(infoBuf, sizeof(infoBuf), "FPS:%.1f/%d  季節:%s  天気:%s  Ent:%d  Bat:%d%%  PSRAM:%uKB",
+    // Top Header Bar (Clear title + live status pill + action buttons)
+    drawFitString(canvas, "デバッグメニュー", ox + 24, oy + 28, 240,
+                  &fonts::lgfxJapanGothicP_28, middle_left, 0xF8FAFCU);
+    char infoBuf[120];
+    snprintf(infoBuf, sizeof(infoBuf), "FPS %.1f/%d  |  %s  |  %s  |  雪%d%%  |  Ent %d",
              tel.fps, tel.targetFps,
              scene ? seasonLabelJa(scene->getActiveSeason()) : "-",
              scene ? weatherLabelJa(scene->getWeather()) : "-",
-             scene ? scene->getTotalEntityCount() : 0,
-             tel.batteryLevel, (unsigned)tel.freePsramKb);
-    drawFitString(canvas, infoBuf, ox + 22, oy + 52, ow - 690,
-                  &fonts::lgfxJapanGothicP_16, middle_left, 0xA0B0C0U);
+             scene ? (int)roundf(scene->getSnowLevel() * 100.0f) : 0,
+             scene ? scene->getTotalEntityCount() : 0);
+    canvas.fillRoundRect(ox + 256, oy + 12, 408, 36, 10, 0x1A2232U);
+    canvas.drawRoundRect(ox + 256, oy + 12, 408, 36, 10, 0x2F3F5AU);
+    drawFitString(canvas, infoBuf, ox + 460, oy + 30, 388,
+                  &fonts::lgfxJapanGothicP_16, middle_center, 0x93C5FDU);
 
-    drawButton(canvas, ox + ow - 664, oy + 12, 166, 46,
-               debugPage == 0 ? "動物・虫へ (2/2)" : "天気・UFOへ (1/2)",
-               0x7C3AEDU, 0xC4B5FDU, 0xFFFFFFU, &fonts::lgfxJapanGothicP_16);
-    drawButton(canvas, ox + ow - 488, oy + 12, 156, 46,
+    drawButton(canvas, ox + ow - 548, oy + 10, 122, 42,
+               "全クリア", 0x7F1D1DU, 0xF87171U, 0xFFFFFFU, &fonts::lgfxJapanGothicP_20);
+    drawButton(canvas, ox + ow - 418, oy + 10, 134, 42,
                "通常に戻す", 0x15803DU, 0x4ADE80U, 0xFFFFFFU, &fonts::lgfxJapanGothicP_20);
-    drawButton(canvas, ox + ow - 322, oy + 12, 174, 46,
-               debugKeepOpen ? "連続実行: ON" : "連続実行: OFF",
-               debugKeepOpen ? 0x0284C7U : 0x343A46U, 0x7DD3FCU, 0xFFFFFFU, &fonts::lgfxJapanGothicP_20);
-    drawButton(canvas, ox + ow - 138, oy + 12, 118, 46,
-               "閉じる", 0xFFFFFFU, 0xCCCCCCU, 0x222222U, &fonts::lgfxJapanGothicP_20);
+    drawButton(canvas, ox + ow - 276, oy + 10, 148, 42,
+               debugKeepOpen ? "連続: ON" : "連続: OFF",
+               debugKeepOpen ? 0x0284C7U : 0x263042U, 0x7DD3FCU, 0xFFFFFFU, &fonts::lgfxJapanGothicP_20);
+    drawButton(canvas, ox + ow - 120, oy + 10, 100, 42,
+               "閉じる", 0xF1F5F9U, 0xCBD5E1U, 0x1E293BU, &fonts::lgfxJapanGothicP_20);
 
-    // Bar 1: Rich Time-of-Day Preview (9 buttons)
-    static const char* TIME_LABELS[9] = {
-        "未明 4:30", "朝焼 5:45", "昼 12:00", "夕焼 17:30", "薄暮 18:30", "深夜 23:00", "24h早送り", "実時刻", "全クリア"
-    };
-    int bar1Y = oy + 70;
-    int bw1 = (ow - 44 - 8 * 8) / 9;
-    for (int i = 0; i < 9; ++i) {
-        int bx = ox + 22 + i * (bw1 + 8);
-        uint32_t bg = (i == 8) ? 0x922B21U : ((i == 6 && timeWifi->isDebugTimeActive() && timeWifi->getDebugSpeed() > 0) ? 0xD35400U : 0x2C3444U);
-        drawButton(canvas, bx, bar1Y, bw1, 40, TIME_LABELS[i], bg, 0x5A6A80U, 0xFFFFFFU, &fonts::lgfxJapanGothicP_16);
+    // Clean 4-Tab Category Switcher Bar
+    static const char* TAB_LABELS[4] = { "1. 天気・時間・空", "2. 家族・クリスマス・レア", "3. 動物・鳥・虫", "4. サウンド・状態" };
+    static const uint32_t TAB_ACC[4] = { 0x0284C7U, 0xDC2626U, 0x059669U, 0x7C3AEDU };
+    int tabY = oy + 62, tabH = 48;
+    int tabW = (ow - 48 - 3 * 12) / 4;
+    for (int t = 0; t < 4; ++t) {
+        int tx = ox + 24 + t * (tabW + 12);
+        bool sel = (debugPage == (uint8_t)t);
+        canvas.fillRoundRect(tx, tabY, tabW, tabH, 12, sel ? TAB_ACC[t] : 0x1A2130U);
+        canvas.drawRoundRect(tx, tabY, tabW, tabH, 12, sel ? 0xFFFFFFU : 0x334155U);
+        drawFitString(canvas, TAB_LABELS[t], tx + tabW / 2, tabY + tabH / 2, tabW - 18,
+                      &fonts::lgfxJapanGothicP_20, middle_center, sel ? 0xFFFFFFU : 0x94A3B8U);
     }
 
-    // Bar 2: Four Seasons & Snow Preview (7 buttons)
-    static const char* SEAS_LABELS[7] = {
-        "季節: 自動", "春 (桜)", "夏 (新緑)", "秋 (紅葉)", "冬 (雪化粧)", "積雪 0%", "積雪 MAX"
+    auto drawSectionTitle = [&](const char* title, int x, int y, uint32_t col) {
+        canvas.fillRoundRect(x, y + 4, 6, 20, 3, col);
+        drawFitString(canvas, title, x + 16, y + 14, 420,
+                      &fonts::lgfxJapanGothicP_20, middle_left, 0xE2E8F0U);
     };
-    int bar2Y = oy + 118;
-    int bw2 = (ow - 44 - 6 * 8) / 7;
-    for (int i = 0; i < 7; ++i) {
-        int bx = ox + 22 + i * (bw2 + 8);
-        bool active = (i < 5 && settings->seasonOverride == i);
-        uint32_t bg = active ? 0x7C3AEDU : (i == 1 ? 0x7D3C5BU : (i == 3 ? 0x7E421BU : 0x2A3240U));
-        drawButton(canvas, bx, bar2Y, bw2, 40, SEAS_LABELS[i], bg, active ? 0xDDD6FEU : 0x5A6A80U, 0xFFFFFFU, &fonts::lgfxJapanGothicP_20);
-    }
 
-    // Main Event Grid: 6 columns (Page 1: 6x6 = 36 events, Page 2: 6x5 = 28 events)
-    const int cols = 6;
-    const int gapX = 10, gapY = 10;
-    const int gridX = ox + 22;
-    const int gridY = oy + 168;
-    const int cellW = (ow - 44 - gapX * (cols - 1)) / cols;
-    const int cellH = (debugPage == 0) ? 74 : 88;
-    const DebugEventDef* evList = (debugPage == 0) ? DEBUG_P1 : DEBUG_P2;
-    const int evCount = (debugPage == 0) ? DEBUG_P1_COUNT : DEBUG_P2_COUNT;
+    auto drawDbgTile = [&](int x, int y, int w, int h, const char* label, uint32_t acc, bool active = false) {
+        uint32_t bg  = active ? 0x1E3A5FU : 0x1A2232U;
+        uint32_t brd = active ? 0x7DD3FCU : 0x334155U;
+        canvas.fillRoundRect(x, y, w, h, 12, bg);
+        canvas.fillRoundRect(x, y, 8, h, 4, acc);
+        canvas.drawRoundRect(x, y, w, h, 12, brd);
+        drawFitString(canvas, label, x + w / 2 + 4, y + h / 2, w - 20,
+                      &fonts::lgfxJapanGothicP_20, middle_center, 0xF8FAFCU);
+    };
 
-    for (int i = 0; i < evCount; ++i) {
-        int r = i / cols, c = i % cols;
-        int x = gridX + c * (cellW + gapX);
-        int y = gridY + r * (cellH + gapY);
-        canvas.fillRoundRect(x, y, cellW, cellH, 10, 0x2B313EU);
-        canvas.fillRoundRect(x, y, 7, cellH, 4, evList[i].accentRgb);
-        canvas.drawRoundRect(x, y, cellW, cellH, 10, 0x4E5A6EU);
-        drawFitString(canvas, evList[i].label, x + cellW / 2 + 3, y + cellH / 2, cellW - 18,
-                      &fonts::lgfxJapanGothicP_20, middle_center, 0xFFFFFFU);
+    const int cx = ox + 24;
+    const int cw = ow - 48;
+    const int bodyY = oy + 122;
+
+    if (debugPage == 0) {
+        // === TAB 1: 天気・時間・空 ===
+        drawSectionTitle("時間帯プレビュー", cx, bodyY, 0xF59E0BU);
+        static const char* TIME_L[8] = { "未明 4:30", "朝焼 5:45", "昼 12:00", "夕焼 17:30", "薄暮 18:30", "深夜 23:00", "24h早送り", "実時刻" };
+        int tw = (cw - 7 * 8) / 8;
+        for (int i = 0; i < 8; ++i) {
+            bool ffOn = (i == 6 && timeWifi->isDebugTimeActive() && timeWifi->getDebugSpeed() > 0.0f);
+            drawButton(canvas, cx + i * (tw + 8), bodyY + 32, tw, 46, TIME_L[i],
+                       ffOn ? 0xC2410CU : 0x1E293BU, ffOn ? 0xFDBA74U : 0x475569U, 0xFFFFFFU, &fonts::lgfxJapanGothicP_16);
+        }
+
+        int s2Y = bodyY + 90;
+        drawSectionTitle("季節・積雪コントロール", cx, s2Y, 0xC084FCU);
+        static const char* SEAS_L[7] = { "季節: 自動", "春 (桜)", "夏 (新緑)", "秋 (紅葉)", "冬 (雪)", "積雪 0%", "積雪 MAX" };
+        int sw = (cw - 6 * 10) / 7;
+        for (int i = 0; i < 7; ++i) {
+            bool act = (i < 5 && settings->seasonOverride == i);
+            drawButton(canvas, cx + i * (sw + 10), s2Y + 32, sw, 46, SEAS_L[i],
+                       act ? 0x6D28D9U : 0x1E293BU, act ? 0xDDD6FEU : 0x475569U, 0xFFFFFFU, &fonts::lgfxJapanGothicP_20);
+        }
+
+        int s3Y = bodyY + 182;
+        drawSectionTitle("天気の切替 (現在選択中は青枠)", cx, s3Y, 0x38BDF8U);
+        int ww = (cw - 4 * 12) / 5, wh = 56;
+        for (int i = 0; i < 10; ++i) {
+            int r = i / 5, c = i % 5;
+            bool act = (scene && (int)scene->getWeather() == i);
+            drawDbgTile(cx + c * (ww + 12), s3Y + 34 + r * (wh + 10), ww, wh, DBG_WEATHER[i].label, DBG_WEATHER[i].accentRgb, act);
+        }
+
+        int s4Y = bodyY + 356;
+        drawSectionTitle("空・気象イベント", cx, s4Y, 0x34D399U);
+        for (int i = 0; i < 10; ++i) {
+            int r = i / 5, c = i % 5;
+            drawDbgTile(cx + c * (ww + 12), s4Y + 34 + r * (wh + 10), ww, wh, DBG_SKY[i].label, DBG_SKY[i].accentRgb, false);
+        }
+    } else if (debugPage == 1) {
+        // === TAB 2: 家族・四季イベント・レア ===
+        drawSectionTitle("家族・家のイベント (雨天は傘を畳んで入室・長靴で水たまり遊び)", cx, bodyY, 0x38BDF8U);
+        int fw = (cw - 4 * 12) / 5, fh = 64;
+        for (int i = 0; i < 10; ++i) {
+            int r = i / 5, c = i % 5;
+            drawDbgTile(cx + c * (fw + 12), bodyY + 34 + r * (fh + 10), fw, fh, DBG_FAMILY[i].label, DBG_FAMILY[i].accentRgb, false);
+        }
+
+        int s2Y = bodyY + 194;
+        drawSectionTitle("四季イベント (花見・こいのぼり・七夕・ハロウィン・バレンタイン・クリスマス) & レア", cx, s2Y, 0xF472B6U);
+        int rw4 = (cw - 3 * 12) / 4, rh3 = 66;
+        for (int i = 0; i < 12; ++i) {
+            int r = i / 4, c = i % 4;
+            bool festHi = (i <= 6);
+            drawDbgTile(cx + c * (rw4 + 12), s2Y + 34 + r * (rh3 + 10), rw4, rh3, DBG_RARE[i].label, DBG_RARE[i].accentRgb, festHi);
+        }
+    } else if (debugPage == 2) {
+        // === TAB 3: 動物・鳥・虫 ===
+        drawSectionTitle("動物・鳥・フクロウ", cx, bodyY, 0xFB923CU);
+        int aw = (cw - 4 * 12) / 5, ah = 68;
+        for (int i = 0; i < 15; ++i) {
+            int r = i / 5, c = i % 5;
+            drawDbgTile(cx + c * (aw + 12), bodyY + 36 + r * (ah + 12), aw, ah, DBG_ANIMALS[i].label, DBG_ANIMALS[i].accentRgb, false);
+        }
+
+        int s2Y = bodyY + 292;
+        drawSectionTitle("季節の虫", cx, s2Y, 0xA3E635U);
+        int iw = (cw - 3 * 14) / 4, ih = 68;
+        for (int i = 0; i < 8; ++i) {
+            int r = i / 4, c = i % 4;
+            drawDbgTile(cx + c * (iw + 14), s2Y + 36 + r * (ih + 12), iw, ih, DBG_INSECTS[i].label, DBG_INSECTS[i].accentRgb, false);
+        }
+    } else {
+        // === TAB 4: サウンド・システム状態 ===
+        drawSectionTitle("効果音・自然音テスト", cx, bodyY, 0xC084FCU);
+        int sw = (cw - 3 * 14) / 4, sh = 76;
+        for (int i = 0; i < 8; ++i) {
+            int r = i / 4, c = i % 4;
+            drawDbgTile(cx + c * (sw + 14), bodyY + 38 + r * (sh + 14), sw, sh, DBG_SOUNDS[i].label, DBG_SOUNDS[i].accentRgb, false);
+        }
+
+        int s2Y = bodyY + 236;
+        drawSectionTitle("システム診断モニタ", cx, s2Y, 0x38BDF8U);
+        canvas.fillRoundRect(cx, s2Y + 38, cw, 224, 14, 0x181E2BU);
+        canvas.drawRoundRect(cx, s2Y + 38, cw, 224, 14, 0x2A3548U);
+        int rw = 0, rh = 0;
+        getResolutionDims(settings->resolutionMode, rw, rh);
+        char l1[128], l2[128], l3[128], l4[128];
+        snprintf(l1, sizeof(l1), "描画性能: %.1f / %d FPS   |   解像度: %d x %d (%s)", tel.fps, tel.targetFps, rw, rh, resolutionLabelJa(settings->resolutionMode));
+        snprintf(l2, sizeof(l2), "環境: 季節=%s   天気=%s   積雪=%d%%   オブジェクト数=%d",
+                 scene ? seasonLabelJa(scene->getActiveSeason()) : "-",
+                 scene ? weatherLabelJa(scene->getWeather()) : "-",
+                 scene ? (int)roundf(scene->getSnowLevel() * 100.0f) : 0,
+                 scene ? scene->getTotalEntityCount() : 0);
+        snprintf(l3, sizeof(l3), "設定永続化: 音量=%u%% (%s)   通常輝度=%u   夜間輝度=%u",
+                 (unsigned)settings->soundVolume, settings->soundEnabled ? "ON" : "OFF",
+                 (unsigned)settings->brightness, (unsigned)settings->nightBrightness);
+        snprintf(l4, sizeof(l4), "電源・メモリ: 電池=%d%% (%dmV)   PSRAM=%.1fMB   Heap=%uKB",
+                 tel.batteryLevel, tel.batteryVoltageMv, (float)tel.freePsramKb / 1024.0f, (unsigned)tel.freeHeapKb);
+        drawFitString(canvas, l1, cx + 24, s2Y + 76,  cw - 48, &fonts::lgfxJapanGothicP_20, middle_left, 0x38BDF8U);
+        drawFitString(canvas, l2, cx + 24, s2Y + 124, cw - 48, &fonts::lgfxJapanGothicP_20, middle_left, 0x4ADE80U);
+        drawFitString(canvas, l3, cx + 24, s2Y + 172, cw - 48, &fonts::lgfxJapanGothicP_20, middle_left, 0xFBBF24U);
+        drawFitString(canvas, l4, cx + 24, s2Y + 220, cw - 48, &fonts::lgfxJapanGothicP_20, middle_left, 0xCBD5E1U);
     }
 }
 
@@ -1234,7 +1294,7 @@ void UiManager::drawSettingsDebugTab(M5Canvas& canvas, int ox, int oy, int ow, i
 
     int halfW = (ow - 44) / 2;
     drawButton(canvas, ox + 16, oy + 114, halfW, 84,
-               "デバッグモードを開く (全66項目)", 0x0284C7U, 0x7DD3FCU, 0xFFFFFFU, &fonts::lgfxJapanGothicP_24);
+               "デバッグモードを開く (4タブ整理版)", 0x0284C7U, 0x7DD3FCU, 0xFFFFFFU, &fonts::lgfxJapanGothicP_24);
     drawButton(canvas, ox + 28 + halfW, oy + 114, halfW, 84,
                "通常モードに戻す (実時刻・現実天気)", 0x15803DU, 0x4ADE80U, 0xFFFFFFU, &fonts::lgfxJapanGothicP_20);
 
@@ -1401,7 +1461,13 @@ bool UiManager::handleTouchDrag(int tx, int ty) {
     return false;
 }
 
-void UiManager::handleTouchUp() {}
+void UiManager::handleTouchUp() {
+    if (pendingSliderSave && settings) {
+        pendingSliderSave = false;
+        settings->save();
+        settingsChanged = true;
+    }
+}
 
 bool UiManager::handleMainTouch(int tx, int ty) {
     if (!uiHidden) {
@@ -1438,25 +1504,30 @@ bool UiManager::handleMainTouch(int tx, int ty) {
             return true;
         }
     }
+    // Front-door knock interaction (STRICTLY the door area only — 2 consecutive knocks calls someone out!)
+    if (scene && scene->isDoorHit1280(tx, ty)) {
+        scene->handleDoorKnockTap();
+        return true;
+    }
     uiHidden = !uiHidden;
     if (uiHidden) showToast("時計非表示 (画面タップで再表示)", 1.3f);
     return true;
 }
 
 bool UiManager::handleDebugTouch(int tx, int ty) {
-    const int ox = 36, oy = 18, ow = SCREEN_W - 72, oh = SCREEN_H - 36;
+    const int ox = 28, oy = 18, ow = SCREEN_W - 56, oh = SCREEN_H - 36;
 
-    if (!hitRect(tx, ty, ox, oy, ow, oh) || hitRect(tx, ty, ox + ow - 144, oy + 6, 130, 58)) {
+    if (!hitRect(tx, ty, ox, oy, ow, oh) || hitRect(tx, ty, ox + ow - 126, oy + 4, 114, 54)) {
         modalMode = UI_NONE;
         return true;
     }
-    // Page Switcher (Page 1 <-> Page 2)
-    if (hitRect(tx, ty, ox + ow - 670, oy + 6, 178, 58)) {
-        debugPage = 1 - debugPage;
+    if (hitRect(tx, ty, ox + ow - 552, oy + 4, 130, 54)) {
+        scene->clearAllEvents();
+        showToast("全イベントをクリアしました");
+        if (!debugKeepOpen) modalMode = UI_NONE;
         return true;
     }
-    // Restore Normal (Real Time + Real Weather + Auto Season + Clear Debug Overrides)
-    if (hitRect(tx, ty, ox + ow - 494, oy + 6, 168, 58)) {
+    if (hitRect(tx, ty, ox + ow - 422, oy + 4, 142, 54)) {
         timeWifi->clearDebugTime();
         settings->seasonOverride = SEASON_AUTO;
         settings->save();
@@ -1466,134 +1537,269 @@ bool UiManager::handleDebugTouch(int tx, int ty) {
         if (!debugKeepOpen) modalMode = UI_NONE;
         return true;
     }
-    if (hitRect(tx, ty, ox + ow - 328, oy + 6, 184, 58)) {
+    if (hitRect(tx, ty, ox + ow - 280, oy + 4, 156, 54)) {
         debugKeepOpen = !debugKeepOpen;
         return true;
     }
 
-    // Bar 1: Time of Day (zero-gap generous hitboxes!)
-    int bar1Y = oy + 70;
-    int bw1 = (ow - 44 - 8 * 8) / 9;
-    for (int i = 0; i < 9; ++i) {
-        if (hitRect(tx, ty, ox + 18 + i * (bw1 + 8), bar1Y - 4, bw1 + 8, 48)) {
-            switch (i) {
-                case 0: timeWifi->setDebugTime(4.5f, 0.0f);  showToast("時刻プレビュー: 未明 4:30"); break;
-                case 1: timeWifi->setDebugTime(5.75f, 0.0f); showToast("時刻プレビュー: 朝焼け 5:45"); break;
-                case 2: timeWifi->setDebugTime(12.0f, 0.0f); showToast("時刻プレビュー: 昼 12:00"); break;
-                case 3: timeWifi->setDebugTime(17.5f, 0.0f); showToast("時刻プレビュー: 夕焼け 17:30"); break;
-                case 4: timeWifi->setDebugTime(18.5f, 0.0f); showToast("時刻プレビュー: 薄暮マジックアワー 18:30"); break;
-                case 5: timeWifi->setDebugTime(23.0f, 0.0f); showToast("時刻プレビュー: 深夜 23:00"); break;
-                case 6: timeWifi->setDebugTime(timeWifi->getHourFloat(), 0.8f); showToast("24時間早送りプレビュー開始"); break;
-                case 7: timeWifi->clearDebugTime(); showToast("実時刻に戻しました"); break;
-                case 8: scene->clearAllEvents(); showToast("全イベントをクリアしました"); break;
-            }
-            if (!debugKeepOpen) modalMode = UI_NONE;
+    // 4-Tab Category Switcher
+    int tabY = oy + 62, tabH = 48;
+    int tabW = (ow - 48 - 3 * 12) / 4;
+    for (int t = 0; t < 4; ++t) {
+        if (hitRect(tx, ty, ox + 20 + t * (tabW + 12), tabY - 4, tabW + 8, tabH + 8)) {
+            debugPage = (uint8_t)t;
             return true;
         }
     }
 
-    // Bar 2: Four Seasons & Snow (zero-gap generous hitboxes!)
-    int bar2Y = oy + 118;
-    int bw2 = (ow - 44 - 6 * 8) / 7;
-    for (int i = 0; i < 7; ++i) {
-        if (hitRect(tx, ty, ox + 18 + i * (bw2 + 8), bar2Y - 4, bw2 + 8, 48)) {
-            if (i < 5) {
-                settings->seasonOverride = i;
-                settings->save();
-                showToast(String("季節設定: ") + seasonLabelJa((SeasonType)i));
-            } else if (i == 5) {
-                scene->setSnowLevel(0.0f); showToast("積雪を0%にリセット");
-            } else {
-                scene->setSnowLevel(1.0f); showToast("積雪を100%に設定");
-            }
-            if (!debugKeepOpen && i < 5) modalMode = UI_NONE;
-            return true;
-        }
-    }
+    const int cx = ox + 24;
+    const int cw = ow - 48;
+    const int bodyY = oy + 122;
 
-    // Event Grid (6 columns, 2 pages)
-    const int cols = 6, gapX = 10, gapY = 10;
-    const int gridX = ox + 22, gridY = oy + 168;
-    const int cellW = (ow - 44 - gapX * (cols - 1)) / cols;
-    const int cellH = (debugPage == 0) ? 74 : 88;
-    const DebugEventDef* evList = (debugPage == 0) ? DEBUG_P1 : DEBUG_P2;
-    const int evCount = (debugPage == 0) ? DEBUG_P1_COUNT : DEBUG_P2_COUNT;
-
-    for (int i = 0; i < evCount; ++i) {
-        int r = i / cols, c = i % cols;
-        int x = gridX + c * (cellW + gapX);
-        int y = gridY + r * (cellH + gapY);
-        if (hitRect(tx, ty, x - 5, y - 5, cellW + 10, cellH + 10)) {
-            if (debugPage == 0) {
+    if (debugPage == 0) {
+        // Time-of-Day bar (8 buttons)
+        int tw = (cw - 7 * 8) / 8;
+        for (int i = 0; i < 8; ++i) {
+            if (hitRect(tx, ty, cx - 4 + i * (tw + 8), bodyY + 28, tw + 8, 54)) {
                 switch (i) {
-                    case 0:  scene->setWeather(WEATHER_CLEAR); break;
-                    case 1:  scene->setWeather(WEATHER_PARTLY_CLOUDY); break;
-                    case 2:  scene->setWeather(WEATHER_CLOUDY); break;
-                    case 3:  scene->setWeather(WEATHER_FOG); break;
-                    case 4:  scene->setWeather(WEATHER_DRIZZLE); break;
-                    case 5:  scene->setWeather(WEATHER_RAIN); break;
-                    case 6:  scene->setWeather(WEATHER_SNOW); break;
-                    case 7:  scene->setWeather(WEATHER_THUNDERSTORM); break;
-                    case 8:  scene->setWeather(WEATHER_TYPHOON); break;
-                    case 9:  scene->setWeather(WEATHER_WINDY); break;
-                    case 10: scene->triggerWindGust(2.1f); break;
-                    case 11: scene->spawnFireworksDisplay(); break;
-                    case 12: scene->spawnRainbow(); break;
-                    case 13: scene->spawnMeteorShower(); break;
-                    case 14: scene->spawnCloud(true); break;
-                    case 15: scene->spawnCloud(false); break;
-                    case 16: scene->spawnLightning(); break;
-                    case 17: scene->spawnBirds(1, 1); break;
-                    case 18: scene->spawnBirds(5, 1); break;
-                    case 19: scene->spawnBirds(5, 2); break;
-                    case 20: scene->spawnCircleSkywriting(); break;
-                    case 21: scene->spawnAirplane(); break;
-                    case 22: scene->spawnNightAirplane(); break;
-                    case 23: scene->spawnShootingStar(); break;
-                    case 24: scene->spawnAurora(); break;
-                    case 25: scene->spawnFireflies(3 + (int)(esp_random() % 3)); break;
-                    case 26: scene->spawnConstellation(timeWifi->getMonth1Based(), timeWifi->getDayOfMonth()); break;
-                    case 27: scene->spawnHouseGroup("couple_walk"); break;
-                    case 28: scene->spawnHouseGroup("parent_child_walk"); break;
-                    case 29: scene->spawnCoupleKiss(); break;
-                    case 30: scene->spawnHouseGroup("family_3"); break;
-                    case 31: scene->spawnFamilyJumpRope(); break;
-                    case 32: scene->spawnFamilyTag(); break;
-                    case 33: scene->spawnFamilySnowman(); break;
-                    case 34: scene->spawnUfoEvent(false); break;
-                    case 35: scene->spawnUfoEvent(true); break;
+                    case 0: timeWifi->setDebugTime(4.5f, 0.0f);  showToast("時刻: 未明 4:30"); break;
+                    case 1: timeWifi->setDebugTime(5.75f, 0.0f); showToast("時刻: 朝焼け 5:45"); break;
+                    case 2: timeWifi->setDebugTime(12.0f, 0.0f); showToast("時刻: 昼 12:00"); break;
+                    case 3: timeWifi->setDebugTime(17.5f, 0.0f); showToast("時刻: 夕焼け 17:30"); break;
+                    case 4: timeWifi->setDebugTime(18.5f, 0.0f); showToast("時刻: 薄暮 18:30"); break;
+                    case 5: timeWifi->setDebugTime(23.0f, 0.0f); showToast("時刻: 深夜 23:00"); break;
+                    case 6: timeWifi->setDebugTime(timeWifi->getHourFloat(), 0.8f); showToast("24時間早送り開始"); break;
+                    case 7: timeWifi->clearDebugTime(); showToast("実時刻に戻しました"); break;
                 }
-            } else {
+                if (!debugKeepOpen) modalMode = UI_NONE;
+                return true;
+            }
+        }
+        // Season & Snow bar (7 buttons)
+        int s2Y = bodyY + 90;
+        int sw = (cw - 6 * 10) / 7;
+        for (int i = 0; i < 7; ++i) {
+            if (hitRect(tx, ty, cx - 4 + i * (sw + 10), s2Y + 28, sw + 8, 54)) {
+                if (i < 5) {
+                    settings->seasonOverride = (uint8_t)i;
+                    settings->save();
+                    showToast(String("季節設定: ") + seasonLabelJa((SeasonType)i));
+                } else if (i == 5) {
+                    scene->setSnowLevel(0.0f); showToast("積雪を0%にリセット");
+                } else {
+                    scene->setSnowLevel(1.0f); showToast("積雪を100%に設定");
+                }
+                if (!debugKeepOpen && i < 5) modalMode = UI_NONE;
+                return true;
+            }
+        }
+        // Weather 2x5
+        int s3Y = bodyY + 182;
+        int ww = (cw - 4 * 12) / 5, wh = 56;
+        for (int i = 0; i < 10; ++i) {
+            int r = i / 5, c = i % 5;
+            if (hitRect(tx, ty, cx + c * (ww + 12) - 5, s3Y + 34 + r * (wh + 10) - 4, ww + 10, wh + 8)) {
+                scene->setWeather((WeatherType)i);
+                showToast(String("天気: ") + DBG_WEATHER[i].label);
+                if (!debugKeepOpen) modalMode = UI_NONE;
+                return true;
+            }
+        }
+        // Sky events 2x5
+        int s4Y = bodyY + 356;
+        for (int i = 0; i < 10; ++i) {
+            int r = i / 5, c = i % 5;
+            if (hitRect(tx, ty, cx + c * (ww + 12) - 5, s4Y + 34 + r * (wh + 10) - 4, ww + 10, wh + 8)) {
+                switch (i) {
+                    case 0: scene->triggerWindGust(2.1f); break;
+                    case 1: scene->spawnRainbow(); break;
+                    case 2: scene->spawnLightning(); break;
+                    case 3: scene->spawnCloud(false); break;
+                    case 4: scene->spawnCloud(true); break;
+                    case 5: scene->spawnMeteorShower(); break;
+                    case 6: scene->spawnShootingStar(); break;
+                    case 7: scene->spawnAurora(); break;
+                    case 8: scene->spawnConstellation(timeWifi->getMonth1Based(), timeWifi->getDayOfMonth()); break;
+                    case 9: scene->spawnFireflies(3 + (int)(esp_random() % 3)); break;
+                }
+                showToast(String("実行: ") + DBG_SKY[i].label);
+                if (!debugKeepOpen) modalMode = UI_NONE;
+                return true;
+            }
+        }
+    } else if (debugPage == 1) {
+        int fw = (cw - 4 * 12) / 5, fh = 64;
+        for (int i = 0; i < 10; ++i) {
+            int r = i / 5, c = i % 5;
+            if (hitRect(tx, ty, cx + c * (fw + 12) - 5, bodyY + 34 + r * (fh + 10) - 4, fw + 10, fh + 8)) {
+                switch (i) {
+                    case 0: scene->spawnHouseGroup("couple_walk"); break;
+                    case 1: scene->spawnHouseGroup("parent_child_walk"); break;
+                    case 2: scene->spawnHouseGroup("family_3"); break;
+                    case 3: scene->spawnCoupleKiss(); break;
+                    case 4: scene->setWeather(WEATHER_DRIZZLE); scene->spawnPuddleSplash(); break;
+                    case 5: scene->spawnFamilyJumpRope(); break;
+                    case 6: scene->spawnFamilyTag(); break;
+                    case 7: scene->spawnFamilySnowman(); break;
+                    case 8: {
+                        static uint8_t bMode = 0;
+                        if ((bMode++ & 1) == 0) {
+                            scene->setWeather(WEATHER_CLEAR);
+                            timeWifi->setDebugTime(10.0f, 0.0f);
+                            scene->triggerBalconyLaundry();
+                            showToast("晴れの2Fベランダ布団・洗濯干し!");
+                        } else {
+                            scene->spawnFamilyRadioTaiso();
+                            showToast("朝のラジオ体操!");
+                        }
+                        break;
+                    }
+                    case 9: scene->triggerWindowSilhouette(); scene->spawnBalconyVisit(); break;
+                }
+                showToast(String("実行: ") + DBG_FAMILY[i].label);
+                if (!debugKeepOpen) modalMode = UI_NONE;
+                return true;
+            }
+        }
+        int s2Y = bodyY + 194;
+        int rw4 = (cw - 3 * 12) / 4, rh3 = 66;
+        for (int i = 0; i < 12; ++i) {
+            int r = i / 4, c = i % 4;
+            if (hitRect(tx, ty, cx + c * (rw4 + 12) - 5, s2Y + 34 + r * (rh3 + 10) - 4, rw4 + 10, rh3 + 8)) {
+                switch (i) {
+                    case 0:
+                        scene->triggerSeasonalFestival(FEST_VALENTINE);
+                        showToast("バレンタインデー (チョコ贈呈!)", 2.2f);
+                        break;
+                    case 1:
+                        settings->seasonOverride = SEASON_SPRING;
+                        scene->triggerSeasonalFestival(FEST_HANAMI);
+                        showToast("春のお花見ピクニック!", 2.2f);
+                        break;
+                    case 2:
+                        settings->seasonOverride = SEASON_SPRING;
+                        scene->triggerSeasonalFestival(FEST_KOINOBORI);
+                        scene->triggerWindGust(1.4f);
+                        showToast("端午の節句・こいのぼり!", 2.2f);
+                        break;
+                    case 3:
+                        timeWifi->setDebugTime(21.5f, 0.0f);
+                        settings->seasonOverride = SEASON_SUMMER;
+                        scene->triggerSeasonalFestival(FEST_TANABATA);
+                        showToast("七夕・笹飾り＆天の川!", 2.2f);
+                        break;
+                    case 4:
+                        timeWifi->setDebugTime(19.5f, 0.0f);
+                        settings->seasonOverride = SEASON_AUTUMN;
+                        scene->triggerSeasonalFestival(FEST_HALLOWEEN);
+                        showToast("ハロウィン (カボチャ＆おばけ!)", 2.2f);
+                        break;
+                    case 5:
+                        timeWifi->setDebugTime(0.0f, 0.0f);
+                        settings->seasonOverride = SEASON_WINTER;
+                        scene->setSnowLevel(0.75f);
+                        scene->spawnSantaEvent();
+                        showToast("12/25 0:00 サンタクロース到来!", 2.5f);
+                        break;
+                    case 6:
+                        timeWifi->setDebugTime(7.5f, 0.0f);
+                        settings->seasonOverride = SEASON_WINTER;
+                        scene->triggerChristmasMorning();
+                        showToast("12/25 朝 プレゼントを開けて大喜び!", 2.5f);
+                        break;
+                    case 7: scene->spawnFireworksDisplay(); showToast("実行: 花火大会"); break;
+                    case 8: scene->spawnUfoEvent(false); showToast("実行: UFO (宇宙人と遊ぶ)"); break;
+                    case 9: scene->spawnUfoEvent(true); showToast("実行: UFO (連れ去り未遂)"); break;
+                    case 10: scene->spawnCircleSkywriting(); showToast("実行: 飛行機 (円を描く)"); break;
+                    case 11: {
+                        float h = timeWifi->getHourFloat();
+                        if (h < 6.0f || h >= 18.0f) scene->spawnNightAirplane();
+                        else scene->spawnAirplane();
+                        showToast("実行: 飛行機 (通過音付)");
+                        break;
+                    }
+                }
+                if (!debugKeepOpen) modalMode = UI_NONE;
+                return true;
+            }
+        }
+    } else if (debugPage == 2) {
+        int aw = (cw - 4 * 12) / 5, ah = 68;
+        for (int i = 0; i < 15; ++i) {
+            int r = i / 5, c = i % 5;
+            if (hitRect(tx, ty, cx + c * (aw + 12) - 5, bodyY + 36 + r * (ah + 12) - 5, aw + 10, ah + 10)) {
                 switch (i) {
                     case 0:  scene->spawnGroundAnimal(ANIMAL_CAT); break;
                     case 1:  scene->spawnGroundAnimal(ANIMAL_TANUKI); break;
                     case 2:  scene->spawnGroundAnimal(ANIMAL_FOX); break;
                     case 3:  scene->spawnGroundAnimal(ANIMAL_DOG); break;
-                    case 4:  scene->spawnGroundAnimal(ANIMAL_SHEEP); break;
-                    case 5:  scene->spawnGroundAnimal(ANIMAL_GOAT); break;
-                    case 6:  scene->spawnGroundAnimal(ANIMAL_HORSE); break;
-                    case 7:  scene->spawnAnimalFamily(ANIMAL_CHICKEN); break;
-                    case 8:  scene->spawnGroundAnimal(ANIMAL_BEAR); break;
-                    case 9:  scene->spawnGroundAnimal(ANIMAL_SQUIRREL); break;
-                    case 10: scene->spawnOwl(0); break;
-                    case 11: scene->spawnOwl(1); break;
-                    case 12: scene->spawnAnimalFamily(-1); break;
-                    case 13: scene->spawnAnimalPair(-1); break;
-                    case 14: scene->triggerWindowSilhouette(); break;
-                    case 15: scene->spawnInsect(INSECT_BUTTERFLY); break;
-                    case 16: scene->spawnInsect(INSECT_LADYBUG); break;
-                    case 17: scene->spawnInsect(INSECT_BEETLE); break;
-                    case 18: scene->spawnInsect(INSECT_STAG); break;
-                    case 19: scene->spawnInsect(INSECT_CICADA); break;
-                    case 20: scene->spawnInsect(INSECT_GRASSHOPPER); break;
-                    case 21: scene->spawnInsect(INSECT_CRICKET); break;
-                    case 22: scene->spawnInsect(INSECT_SUZUMUSHI); break;
-                    case 23: if (sound) sound->triggerSfx(SFX_OWL_HOOT, 1.0f); break;
-                    case 24: if (sound) sound->triggerSfx(SFX_HIGURASHI, 1.0f); break;
-                    case 25: if (sound) sound->triggerSfx(SFX_CICADA_DAY, 1.0f); break;
-                    case 26: if (sound) sound->triggerSfx(SFX_BIRD_CHIRP, 1.0f); break;
-                    case 27:
-                        if (sound) {
+                    case 4:  { static uint8_t sg = 0; scene->spawnGroundAnimal((sg++ & 1) ? ANIMAL_GOAT : ANIMAL_SHEEP); break; }
+                    case 5:  scene->spawnGroundAnimal(ANIMAL_HORSE); break;
+                    case 6:  scene->spawnAnimalFamily(ANIMAL_CHICKEN); break;
+                    case 7:  { static uint8_t bs = 0; scene->spawnGroundAnimal((bs++ & 1) ? ANIMAL_SQUIRREL : ANIMAL_BEAR); break; }
+                    case 8:  { static uint8_t fp = 0; if (fp++ & 1) scene->spawnAnimalPair(-1); else scene->spawnAnimalFamily(-1); break; }
+                    case 9:  scene->spawnBirdSpecies(BIRD_PIGEON, 3); break;
+                    case 10: scene->spawnBirdSpecies(BIRD_SPARROW, 4); break;
+                    case 11: scene->spawnBirdSpecies(BIRD_CROW, 3); break;
+                    case 12: scene->spawnBirdSpecies(BIRD_UGUISU, 2); break;
+                    case 13: scene->spawnBirdSpecies(BIRD_SWAN, 4); break;
+                    case 14: { static uint8_t ow = 0; scene->spawnOwl(ow++ & 1); break; }
+                }
+                showToast(String("出現: ") + DBG_ANIMALS[i].label);
+                if (!debugKeepOpen) modalMode = UI_NONE;
+                return true;
+            }
+        }
+        int s2Y = bodyY + 292;
+        int iw = (cw - 3 * 14) / 4, ih = 68;
+        for (int i = 0; i < 8; ++i) {
+            int r = i / 4, c = i % 4;
+            if (hitRect(tx, ty, cx + c * (iw + 14) - 6, s2Y + 36 + r * (ih + 12) - 5, iw + 12, ih + 10)) {
+                scene->spawnInsect((InsectType)i);
+                showToast(String("出現: ") + DBG_INSECTS[i].label);
+                if (!debugKeepOpen) modalMode = UI_NONE;
+                return true;
+            }
+        }
+    } else {
+        int sw = (cw - 3 * 14) / 4, sh = 76;
+        for (int i = 0; i < 8; ++i) {
+            int r = i / 4, c = i % 4;
+            if (hitRect(tx, ty, cx + c * (sw + 14) - 6, bodyY + 38 + r * (sh + 14) - 6, sw + 12, sh + 12)) {
+                if (sound) {
+                    switch (i) {
+                        case 0: sound->triggerSfx(SFX_UGUISU_CALL, 1.0f); showToast("音: ウグイス (ホーホケキョ!)"); break;
+                        case 1: {
+                            static uint8_t bc = 0;
+                            uint8_t m = bc++ % 3;
+                            if (m == 0) { sound->triggerSfx(SFX_CROW_CAW, 1.0f); showToast("音: カラス (カーカー)"); }
+                            else if (m == 1) { sound->triggerSfx(SFX_SPARROW_CHIRP, 1.0f); showToast("音: スズメ (チュンチュン)"); }
+                            else { sound->triggerSfx(SFX_PIGEON_COO, 1.0f); showToast("音: ハト (ポッポー)"); }
+                            break;
+                        }
+                        case 2: {
+                            static uint8_t so = 0;
+                            bool isSw = ((so++ & 1) == 0);
+                            sound->triggerSfx(isSw ? SFX_SWAN_CALL : SFX_OWL_HOOT, 1.0f);
+                            showToast(isSw ? "音: 白鳥" : "音: フクロウ");
+                            break;
+                        }
+                        case 3: sound->triggerSfx(SFX_SANTA_BELLS, 1.0f); showToast("音: サンタの鈴"); break;
+                        case 4: {
+                            static uint8_t ci = 0;
+                            bool isHig = ((ci++ & 1) == 0);
+                            sound->triggerSfx(isHig ? SFX_HIGURASHI : SFX_CICADA_DAY, 1.0f);
+                            showToast(isHig ? "音: ひぐらし" : "音: セミ (昼)");
+                            break;
+                        }
+                        case 5: {
+                            static uint8_t insIdx = 0;
+                            bool isSuzu = ((insIdx++ & 1U) == 0);
+                            sound->triggerSfx(isSuzu ? SFX_SUZUMUSHI : SFX_CRICKET, 1.0f);
+                            showToast(isSuzu ? "虫の声: すずむし" : "虫の声: コオロギ", 1.6f);
+                            break;
+                        }
+                        case 6: {
                             static uint8_t aIdx = 0;
                             static const SoundEffectId ASFX[9] = {
                                 SFX_CAT_MEOW, SFX_DOG_BARK, SFX_FOX_YIP, SFX_TANUKI,
@@ -1607,26 +1813,21 @@ bool UiManager::handleDebugTouch(int tx, int ty) {
                             sound->triggerSfx(ASFX[aIdx % 9], 1.0f);
                             showToast(String("動物の声: ") + ANAMES[aIdx % 9], 1.6f);
                             aIdx++;
-                            if (!debugKeepOpen) modalMode = UI_NONE;
-                            return true;
+                            break;
                         }
-                        break;
-                    case 28: scene->spawnFamilyRadioTaiso(); break;
-                    case 29:
-                        if (sound) {
-                            static uint8_t insIdx = 0;
-                            bool isSuzu = ((insIdx++ & 1U) == 0);
-                            sound->triggerSfx(isSuzu ? SFX_SUZUMUSHI : SFX_CRICKET, 1.0f);
-                            showToast(isSuzu ? "虫の声: すずむし" : "虫の声: コオロギ", 1.6f);
-                            if (!debugKeepOpen) modalMode = UI_NONE;
-                            return true;
+                        case 7: {
+                            static uint8_t fxIdx = 0;
+                            uint8_t m = fxIdx++ % 3;
+                            if (m == 0) { sound->triggerSfx(SFX_PUDDLE_SPLASH, 1.0f); showToast("音: 水たまりチャポン!"); }
+                            else if (m == 1) { sound->triggerSfx(SFX_FIREWORK_BOOM, 1.0f); showToast("音: 花火"); }
+                            else { sound->triggerSfx(SFX_THUNDER, 1.0f); showToast("音: 雷"); }
+                            break;
                         }
-                        break;
+                    }
                 }
+                if (!debugKeepOpen) modalMode = UI_NONE;
+                return true;
             }
-            showToast(String("実行: ") + evList[i].label, 1.5f);
-            if (!debugKeepOpen) modalMode = UI_NONE;
-            return true;
         }
     }
     return false;
@@ -1645,11 +1846,14 @@ bool UiManager::handleSettingsTouch(int tx, int ty, bool isDragging) {
                 float f = constrain((float)(tx - (cx + 256)) / (float)(cw - 278), 0.0f, 1.0f);
                 settings->brightness = slider01ToBri(f, 255);
                 M5.Display.setBrightness(settings->brightness);
+                if (settings->brightness == 1) ledcWrite(22, 1);
+                pendingSliderSave = true;
                 return true;
             }
             if (hitRect(tx, ty, cx + 332, cy + 136, cw - 344, 56)) {
                 float f = constrain((float)(tx - (cx + 344)) / (float)(cw - 366), 0.0f, 1.0f);
                 settings->nightBrightness = slider01ToBri(f, 180);
+                pendingSliderSave = true;
                 return true;
             }
             int y2 = cy + 222;
@@ -1657,6 +1861,7 @@ bool UiManager::handleSettingsTouch(int tx, int ty, bool isDragging) {
                 float f = constrain((float)(tx - (cx + 344)) / (float)(cw - 366), 0.0f, 1.0f);
                 settings->soundVolume = (uint8_t)constrain((int)roundf(f * 100.0f), 0, 100);
                 if (settings->soundVolume > 0) settings->soundEnabled = true;
+                pendingSliderSave = true;
                 return true;
             }
         }
@@ -1770,21 +1975,30 @@ bool UiManager::handleSettingsTouch(int tx, int ty, bool isDragging) {
             float f = constrain((float)(tx - (cx + 256)) / (float)(cw - 278), 0.0f, 1.0f);
             settings->brightness = slider01ToBri(f, 255);
             M5.Display.setBrightness(settings->brightness);
+            if (settings->brightness == 1) ledcWrite(22, 1);
+            settings->save();
+            settingsChanged = true;
             return true;
         }
         if (hitRect(tx, ty, cx + 8, cy + 108, 324, 88)) {
             settings->nightAutoDim = !settings->nightAutoDim;
+            settings->save();
+            settingsChanged = true;
             return true;
         }
         if (hitRect(tx, ty, cx + 332, cy + 114, cw - 340, 82)) {
             float f = constrain((float)(tx - (cx + 344)) / (float)(cw - 366), 0.0f, 1.0f);
             settings->nightBrightness = slider01ToBri(f, 180);
+            settings->save();
+            settingsChanged = true;
             return true;
         }
         int y2 = cy + 222;
         if (hitRect(tx, ty, cx + 8, y2 + 52, 324, 86)) {
             settings->soundEnabled = !settings->soundEnabled;
             if (settings->soundEnabled && settings->soundVolume == 0) settings->soundVolume = 50;
+            settings->save();
+            settingsChanged = true;
             if (settings->soundEnabled && sound) sound->triggerSfx(SFX_BIRD_CHIRP, 0.7f);
             return true;
         }
@@ -1792,24 +2006,31 @@ bool UiManager::handleSettingsTouch(int tx, int ty, bool isDragging) {
             float f = constrain((float)(tx - (cx + 344)) / (float)(cw - 366), 0.0f, 1.0f);
             settings->soundVolume = (uint8_t)constrain((int)roundf(f * 100.0f), 0, 100);
             if (settings->soundVolume > 0) settings->soundEnabled = true;
+            settings->save();
+            settingsChanged = true;
             if (sound && settings->soundEnabled) sound->triggerSfx(SFX_TAG_POP, 0.75f);
             return true;
         }
         int y3 = cy + 386, halfW = (cw - 44) / 2;
         if (hitRect(tx, ty, cx + 8, y3 + 50, halfW + 14, 86)) {
             settings->autoLightSensor = !settings->autoLightSensor;
+            settings->save();
             settingsChanged = true;
             showToast(settings->autoLightSensor ? "外付照度センサー(Port.A DLight)を有効化" : "外付照度センサーをOFFにしました");
             return true;
         }
         if (hitRect(tx, ty, cx + 22 + halfW, y3 + 50, halfW + 14, 86)) {
             settings->lowBatteryEco = !settings->lowBatteryEco;
+            settings->save();
+            settingsChanged = true;
             return true;
         }
         if (hitRect(tx, ty, cx + 8, y3 + 144, halfW + 14, 84)) {
             int seg = constrain((tx - (cx + 16)) * 4 / halfW, 0, 3);
             static const uint16_t IDLE_VALS[4] = { 0, 1, 5, 15 };
             settings->idleDimMinutes = IDLE_VALS[seg];
+            settings->save();
+            settingsChanged = true;
             return true;
         }
     } else if (settingsTab == TAB_WIFI) {

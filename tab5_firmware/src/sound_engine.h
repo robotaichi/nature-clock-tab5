@@ -34,7 +34,17 @@ enum SoundEffectId : uint8_t {
     SFX_CICADA_DAY,
     SFX_RADIO_TAISO,
     SFX_SUZUMUSHI,
-    SFX_CRICKET
+    SFX_CRICKET,
+    SFX_SANTA_BELLS,
+    SFX_UMBRELLA_SHAKE,
+    SFX_CROW_CAW,
+    SFX_SPARROW_CHIRP,
+    SFX_UGUISU_CALL,
+    SFX_SWAN_CALL,
+    SFX_PUDDLE_SPLASH,
+    SFX_ANIMAL_STARTLE,
+    SFX_PIGEON_COO,
+    SFX_DOOR_KNOCK
 };
 
 struct AmbientAudioState {
@@ -150,10 +160,12 @@ private:
     float smUmbRain = 0.0f, smInsect = 0.0f, smPlane = 0.0f, smUfoBeam = 0.0f, smMaster = 0.0f;
     float lfoPhase = 0.0f;
     float insectPhase1 = 0.0f, insectPhase2 = 0.0f, insectEnvPhase = 0.0f;
-    float autoCallTimerOwl = 14.0f;
+    float autoCallTimerOwl = 38.0f;
     float autoCallTimerHigurashi = 4.0f;
     float autoCallTimerBird = 9.0f;
     float autoCallTimerInsect = 2.5f;
+    float planeTurbineLp = 0.0f;
+    float planeTurbineBp = 0.0f;
 
     SynthVoice voices[MAX_VOICES];
 

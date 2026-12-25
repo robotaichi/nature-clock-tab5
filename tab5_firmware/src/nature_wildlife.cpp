@@ -86,9 +86,16 @@ void NatureScene::spawnGroundAnimal(int typeOverride) {
     a.isBaby = (at == ANIMAL_CHICK);
     a.direction = (frand() < 0.5f) ? 1 : -1;
     a.faceDir = (float)a.direction;
-    a.scale = baseScaleForAnimal(at) * S;
+    // 2.5D depth wandering + personality (shy wildlife flees humans; friendly pets enjoy petting!)
+    a.baseScale = baseScaleForAnimal(at);
     a.x = (a.direction == 1) ? -55.0f * S : (float)W + 55.0f * S;
-    a.y = frand(H * 0.73f, H * 0.87f);
+    a.y = frand(H * 0.70f, H * 0.86f);
+    a.targetY = frand(H * 0.69f, H * 0.87f);
+    a.depthTimer = frand(1.5f, 4.0f);
+    float depthFrac = constrain((a.y - H * 0.68f) / fmaxf(1.0f, H * 0.20f), 0.0f, 1.0f);
+    a.scale = a.baseScale * (0.78f + 0.38f * depthFrac) * S;
+    a.isShy = (at == ANIMAL_FOX || at == ANIMAL_TANUKI || at == ANIMAL_SQUIRREL || at == ANIMAL_BEAR ||
+               at == ANIMAL_CHICKEN || at == ANIMAL_CHICK || (at == ANIMAL_CAT && frand() < 0.35f));
     a.baseSpeed = ((at == ANIMAL_HORSE) ? frand(52.0f, 74.0f)
                  : ((at == ANIMAL_SQUIRREL) ? frand(48.0f, 68.0f)
                  : ((at == ANIMAL_BEAR) ? frand(24.0f, 36.0f) : frand(30.0f, 50.0f)))) * S;
@@ -136,9 +143,12 @@ void NatureScene::spawnAnimalFamily(int typeOverride) {
     parent.isBaby = false;
     parent.direction = dir;
     parent.faceDir = (float)dir;
-    parent.scale = baseScaleForAnimal(at) * S;
+    parent.baseScale = baseScaleForAnimal(at);
+    parent.scale = parent.baseScale * S;
     parent.x = startX;
     parent.y = baseY;
+    parent.targetY = frand(H * 0.69f, H * 0.87f);
+    parent.isShy = (at == ANIMAL_FOX || at == ANIMAL_TANUKI || at == ANIMAL_SQUIRREL || at == ANIMAL_BEAR || at == ANIMAL_CHICKEN);
     parent.baseSpeed = spd;
     parent.animTime = frand(0, 6.28f);
     parent.walkBlend = 1.0f;
@@ -168,9 +178,12 @@ void NatureScene::spawnAnimalFamily(int typeOverride) {
         }
         b.direction = dir;
         b.faceDir = (float)dir;
-        b.scale = (at == ANIMAL_CHICKEN ? baseScaleForAnimal(ANIMAL_CHICK) : baseScaleForAnimal(at) * 0.64f) * S;
+        b.baseScale = (at == ANIMAL_CHICKEN ? baseScaleForAnimal(ANIMAL_CHICK) : baseScaleForAnimal(at) * 0.64f);
+        b.scale = b.baseScale * S;
         b.x = startX - dir * b.followOffset * (float)(k + 1);
-        b.y = constrain(baseY + frand(-4.0f, 6.0f) * S, H * 0.72f, H * 0.88f);
+        b.y = constrain(baseY + frand(-4.0f, 6.0f) * S, H * 0.70f, H * 0.88f);
+        b.targetY = b.y;
+        b.isShy = parent.isShy;
         b.baseSpeed = spd * 1.08f;
         b.animTime = frand(0, 6.28f);
         b.walkBlend = 1.0f;
@@ -209,9 +222,12 @@ void NatureScene::spawnAnimalPair(int typeOverride) {
     m.isBaby = false;
     m.direction = dir;
     m.faceDir = (float)dir;
-    m.scale = baseScaleForAnimal(at) * S;
+    m.baseScale = baseScaleForAnimal(at);
+    m.scale = m.baseScale * S;
     m.x = (dir == 1) ? -48.0f * S : (float)W + 48.0f * S;
     m.y = y;
+    m.targetY = frand(H * 0.69f, H * 0.87f);
+    m.isShy = (at == ANIMAL_FOX || at == ANIMAL_TANUKI || at == ANIMAL_SQUIRREL || at == ANIMAL_BEAR);
     m.baseSpeed = spd;
     m.animTime = frand(0, 6.28f);
     m.tailPhase = frand(0, 6.28f);
@@ -223,7 +239,8 @@ void NatureScene::spawnAnimalPair(int typeOverride) {
     f.variant = (uint8_t)((m.variant + 1) % 6);
     f.catColor = (CatColor)((m.catColor + 1) % 3);
     f.isFemale = true;
-    f.scale = baseScaleForAnimal(at) * 0.92f * S;
+    f.baseScale = baseScaleForAnimal(at) * 0.92f;
+    f.scale = f.baseScale * S;
     // Female approaches slightly behind or from the opposite side so they meet in the meadow!
     bool fromOpposite = (frand() < 0.55f);
     if (fromOpposite) {
@@ -266,7 +283,7 @@ void NatureScene::spawnOwl(int modeOverride) {
         owl.maxLife = 24.0f;
     } else {
         // Perched cozily on an outer bough of the big tree!
-        owl.x = W * 0.90f - 26.0f * S;
+        owl.x = W * 0.91f - 26.0f * S;
         owl.y = H * 0.60f - 34.0f * S;
         owl.vx = 0.0f;
         owl.vy = 0.0f;
@@ -339,7 +356,7 @@ void NatureScene::spawnInsect(int typeOverride) {
         case INSECT_BEETLE:
         case INSECT_STAG:
             // Perched on the big tree trunk (occasionally flies briefly!)
-            ins.x = W * 0.90f + frand(-7.0f, 7.0f) * S;
+            ins.x = W * 0.91f + frand(-7.0f, 7.0f) * S;
             ins.y = H * 0.60f + frand(-4.0f, 18.0f) * S;
             ins.baseY = ins.y;
             ins.vx = 0.0f;
@@ -347,7 +364,7 @@ void NatureScene::spawnInsect(int typeOverride) {
             ins.state = 1; // crawling on tree trunk!
             break;
         case INSECT_CICADA:
-            ins.x = W * 0.90f + frand(-6.0f, 6.0f) * S;
+            ins.x = W * 0.91f + frand(-6.0f, 6.0f) * S;
             ins.y = H * 0.60f + frand(-10.0f, 12.0f) * S;
             ins.baseY = ins.y;
             ins.state = 1;
@@ -406,26 +423,26 @@ void NatureScene::spawnUfoEvent(bool abductionScare) {
         // Parent stands directly under the UFO beam (almost abducted!) while Child watches & reacts beside them!
         first.style = pStyle;
         first.isChild = false;
-        first.scale = (pStyle == STYLE_MOM ? 1.96f : 2.12f) * s;
+        first.scale = (pStyle == STYLE_MOM ? 1.66f : 1.78f) * s;
         first.targetX = ufo.hoverX;
         first.exitDelay = 0.70f;
 
         second.style = STYLE_CHILD;
         second.isChild = true;
-        second.scale = 1.50f * s;
+        second.scale = 1.28f * s;
         second.targetX = ufo.hoverX + 38.0f * s;
         second.exitDelay = 1.15f;
     } else {
         // Child rushes out eagerly right beside the Alien, with Parent coming out right behind!
         first.style = STYLE_CHILD;
         first.isChild = true;
-        first.scale = 1.50f * s;
+        first.scale = 1.28f * s;
         first.targetX = ufo.hoverX + 26.0f * s;
         first.exitDelay = 0.70f;
 
         second.style = pStyle;
         second.isChild = false;
-        second.scale = (pStyle == STYLE_MOM ? 1.96f : 2.12f) * s;
+        second.scale = (pStyle == STYLE_MOM ? 1.66f : 1.78f) * s;
         second.targetX = ufo.hoverX + 52.0f * s;
         second.exitDelay = 1.15f;
     }
@@ -484,14 +501,14 @@ void NatureScene::spawnFamilySnowman() {
     // Child walks to left snow-rolling start; Parent walks to right snow-rolling start!
     ResidentEnt child;
     child.style = STYLE_CHILD; child.isChild = true; child.action = RES_ACT_BUILD_SNOWMAN;
-    child.scale = 1.48f * S; child.doorStepX = house.x; child.insideX = house.x + 7.5f * house.scale;
+    child.scale = 1.28f * S; child.doorStepX = house.x; child.insideX = house.x + 7.5f * house.scale;
     child.x = child.insideX; child.baseY = house.y; child.y = house.y;
     child.targetX = spotX - 66.0f * S;
     child.state = 0; child.exitDelay = 0.0f; child.facingLeft = true; child.faceDir = -1.0f;
 
     ResidentEnt parent;
     parent.style = pStyle; parent.isChild = false; parent.action = RES_ACT_BUILD_SNOWMAN;
-    parent.scale = (pStyle == STYLE_MOM ? 1.96f : 2.12f) * S;
+    parent.scale = (pStyle == STYLE_MOM ? 1.66f : 1.78f) * S;
     parent.doorStepX = house.x; parent.insideX = house.x + 7.5f * house.scale;
     parent.x = parent.insideX; parent.baseY = house.y; parent.y = house.y;
     parent.targetX = spotX + 74.0f * S;
@@ -1452,5 +1469,394 @@ void NatureScene::drawUfoAndAlien(uint16_t* fb) {
         float lx = ux + cosf(ang) * 34.0f * s;
         float ly = uy + 2.5f * s + sinf(ang) * 4.5f * s + cosf(ang) * sinf(ufo.tilt) * 34.0f * s;
         fillCircleBlend(fb, W, H, lx, ly, 3.0f * s, RIM_COLS[i & 3], 0.98f);
+    }
+}
+
+// =========================================================================
+// 🎄 CHRISTMAS EVE MIDNIGHT RARE EVENT (12/25 0:00)
+// Santa Claus rides his Reindeer Sleigh, lands on the roof, climbs DOWN
+// the chimney, places Christmas presents inside, climbs BACK UP, boards
+// the sleigh, and flies away across the starry winter night sky!
+// =========================================================================
+void NatureScene::spawnSantaEvent() {
+    ufo.active = false;
+    house.residents.clear();
+    house.christmasMorningDebug = false;
+    house.christmasMorningActive = false;
+
+    santa.active = true;
+    santa.phase = 0;
+    santa.timer = 0.0f;
+    santa.sleighX = -140.0f * S;
+    santa.sleighY = H * 0.16f;
+    santa.sleighAngle = 0.05f;
+    santa.santaVisible = false;
+    santa.santaInHouse = false;
+    santa.giftSackFull = true;
+    santa.reindeerPhase = 0.0f;
+    santa.bellTimer = 0.2f;
+    santa.sparkleAccum = 0.0f;
+    santa.sparkles.clear();
+    if (sound) sound->triggerSfx(SFX_SANTA_BELLS, 0.90f);
+}
+
+void NatureScene::triggerChristmasMorning() {
+    santa.active = false;
+    house.residents.clear();
+    house.christmasPresentsPlaced = true;
+    house.christmasMorningActive = true;
+    house.christmasMorningDebug = true;
+    house.christmasMorningTime = 0.0f;
+    house.isLightsOn = true;
+    if (snowLevel < 0.55f) snowLevel = 0.65f;
+    if (sound) sound->triggerSfx(SFX_SANTA_BELLS, 0.72f);
+}
+
+void NatureScene::updateSantaEvent(float dt) {
+    if (!santa.active) return;
+
+    santa.timer += dt;
+    santa.reindeerPhase += dt * ((santa.phase == 0 || santa.phase == 7) ? 10.5f : 2.2f);
+
+    float hs = house.scale;
+    float roofLandX = house.x - 16.0f * hs;
+    float roofLandY = house.y - 115.0f * hs;
+    float chimX = house.x + 24.0f * hs;
+    float chimTopY = house.y - 107.0f * hs;
+
+    auto emitSparkle = [&](float sx, float sy, int cnt) {
+        static const uint16_t COLS[3] = {
+            rgb565(255, 232, 110), rgb565(255, 250, 215), rgb565(255, 172, 196)
+        };
+        for (int k = 0; k < cnt && santa.sparkles.size() < 48; ++k) {
+            SantaSparkle sp;
+            sp.x = sx + frand(-10.0f, 10.0f) * S;
+            sp.y = sy + frand(-6.0f, 6.0f) * S;
+            sp.vx = frand(-28.0f, 10.0f) * S;
+            sp.vy = frand(-14.0f, 22.0f) * S;
+            sp.life = 0.0f;
+            sp.maxLife = frand(0.65f, 1.35f);
+            sp.size = frand(1.4f, 2.8f) * S;
+            sp.col = COLS[esp_random() % 3];
+            santa.sparkles.push_back(sp);
+        }
+    };
+
+    switch (santa.phase) {
+        case 0: { // Swoop gracefully from upper-left sky down toward the roof! (5.4s)
+            float u = constrain(santa.timer / 5.4f, 0.0f, 1.0f);
+            float ease = u * u * (3.0f - 2.0f * u);
+            float startX = -140.0f * S, startY = H * 0.15f;
+            santa.sleighX = startX + (roofLandX - startX) * ease;
+            // Graceful soaring arc dipping down onto the snowy roof
+            float arcLift = sinf(u * 3.1415926f) * 32.0f * S;
+            santa.sleighY = startY + (roofLandY - startY) * ease - arcLift;
+            santa.sleighAngle = (u < 0.78f) ? (0.14f * (1.0f - u * 0.5f)) : (0.08f * (1.0f - (u - 0.78f) / 0.22f));
+            santa.santaVisible = false;
+            santa.santaInHouse = false;
+
+            santa.sparkleAccum += dt;
+            if (santa.sparkleAccum >= 0.055f) {
+                santa.sparkleAccum = 0.0f;
+                emitSparkle(santa.sleighX - 18.0f * S, santa.sleighY + 6.0f * S, 2);
+            }
+            santa.bellTimer -= dt;
+            if (santa.bellTimer <= 0.0f) {
+                santa.bellTimer = 2.1f;
+                if (sound) sound->triggerSfx(SFX_SANTA_BELLS, 0.85f);
+            }
+            if (u >= 1.0f) {
+                santa.phase = 1;
+                santa.timer = 0.0f;
+                emitSparkle(roofLandX, roofLandY + 4.0f * S, 6);
+            }
+            break;
+        }
+        case 1: { // Settle calmly on the roof (1.4s)
+            santa.sleighX = roofLandX;
+            santa.sleighY = roofLandY;
+            santa.sleighAngle = 0.0f;
+            if (santa.timer >= 1.4f) {
+                santa.phase = 2;
+                santa.timer = 0.0f;
+                santa.santaVisible = true;
+                santa.santaX = roofLandX + 6.0f * S;
+                santa.santaY = roofLandY + 2.0f * S;
+                santa.santaClipY = 9999.0f;
+            }
+            break;
+        }
+        case 2: { // Santa hops out of the sleigh & walks across the roof to the chimney! (2.1s)
+            float u = constrain(santa.timer / 2.1f, 0.0f, 1.0f);
+            float sx0 = roofLandX + 6.0f * S, sy0 = roofLandY + 2.0f * S;
+            santa.santaX = sx0 + (chimX - sx0) * u;
+            float hop = fabsf(sinf(u * 3.1415926f * 5.0f)) * 3.0f * S;
+            santa.santaY = sy0 + (chimTopY - sy0) * u - hop;
+            santa.santaClipY = 9999.0f;
+            if (u >= 1.0f) {
+                santa.phase = 3;
+                santa.timer = 0.0f;
+                emitSparkle(chimX, chimTopY, 5);
+            }
+            break;
+        }
+        case 3: { // Santa shimmies DOWN into the chimney with his big gift sack! (2.3s)
+            float u = constrain(santa.timer / 2.3f, 0.0f, 1.0f);
+            float shimmy = sinf(u * 18.0f) * 1.4f * S * (1.0f - u);
+            santa.santaX = chimX + shimmy;
+            santa.santaY = chimTopY + u * 29.0f * S;
+            santa.santaClipY = chimTopY + 1.0f * S;
+            if (u >= 1.0f) {
+                santa.phase = 4;
+                santa.timer = 0.0f;
+                santa.santaVisible = false;
+                santa.santaInHouse = true;
+                house.isLightsOn = true;
+            }
+            break;
+        }
+        case 4: { // Inside the house placing Christmas presents! (3.8s — visible through lit window!)
+            santa.santaVisible = false;
+            santa.santaInHouse = true;
+            if (santa.timer >= 1.7f && !house.christmasPresentsPlaced) {
+                house.christmasPresentsPlaced = true;
+                if (sound) sound->triggerSfx(SFX_TAG_POP, 0.65f);
+            }
+            if (santa.timer >= 3.8f) {
+                santa.phase = 5;
+                santa.timer = 0.0f;
+                santa.santaInHouse = false;
+                santa.santaVisible = true;
+                santa.giftSackFull = false; // Gifts delivered!
+                santa.santaX = chimX;
+                santa.santaY = chimTopY + 29.0f * S;
+                santa.santaClipY = chimTopY + 1.0f * S;
+                emitSparkle(chimX, chimTopY, 6);
+            }
+            break;
+        }
+        case 5: { // Santa climbs BACK UP out of the chimney! (2.3s)
+            float u = constrain(santa.timer / 2.3f, 0.0f, 1.0f);
+            float shimmy = sinf(u * 16.0f) * 1.2f * S * (1.0f - u);
+            santa.santaX = chimX + shimmy;
+            santa.santaY = chimTopY + (1.0f - u) * 29.0f * S;
+            santa.santaClipY = chimTopY + 1.0f * S;
+            if (u >= 1.0f) {
+                santa.phase = 6;
+                santa.timer = 0.0f;
+                santa.santaClipY = 9999.0f;
+            }
+            break;
+        }
+        case 6: { // Santa walks back from chimney & hops into his sleigh! (2.0s)
+            float u = constrain(santa.timer / 2.0f, 0.0f, 1.0f);
+            float tx = roofLandX + 6.0f * S, ty = roofLandY + 2.0f * S;
+            santa.santaX = chimX + (tx - chimX) * u;
+            float hop = fabsf(sinf(u * 3.1415926f * 5.0f)) * 3.0f * S;
+            santa.santaY = chimTopY + (ty - chimTopY) * u - hop;
+            if (u >= 1.0f) {
+                santa.phase = 7;
+                santa.timer = 0.0f;
+                santa.santaVisible = false;
+                if (sound) sound->triggerSfx(SFX_SANTA_BELLS, 0.95f);
+                emitSparkle(roofLandX, roofLandY, 10);
+            }
+            break;
+        }
+        case 7: { // Reindeer & Sleigh soar diagonally UP & AWAY into the starry night sky! (5.6s)
+            float u = constrain(santa.timer / 5.6f, 0.0f, 1.0f);
+            float ease = u * u * (2.2f - 1.2f * u);
+            float endX = (float)W + 220.0f * S;
+            float endY = -55.0f * S;
+            santa.sleighX = roofLandX + (endX - roofLandX) * ease;
+            santa.sleighY = roofLandY + (endY - roofLandY) * ease - sinf(u * 3.1415926f) * 22.0f * S;
+            santa.sleighAngle = -0.24f * constrain(u * 2.2f, 0.0f, 1.0f);
+
+            santa.sparkleAccum += dt;
+            if (santa.sparkleAccum >= 0.045f) {
+                santa.sparkleAccum = 0.0f;
+                emitSparkle(santa.sleighX - 20.0f * S, santa.sleighY + 6.0f * S, 2);
+            }
+            santa.bellTimer -= dt;
+            if (santa.bellTimer <= 0.0f && u < 0.72f) {
+                santa.bellTimer = 2.0f;
+                if (sound) sound->triggerSfx(SFX_SANTA_BELLS, 0.80f * (1.0f - u * 0.5f));
+            }
+            if (u >= 1.0f) {
+                santa.active = false;
+            }
+            break;
+        }
+    }
+
+    for (auto& sp : santa.sparkles) {
+        sp.life += dt;
+        sp.x += sp.vx * dt;
+        sp.y += sp.vy * dt;
+        sp.vy += 12.0f * S * dt;
+    }
+    santa.sparkles.erase(std::remove_if(santa.sparkles.begin(), santa.sparkles.end(),
+        [](const SantaSparkle& p){ return p.life >= p.maxLife; }), santa.sparkles.end());
+}
+
+void NatureScene::drawSantaEvent(uint16_t* fb) {
+    if (!santa.active) return;
+
+    // 1. Magical golden stardust sparkles
+    for (const auto& sp : santa.sparkles) {
+        float a = constrain(1.0f - sp.life / sp.maxLife, 0.0f, 1.0f);
+        fillGlowAdd(fb, W, H, sp.x, sp.y, sp.size * 3.2f, 255, 224, 110, a * 0.45f);
+        fillCircleBlend(fb, W, H, sp.x, sp.y, sp.size, sp.col, a * 0.95f);
+    }
+
+    float s = S * 1.18f;
+    float sx = santa.sleighX, sy = santa.sleighY;
+    float ang = santa.sleighAngle;
+    float ca = cosf(ang), sa = sinf(ang);
+    auto xf = [&](float lx, float ly, float& ox, float& oy) {
+        ox = sx + lx * ca - ly * sa;
+        oy = sy + lx * sa + ly * ca;
+    };
+
+    // Palette
+    uint16_t redCoat   = rgb565(222, 34, 42);
+    uint16_t redDark   = rgb565(168, 22, 30);
+    uint16_t goldCol   = rgb565(246, 206, 78);
+    uint16_t whiteFur  = rgb565(250, 250, 255);
+    uint16_t skinCol   = rgb565(252, 212, 182);
+    uint16_t deerBrown = rgb565(142, 92, 54);
+    uint16_t deerDark  = rgb565( 96, 58, 32);
+    uint16_t deerBelly = rgb565(212, 182, 144);
+    uint16_t sackCol   = rgb565(238, 232, 218);
+
+    bool inAir = (santa.phase == 0 || santa.phase == 7);
+
+    // 2. Reindeer Team (2 reindeer pulling ahead to the right; lead Rudolph has a glowing red nose!)
+    float reinAttachX, reinAttachY;
+    xf(16.0f * s, -4.0f * s, reinAttachX, reinAttachY);
+    for (int ri = 0; ri < 2; ++ri) {
+        bool isRudolph = (ri == 1);
+        float rxOff = (ri == 0 ? 44.0f : 76.0f) * s;
+        float bob = inAir ? (sinf(santa.reindeerPhase + ri * 1.4f) * 3.8f * s) : (sinf(santa.reindeerPhase + ri) * 0.6f * s);
+        float ryOff = (inAir ? -5.0f * ri : 0.0f) * s + bob;
+        float dx, dy;
+        xf(rxOff, ryOff, dx, dy);
+
+        // Glowing golden harness rein connecting sleigh to reindeer!
+        drawLineBlend(fb, W, H, reinAttachX, reinAttachY, dx + 2.0f * s, dy - 6.0f * s, goldCol, 0.80f, fmaxf(1.0f, 1.1f * s));
+
+        // Galloping legs
+        float legSwing = inAir ? sinf(santa.reindeerPhase + ri * 1.5f) * 5.2f * s : 0.0f;
+        drawLineBlend(fb, W, H, dx - 6.0f * s, dy - 1.0f * s, dx - 9.0f * s - legSwing, dy + 7.5f * s, deerDark, 1.0f, fmaxf(1.3f, 1.6f * s));
+        drawLineBlend(fb, W, H, dx + 6.0f * s, dy - 1.0f * s, dx + 9.0f * s + legSwing, dy + 7.5f * s, deerDark, 1.0f, fmaxf(1.3f, 1.6f * s));
+        drawLineBlend(fb, W, H, dx - 4.0f * s, dy - 1.0f * s, dx - 6.0f * s + legSwing * 0.8f, dy + 7.8f * s, deerBrown, 1.0f, fmaxf(1.3f, 1.6f * s));
+        drawLineBlend(fb, W, H, dx + 5.0f * s, dy - 1.0f * s, dx + 8.0f * s - legSwing * 0.8f, dy + 7.8f * s, deerBrown, 1.0f, fmaxf(1.3f, 1.6f * s));
+
+        // Body + cream belly + cute white tail
+        fillEllipseRot(fb, W, H, dx, dy - 3.5f * s, 9.2f * s, 4.4f * s, ang * 0.6f, deerBrown, 1.0f);
+        fillEllipseRot(fb, W, H, dx, dy - 1.8f * s, 5.8f * s, 2.0f * s, ang * 0.6f, deerBelly, 0.9f);
+        fillCircleBlend(fb, W, H, dx - 9.2f * s, dy - 5.2f * s, 1.7f * s, whiteFur, 0.95f);
+
+        // Neck + festive red collar + head + branching antlers
+        drawLineBlend(fb, W, H, dx + 6.5f * s, dy - 5.2f * s, dx + 10.5f * s, dy - 11.2f * s, deerBrown, 1.0f, fmaxf(2.2f, 3.2f * s));
+        drawLineBlend(fb, W, H, dx + 6.0f * s, dy - 6.5f * s, dx + 9.5f * s, dy - 6.0f * s, redCoat, 1.0f, fmaxf(1.4f, 1.8f * s));
+        fillEllipseRot(fb, W, H, dx + 12.2f * s, dy - 11.8f * s, 4.2f * s, 2.7f * s, 0.1f, deerBrown, 1.0f);
+        // Antlers
+        drawLineBlend(fb, W, H, dx + 10.2f * s, dy - 13.8f * s, dx + 8.5f * s, dy - 19.5f * s, deerDark, 1.0f, fmaxf(1.0f, 1.2f * s));
+        drawLineBlend(fb, W, H, dx + 9.3f * s, dy - 16.5f * s, dx + 12.0f * s, dy - 18.6f * s, deerDark, 1.0f, fmaxf(1.0f, 1.1f * s));
+        // Eye
+        fillCircleBlend(fb, W, H, dx + 12.8f * s, dy - 12.4f * s, fmaxf(0.8f, 0.9f * s), rgb565(20, 18, 18), 1.0f);
+        // Rudolph's iconic glowing red nose!
+        if (isRudolph) {
+            float nx = dx + 16.2f * s, ny = dy - 11.6f * s;
+            fillGlowAdd(fb, W, H, nx, ny, 7.5f * s, 255, 50, 50, 0.85f);
+            fillCircleBlend(fb, W, H, nx, ny, fmaxf(1.4f, 1.75f * s), rgb565(255, 48, 52), 1.0f);
+        }
+    }
+
+    // 3. Classic Red & Gold Sleigh + Gift Boxes Pile!
+    float r0x, r0y, r1x, r1y, r2x, r2y;
+    xf(-22.0f * s, 6.0f * s, r0x, r0y);
+    xf( 18.0f * s, 6.0f * s, r1x, r1y);
+    xf( 24.0f * s, 0.5f * s, r2x, r2y);
+    // Golden sleigh runners + struts
+    drawLineBlend(fb, W, H, r0x, r0y, r1x, r1y, goldCol, 1.0f, fmaxf(1.6f, 2.2f * s));
+    drawLineBlend(fb, W, H, r1x, r1y, r2x, r2y, goldCol, 1.0f, fmaxf(1.6f, 2.2f * s));
+    float st1x, st1y, st2x, st2y;
+    xf(-12.0f * s, 1.0f * s, st1x, st1y);
+    xf(  8.0f * s, 1.0f * s, st2x, st2y);
+    drawLineBlend(fb, W, H, st1x, st1y, st1x, r0y, goldCol, 1.0f, fmaxf(1.2f, 1.5f * s));
+    drawLineBlend(fb, W, H, st2x, st2y, st2x, r1y, goldCol, 1.0f, fmaxf(1.2f, 1.5f * s));
+
+    // Gift sack & colorful wrapped boxes in the back of the sleigh (still visible until delivered!)
+    if (santa.giftSackFull && !santa.santaVisible) {
+        float gx, gy;
+        xf(-11.0f * s, -8.5f * s, gx, gy);
+        fillEllipseRot(fb, W, H, gx, gy, 7.5f * s, 6.8f * s, ang, sackCol, 1.0f);
+        fillRectBlend(fb, W, H, (int)(gx - 7.0f * s), (int)(gy - 5.0f * s), max(3, (int)(5.5f * s)), max(3, (int)(5.5f * s)), rgb565(46, 174, 88), 255);
+        fillRectBlend(fb, W, H, (int)(gx - 1.0f * s), (int)(gy - 6.5f * s), max(3, (int)(5.0f * s)), max(3, (int)(5.0f * s)), rgb565(64, 156, 242), 255);
+    }
+
+    // Sleigh red curved body with gold trim
+    static const float SL_X[6] = { -22.0f, -18.0f, 14.0f, 19.0f, 14.0f, -17.0f };
+    static const float SL_Y[6] = { -11.0f,  -4.0f, -4.0f, -10.0f, 2.5f,  2.5f };
+    float sox[6], soy[6];
+    for (int i = 0; i < 6; ++i) xf(SL_X[i] * s, SL_Y[i] * s, sox[i], soy[i]);
+    fillPolygonBlend(fb, W, H, sox, soy, 6, redCoat, 1.0f);
+    drawLineBlend(fb, W, H, sox[0], soy[0], sox[1], soy[1], goldCol, 1.0f, fmaxf(1.2f, 1.6f * s));
+    drawLineBlend(fb, W, H, sox[1], soy[1], sox[2], soy[2], goldCol, 1.0f, fmaxf(1.2f, 1.6f * s));
+    drawLineBlend(fb, W, H, sox[2], soy[2], sox[3], soy[3], goldCol, 1.0f, fmaxf(1.2f, 1.6f * s));
+
+    // Helper to draw Jolly Santa Claus (clipped neatly at clipY when descending/climbing the chimney!)
+    auto drawSantaFigure = [&](float px, float py, float sc, float clipY, bool carrySack, bool waving) {
+        auto okY = [&](float yy) { return yy <= clipY; };
+        // Boots & legs
+        if (okY(py - 2.0f * sc)) {
+            fillCircleBlend(fb, W, H, px - 2.4f * sc, py - 1.5f * sc, 2.0f * sc, rgb565(28, 24, 24), 1.0f);
+            fillCircleBlend(fb, W, H, px + 2.4f * sc, py - 1.5f * sc, 2.0f * sc, rgb565(28, 24, 24), 1.0f);
+        }
+        // Plump red coat + white fur hem + black belt & gold buckle
+        if (okY(py - 7.5f * sc)) {
+            fillEllipseRot(fb, W, H, px, py - 8.2f * sc, 5.4f * sc, 5.8f * sc, 0.0f, redCoat, 1.0f);
+            drawLineBlend(fb, W, H, px - 5.0f * sc, py - 3.6f * sc, px + 5.0f * sc, py - 3.6f * sc, whiteFur, 1.0f, fmaxf(1.5f, 2.0f * sc));
+            drawLineBlend(fb, W, H, px - 5.0f * sc, py - 7.8f * sc, px + 5.0f * sc, py - 7.8f * sc, rgb565(28, 24, 24), 1.0f, fmaxf(1.4f, 1.8f * sc));
+            fillRectBlend(fb, W, H, (int)(px - 1.4f * sc), (int)(py - 9.0f * sc), max(2, (int)(2.8f * sc)), max(2, (int)(2.4f * sc)), goldCol, 255);
+        }
+        // Big white gift sack over shoulder!
+        if (carrySack && okY(py - 10.5f * sc)) {
+            float sackR = santa.giftSackFull ? (5.4f * sc) : (3.0f * sc);
+            fillEllipseRot(fb, W, H, px - 6.0f * sc, py - 11.5f * sc, sackR, sackR * 1.12f, -0.25f, sackCol, 1.0f);
+        }
+        // Head + fluffy white beard + rosy cheeks + iconic red Santa hat with pom-pom!
+        float hy = py - 15.6f * sc;
+        if (okY(hy + 2.5f * sc)) {
+            fillCircleBlend(fb, W, H, px, hy, 3.6f * sc, skinCol, 1.0f);
+            fillCircleBlend(fb, W, H, px + 0.5f * sc, hy + 2.0f * sc, 3.2f * sc, whiteFur, 1.0f); // fluffy beard!
+            fillCircleBlend(fb, W, H, px + 1.4f * sc, hy - 0.6f * sc, fmaxf(0.7f, 0.8f * sc), rgb565(26, 22, 22), 1.0f);
+        }
+        if (okY(hy - 1.5f * sc)) {
+            // White hat brim
+            drawLineBlend(fb, W, H, px - 3.8f * sc, hy - 2.2f * sc, px + 3.8f * sc, hy - 2.2f * sc, whiteFur, 1.0f, fmaxf(1.6f, 2.2f * sc));
+            // Pointed red Santa hat drooping playfully backward + white pom-pom!
+            float hx[3] = { px - 3.5f * sc, px + 3.5f * sc, px - 4.8f * sc };
+            float hpy[3] = { hy - 2.6f * sc, hy - 2.6f * sc, hy - 8.2f * sc };
+            fillPolygonBlend(fb, W, H, hx, hpy, 3, redCoat, 1.0f);
+            fillCircleBlend(fb, W, H, px - 5.2f * sc, hy - 8.2f * sc, fmaxf(1.3f, 1.6f * sc), whiteFur, 1.0f);
+        }
+        // Waving cheerful arm when riding or departing!
+        if (waving && okY(py - 11.0f * sc)) {
+            float wv = sinf(santa.timer * 10.0f) * 2.2f * sc;
+            drawLineBlend(fb, W, H, px + 4.0f * sc, py - 11.0f * sc, px + 8.5f * sc + wv, py - 16.5f * sc, redDark, 1.0f, fmaxf(1.6f, 2.2f * sc));
+            fillCircleBlend(fb, W, H, px + 8.5f * sc + wv, py - 16.5f * sc, fmaxf(1.1f, 1.3f * sc), whiteFur, 1.0f);
+        }
+    };
+
+    // 4. Draw Santa either seated inside his sleigh OR walking/climbing on the roof & chimney!
+    if (!santa.santaVisible && !santa.santaInHouse) {
+        float seatX, seatY;
+        xf(4.0f * s, -2.0f * s, seatX, seatY);
+        drawSantaFigure(seatX, seatY, s * 0.92f, 9999.0f, false, (santa.phase == 7));
+    } else if (santa.santaVisible) {
+        drawSantaFigure(santa.santaX, santa.santaY, s * 0.96f, santa.santaClipY, true, (santa.phase == 5 && santa.timer > 1.8f));
     }
 }
