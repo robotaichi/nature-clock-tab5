@@ -108,10 +108,10 @@ void NatureScene::init(int w, int h) {
     house.residents.clear();
     resetSnowZones(0.0f);
 
-    // Initialize 3 natural lawn puddles (appear smoothly during & right after rain!)
-    puddles[0] = { W * 0.44f, H * 0.735f, 26.0f * S, 6.8f * S, 0.0f, 0.0f };
-    puddles[1] = { W * 0.28f, H * 0.765f, 20.0f * S, 5.4f * S, 0.0f, 2.1f };
-    puddles[2] = { W * 0.59f, H * 0.720f, 17.0f * S, 4.6f * S, 0.0f, 4.2f };
+    // Initialize 3 natural lawn puddles seated cleanly on the flat foreground meadow (below hillFrontY!)
+    puddles[0] = { W * 0.44f, H * 0.780f, 30.0f * S, 6.0f * S, 0.0f, 0.0f };
+    puddles[1] = { W * 0.25f, H * 0.818f, 22.0f * S, 4.6f * S, 0.0f, 2.1f };
+    puddles[2] = { W * 0.62f, H * 0.792f, 19.0f * S, 4.0f * S, 0.0f, 4.2f };
     puddleLevel = 0.0f;
 
     grassBlades.clear();
@@ -471,6 +471,23 @@ void NatureScene::updateSkyLut(float hF) {
                   112.0f * (1.0f - nightBlend * 0.65f), 122.0f * (1.0f - nightBlend * 0.65f), 136.0f * (1.0f - nightBlend * 0.60f), rainSkyBlend);
     blendAllBands( 18.0f,  24.0f,  36.0f,  44.0f,  56.0f,  74.0f, stormSkyBlend);
 
+    // Bake overcast / rain-cloud canopy darkening DIRECTLY into skyLut[y] (ZERO extra PSRAM overdraw!)
+    float cover = fmaxf(cloudyBlend, fmaxf(rainSkyBlend, fmaxf(snowSkyBlend, stormSkyBlend)));
+    float canopyAmt = constrain((cover - 0.35f) / 0.55f, 0.0f, 1.0f);
+    bool darkCanopy = (rainSkyBlend > 0.30f || stormSkyBlend > 0.30f);
+    float cTopR, cTopG, cTopB, cBotR, cBotG, cBotB;
+    if (stormSkyBlend > 0.45f) {
+        cTopR = 56.0f + (16.0f - 56.0f) * nightBlend; cTopG = 64.0f + (20.0f - 64.0f) * nightBlend; cTopB = 78.0f + (30.0f - 78.0f) * nightBlend;
+        cBotR = 82.0f + (26.0f - 82.0f) * nightBlend; cBotG = 92.0f + (32.0f - 92.0f) * nightBlend; cBotB = 108.0f + (46.0f - 108.0f) * nightBlend;
+    } else if (darkCanopy) {
+        cTopR = 92.0f + (26.0f - 92.0f) * nightBlend; cTopG = 102.0f + (32.0f - 102.0f) * nightBlend; cTopB = 116.0f + (44.0f - 116.0f) * nightBlend;
+        cBotR = 128.0f + (38.0f - 128.0f) * nightBlend; cBotG = 138.0f + (46.0f - 138.0f) * nightBlend; cBotB = 152.0f + (62.0f - 152.0f) * nightBlend;
+    } else {
+        cTopR = 164.0f + (42.0f - 164.0f) * nightBlend; cTopG = 174.0f + (50.0f - 174.0f) * nightBlend; cTopB = 188.0f + (66.0f - 188.0f) * nightBlend;
+        cBotR = 202.0f + (56.0f - 202.0f) * nightBlend; cBotG = 210.0f + (66.0f - 210.0f) * nightBlend; cBotB = 222.0f + (84.0f - 222.0f) * nightBlend;
+    }
+    int canopyMaxY = (int)(H * (0.24f + 0.08f * canopyAmt));
+
     // Horizon sits naturally at H * 0.64 (where mountains meet sky), so map 4 bands smoothly across 0..H*0.68!
     float horizonY = (float)H * 0.68f;
     for (int y = 0; y < H; ++y) {
@@ -491,6 +508,16 @@ void NatureScene::updateSkyLut(float hF) {
             r = band[2][0] + (band[3][0] - band[2][0]) * f;
             g = band[2][1] + (band[3][1] - band[2][1]) * f;
             b = band[2][2] + (band[3][2] - band[2][2]) * f;
+        }
+        if (canopyAmt > 0.01f && y < canopyMaxY) {
+            float cp = (float)y / (float)max(1, canopyMaxY);
+            float fade = (1.0f - cp * cp) * canopyAmt * (darkCanopy ? 0.62f : 0.48f);
+            float cr = cTopR + (cBotR - cTopR) * cp;
+            float cg = cTopG + (cBotG - cTopG) * cp;
+            float cb = cTopB + (cBotB - cTopB) * cp;
+            r += (cr - r) * fade;
+            g += (cg - g) * fade;
+            b += (cb - b) * fade;
         }
         skyLut[y] = rgb565f(r, g, b);
     }
@@ -563,11 +590,12 @@ void NatureScene::setWeather(WeatherType type, bool fromRealApi) {
                type == WEATHER_SNOW || type == WEATHER_THUNDERSTORM || type == WEATHER_TYPHOON) {
         bool dark = (type == WEATHER_DRIZZLE || type == WEATHER_RAIN ||
                      type == WEATHER_THUNDERSTORM || type == WEATHER_TYPHOON);
-        size_t targetClouds = (type == WEATHER_TYPHOON || type == WEATHER_THUNDERSTORM) ? 8 : 7;
+        size_t targetClouds = 5;
+        if (clouds.size() > targetClouds) clouds.resize(targetClouds);
         while (clouds.size() < targetClouds) {
             spawnCloud(false, dark);
             clouds.back().x = frand(-40.0f * S, (float)W + 40.0f * S);
-            clouds.back().y = frand(12.0f * S, H * 0.26f);
+            clouds.back().y = frand(12.0f * S, H * 0.25f);
         }
         // Spread clouds evenly across the sky so rain/overcast has proper rain-cloud coverage!
         for (size_t ci = 0; ci < clouds.size(); ++ci) {
@@ -603,11 +631,11 @@ void NatureScene::setWeather(WeatherType type, bool fromRealApi) {
     }
 
     int count = 0;
-    if (type == WEATHER_DRIZZLE)           count = 42;
-    else if (type == WEATHER_RAIN)         count = 88;
-    else if (type == WEATHER_SNOW)         count = 96;
-    else if (type == WEATHER_THUNDERSTORM) count = 120;
-    else if (type == WEATHER_TYPHOON)      count = 165;
+    if (type == WEATHER_DRIZZLE)           count = 34;
+    else if (type == WEATHER_RAIN)         count = 62;
+    else if (type == WEATHER_SNOW)         count = 72;
+    else if (type == WEATHER_THUNDERSTORM) count = 84;
+    else if (type == WEATHER_TYPHOON)      count = 110;
 
     if (count > 0) {
         precipitations.reserve(count);
@@ -685,7 +713,7 @@ void NatureScene::spawnMeteorShower() {
 }
 
 void NatureScene::spawnCloud(bool forceHeart, bool dark) {
-    if (clouds.size() > 9) return;
+    if (clouds.size() >= 5) return;
     CloudEnt c;
     c.isHeart = forceHeart || (!dark && frand() < 0.001f);
     c.isDark = dark;
@@ -759,8 +787,8 @@ void NatureScene::spawnCloud(bool forceHeart, bool dark) {
             };
         }
     } else {
-        // Asymmetric billowy cumulus / stratocumulus / storm bank (6..8 puffs for smooth look + fast 30fps!)
-        int cnt = 6 + (int)(esp_random() % 3); // 6..8 puffs
+        // Asymmetric billowy cumulus / stratocumulus / storm bank (5 wide cohesive puffs -> silky 30+ FPS!)
+        int cnt = 5;
         c.puffCount = (uint8_t)cnt;
         float span = (c.cloudStyle == 2 || c.cloudStyle == 3) ? frand(95.0f, 165.0f) : frand(55.0f, 115.0f);
         float peakBias = frand(-0.32f, 0.32f); // Random off-center cumulus peak!
@@ -1856,17 +1884,26 @@ void NatureScene::updateSeasonalParticles(float dt) {
 void NatureScene::updateHouse(float dt, bool isNight) {
     float hF = currentHourFloat;
     bool rainy = isRainyWeather();
-    bool autoLights = (hF >= 17.0f && hF < house.bedTime) || (hF >= house.wakeTime && hF < 8.0f);
-    // Warm cozy house lights turn on during night, rain, snow, Christmas morning, or while Santa is inside!
-    house.isLightsOn = autoLights || (house.silhouetteTimer > 0.0f) || rainy ||
-                       (weather == WEATHER_SNOW) || house.christmasMorningActive || santa.santaInHouse;
+    // Authentic Sleep Schedule: lights turn OFF completely between 22:00 and 05:30 so the family truly sleeps!
+    bool isSleepingTime = (hF >= 22.0f || hF < 5.5f) && !house.christmasMorningActive;
+    bool isMealtime = (hF >= 7.0f && hF < 8.0f) || (hF >= 12.0f && hF < 13.0f) || (hF >= 18.5f && hF < 19.75f);
+
+    if (isSleepingTime && !santa.santaInHouse && house.residents.empty()) {
+        house.isLightsOn = false;
+        house.silhouetteTimer = 0.0f;
+        house.upstairsSilTimer = 0.0f;
+    } else {
+        bool autoLights = (hF >= 17.0f && hF < 22.0f) || (hF >= 5.5f && hF < 7.8f);
+        house.isLightsOn = autoLights || (house.silhouetteTimer > 0.0f) || rainy ||
+                           (weather == WEATHER_SNOW) || isMealtime || house.christmasMorningActive || santa.santaInHouse;
+    }
 
     if (house.christmasMorningActive) {
         house.christmasMorningTime += dt;
     }
 
     bool hasFireworks = !fireworkDisplays.empty() || !fireworks.empty();
-    bool canSpawn = (!isNight || hasFireworks) && !isSevereWeather() && !santa.active;
+    bool canSpawn = (!isNight || hasFireworks) && !isSleepingTime && !isMealtime && !isSevereWeather() && !santa.active;
     // Signature 6:30 AM daily morning Radio Taiso (6:25 - 6:45 AM, once per day on calm dry mornings!)
     if (!isSevereWeather() && !isWetWeather() && !santa.active && house.residents.empty() &&
         hF >= 6.41f && hF <= 6.75f && house.lastMorningTaisoDay != curDay) {
@@ -1880,20 +1917,23 @@ void NatureScene::updateHouse(float dt, bool isNight) {
             spawnRandomResidents();
         }
     }
-    // Cozy visible family silhouettes inside 1F AND 2F windows at night & rainy/snowy days!
-    bool wantIndoorSilhouette = (isNight || rainy || weather == WEATHER_SNOW) &&
-                                house.isLightsOn && house.residents.empty() &&
-                                !house.christmasMorningActive && !santa.santaInHouse;
-    if (wantIndoorSilhouette && house.silhouetteTimer <= 0.0f && frand() < (rainy ? 0.042f : 0.015f) * dt) {
+    // Cozy visible family activity inside 1F/2F windows when awake (NEVER during sleep 22:00..05:30!)
+    bool wantIndoorSilhouette = !isSleepingTime && (isNight || rainy || weather == WEATHER_SNOW || isMealtime) &&
+                                house.isLightsOn && !house.christmasMorningActive && !santa.santaInHouse;
+    if (isMealtime && !isSleepingTime) {
+        house.silhouetteType = 1; // Everyone gathers in 1F Left dining room for breakfast/lunch/dinner!
+        house.silhouetteTimer = fmaxf(house.silhouetteTimer, 5.0f);
+        house.upstairsSilTimer = 0.0f;
+    } else if (wantIndoorSilhouette && house.silhouetteTimer <= 0.0f && frand() < (rainy ? 0.042f : 0.018f) * dt) {
         house.silhouetteType = (uint8_t)((esp_random() % 3) + 1);
         house.silhouetteTimer = frand(10.0f, 22.0f);
-        house.sil1FActivityL = (uint8_t)(esp_random() % 3);
+        house.sil1FActivityL = (uint8_t)(esp_random() % 2);
         house.sil1FActivityR = (uint8_t)(esp_random() % 3);
     }
-    if (house.silhouetteTimer > 0.0f) {
+    if (house.silhouetteTimer > 0.0f && !isMealtime) {
         house.silhouetteTimer = fmaxf(0.0f, house.silhouetteTimer - dt);
     }
-    if (wantIndoorSilhouette && house.upstairsSilTimer <= 0.0f && frand() < (rainy ? 0.032f : 0.014f) * dt) {
+    if (!isMealtime && wantIndoorSilhouette && house.upstairsSilTimer <= 0.0f && frand() < (rainy ? 0.030f : 0.014f) * dt) {
         house.upstairsSilType = (uint8_t)((esp_random() % 3) + 1);
         house.upstairsSilTimer = frand(10.0f, 20.0f);
         house.sil2FActivityL = (uint8_t)(esp_random() % 2);
@@ -3395,30 +3435,38 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
 
 void NatureScene::drawSky(uint16_t* fb) {
     int maxY = min(H, firstFullTerrainY + 1);
+    auto fillSkySpan = [](uint16_t* row, int x0, int x1, uint16_t c, uint64_t c64) {
+        if (x0 > x1) return;
+        int x = x0;
+        if (x1 - x >= 7) {
+            while ((x & 3) && x <= x1) row[x++] = c;
+            uint64_t* p64 = (uint64_t*)(row + x);
+            int quads = (x1 - x + 1) >> 2;
+            for (int k = 0; k < quads; ++k) p64[k] = c64;
+            x += quads << 2;
+        }
+        while (x <= x1) row[x++] = c;
+    };
+
     for (int y = 0; y < maxY; ++y) {
         uint16_t c = skyLut[y];
         uint32_t c32 = ((uint32_t)c << 16) | c;
         uint64_t c64 = ((uint64_t)c32 << 32) | c32;
-        uint64_t* row64 = (uint64_t*)(fb + y * W);
-        int count = W >> 2;
-        for (int i = 0; i < count; ++i) row64[i] = c64;
-    }
-    // Realistic directional sunset / sunrise horizon scatter glow on the sun's side of the sky!
-    float clearF = 1.0f - fminf(0.95f, cloudyBlend * 0.78f + rainSkyBlend * 0.90f + stormSkyBlend * 0.98f);
-    if (clearF > 0.08f) {
-        float sunGlow = 0.0f;
-        float glowX = W * 0.25f;
-        if (currentHourFloat >= 4.7f && currentHourFloat <= 7.2f) {
-            sunGlow = 1.0f - fabsf(currentHourFloat - 5.95f) / 1.25f;
-            glowX = W * 0.16f;
-        } else if (currentHourFloat >= 16.2f && currentHourFloat <= 19.1f) {
-            sunGlow = 1.0f - fabsf(currentHourFloat - 17.75f) / 1.45f;
-            glowX = W * 0.80f;
-        }
-        sunGlow = constrain(sunGlow, 0.0f, 1.0f) * clearF;
-        if (sunGlow > 0.03f) {
-            fillGlowAdd(fb, W, H, glowX, H * 0.58f, W * 0.34f, 255, 138, 62, sunGlow * 0.24f);
-            fillGlowAdd(fb, W, H, glowX, H * 0.62f, W * 0.20f, 255, 192, 110, sunGlow * 0.18f);
+        uint16_t* row = fb + y * W;
+        if (y < firstTerrainY || terrainSpans[y].empty()) {
+            uint64_t* row64 = (uint64_t*)row;
+            int count = W >> 2;
+            for (int i = 0; i < count; ++i) row64[i] = c64;
+        } else {
+            // Fill ONLY visible sky gaps around mountains/hills (ZERO double-writing terrain pixels!)
+            int curX = 0;
+            for (const auto& sp : terrainSpans[y]) {
+                if ((int)sp.x0 > curX) {
+                    fillSkySpan(row, curX, (int)sp.x0 - 1, c, c64);
+                }
+                if ((int)sp.x1 + 1 > curX) curX = (int)sp.x1 + 1;
+            }
+            if (curX < W) fillSkySpan(row, curX, W - 1, c, c64);
         }
     }
 }
@@ -3650,24 +3698,30 @@ void NatureScene::drawMoon(uint16_t* fb, float hF, float visAlpha) {
                 if (alpha <= 0.01f) continue;
 
                 float nx = dx * invR;
-                float maria = 0.5f + 0.5f * sinf(nx * 5.2f + ny * 3.1f + 0.8f) * cosf(nx * 3.4f - ny * 4.8f);
+                float maria = 0.5f + 0.5f * fastSin(nx * 5.2f + ny * 3.1f + 0.8f) * fastSin(nx * 3.4f - ny * 4.8f + 1.5708f);
                 uint16_t col = (maria > 0.66f) ? moonMaria : moonLit;
                 if (termFade < 0.92f) col = lerp565(moonTerm, col, termFade);
 
                 uint8_t a32 = (uint8_t)constrain((int)(alpha * 32.0f + 0.5f), 0, 32);
                 if (a32 >= 32) row[x] = col;
                 else if (a32 > 0) row[x] = blend565_32(row[x], col, a32);
-            } else if (d2 < rGlow2) {
-                // Soft outer moonlight glow ONLY radiating off the illuminated limb (NEVER illuminates the dark half!)
-                float d = sqrtf(d2);
-                float radial = 1.0f - (d - r) * invGlowPad;
+            } else if (d2 < rGlow2 && (((x | y) & 1) == 0)) {
+                // Soft outer moonlight glow ONLY radiating off the illuminated limb (2x2 fast block, zero sqrtf!)
+                float radial = 1.0f - (d2 - r2) / fmaxf(1.0f, rGlow2 - r2);
                 if (radial <= 0.0f) continue;
-                float litSideCos = (waxing ? dx : -dx) / d; // +1 on lit limb, -1 on unlit limb
-                // Restrict glow strictly to the lit arc (expands smoothly with illumination up to full 360° at full moon)
+                float litSideCos = (waxing ? dx : -dx) * invR * 0.72f;
                 float sideMask = constrain((litSideCos - cosPhase * 0.85f) / fmaxf(0.35f, 1.0f - cosPhase * 0.85f), 0.0f, 1.0f);
                 float g = radial * radial * sideMask * (0.14f + 0.24f * illum) * visAlpha;
                 if (g <= 0.008f) continue;
-                row[x] = add565(row[x], (uint8_t)(225.0f * g), (uint8_t)(238.0f * g), (uint8_t)(255.0f * g));
+                uint8_t ar = (uint8_t)(225.0f * g), ag = (uint8_t)(238.0f * g), ab = (uint8_t)(255.0f * g);
+                uint16_t litC = add565(row[x], ar, ag, ab);
+                row[x] = litC;
+                if (x + 1 <= x1) row[x + 1] = litC;
+                if (y + 1 <= y1) {
+                    uint16_t* row2 = row + W;
+                    row2[x] = litC;
+                    if (x + 1 <= x1) row2[x + 1] = litC;
+                }
             }
         }
     }
@@ -3777,13 +3831,17 @@ void NatureScene::drawTerrain(uint16_t* fb) {
         for (const auto& sp : spans) {
             uint16_t c = palette[sp.layer];
             int x = sp.x0, x1 = sp.x1;
-            if ((x & 1) && x <= x1) row[x++] = c;
-            uint32_t c32 = ((uint32_t)c << 16) | c;
-            uint32_t* p32 = (uint32_t*)(row + x);
-            int pairs = (x1 - x + 1) >> 1;
-            for (int k = 0; k < pairs; ++k) p32[k] = c32;
-            x += pairs << 1;
-            if (x <= x1) row[x] = c;
+            int len = x1 - x + 1;
+            if (len >= 8) {
+                while ((x & 3) && x <= x1) row[x++] = c;
+                uint32_t c32 = ((uint32_t)c << 16) | c;
+                uint64_t c64 = ((uint64_t)c32 << 32) | c32;
+                uint64_t* p64 = (uint64_t*)(row + x);
+                int quads = (x1 - x + 1) >> 2;
+                for (int k = 0; k < quads; ++k) p64[k] = c64;
+                x += quads << 2;
+            }
+            while (x <= x1) row[x++] = c;
         }
     }
 }
@@ -3819,32 +3877,8 @@ void NatureScene::drawFogLayers(uint16_t* fb, bool foregroundPass) {
 }
 
 void NatureScene::drawOvercastCanopy(uint16_t* fb) {
-    float cover = fmaxf(cloudyBlend, fmaxf(rainSkyBlend, fmaxf(snowSkyBlend, stormSkyBlend)));
-    if (cover < 0.35f) return;
-    float amt = constrain((cover - 0.35f) / 0.55f, 0.0f, 1.0f);
-    bool darkRain = (rainSkyBlend > 0.30f || stormSkyBlend > 0.30f);
-    uint16_t topC, botC;
-    if (stormSkyBlend > 0.45f) {
-        topC = lerp565(rgb565(56, 64, 78), rgb565(16, 20, 30), nightBlend);
-        botC = lerp565(rgb565(82, 92, 108), rgb565(26, 32, 46), nightBlend);
-    } else if (darkRain) {
-        topC = lerp565(rgb565(92, 102, 116), rgb565(26, 32, 44), nightBlend);
-        botC = lerp565(rgb565(128, 138, 152), rgb565(38, 46, 62), nightBlend);
-    } else {
-        topC = lerp565(rgb565(164, 174, 188), rgb565(42, 50, 66), nightBlend);
-        botC = lerp565(rgb565(202, 210, 222), rgb565(56, 66, 84), nightBlend);
-    }
-    int maxY = (int)(H * (0.24f + 0.08f * amt));
-    int stepY = (W >= 960) ? 2 : 1;
-    for (int y = 0; y < maxY; y += stepY) {
-        float p = (float)y / (float)max(1, maxY);
-        float fade = (1.0f - p * p) * amt * (darkRain ? 0.62f : 0.48f);
-        uint8_t a32 = (uint8_t)constrain((int)(fade * 32.0f + 0.5f), 0, 24);
-        if (a32 == 0) continue;
-        uint16_t col = lerp565(topC, botC, p);
-        fillHLineBlend(fb, W, H, 0, W - 1, y, col, a32);
-        if (stepY == 2 && y + 1 < maxY) fillHLineBlend(fb, W, H, 0, W - 1, y + 1, col, a32);
-    }
+    // Baked directly into skyLut[y] inside updateSkyLut() for 0.0ms zero-overdraw performance!
+    (void)fb;
 }
 
 void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
@@ -3910,13 +3944,41 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
     }
 
     bool rainyOrSnow = isRainyWeather() || (weather == WEATHER_SNOW);
-    bool glowOn = (isNight || nightBlend > 0.35f || rainyOrSnow || house.christmasMorningActive || santa.santaInHouse) && house.isLightsOn;
+    bool isSleepingNow = (currentHourFloat >= 22.0f || currentHourFloat < 5.5f) && !house.christmasMorningActive && !santa.santaInHouse && house.residents.empty();
+    bool isMealNow = !isSleepingNow && ((currentHourFloat >= 7.0f && currentHourFloat < 8.0f) ||
+                                        (currentHourFloat >= 12.0f && currentHourFloat < 13.0f) ||
+                                        (currentHourFloat >= 18.5f && currentHourFloat < 19.75f));
+    bool glowOn = !isSleepingNow && (isNight || nightBlend > 0.35f || rainyOrSnow || isMealNow || house.christmasMorningActive || santa.santaInHouse) && house.isLightsOn;
     uint16_t winDayCol = (cloudyBlend > 0.5f) ? rgb565(126, 152, 174) : rgb565(135, 206, 235);
-    uint16_t winCol = glowOn ? rgb565(255, 234, 128) : ((isNight || nightBlend > 0.5f) ? rgb565(28, 18, 14) : winDayCol);
+    uint16_t winCol = glowOn ? rgb565(255, 234, 128) : ((isNight || nightBlend > 0.5f) ? rgb565(24, 18, 16) : winDayCol);
     uint16_t curtainCol = lerp565(rgb565(186, 86, 72), rgb565(120, 52, 46), nightBlend * 0.5f);
     uint16_t curtain2Col = lerp565(rgb565(92, 146, 186), rgb565(56, 86, 118), nightBlend * 0.5f);
     float cClose = constrain(house.curtainCloseAmt, 0.0f, 1.0f);
     bool curtainMoving = (fabsf(house.curtainCloseAmt - house.curtainTarget) > 0.02f);
+
+    // STRICT 3-PERSON FAMILY SINGLE-LOCATION TRACKER (ZERO CLONES EVER!):
+    // Tracks which of [0=Dad, 1=Mom, 2=Child] are already outdoors or on the 2F balcony,
+    // and assigns each remaining indoor member to AT MOST ONE single window room!
+    bool memberUsed[3] = { false, false, false };
+    for (const auto& res : house.residents) {
+        if (res.alive && res.isVisible) memberUsed[(int)res.style % 3] = true;
+    }
+    if (house.balconyActive && house.balconyPhase >= 1 && house.balconyPhase <= 3) {
+        memberUsed[(int)house.balconyStyle % 3] = true;
+    }
+    // Room assignment: 0=none, 1=1F Left (Dining/Living), 2=1F Right (Kitchen/Living), 3=2F Left (Kids), 4=2F Right (Master)
+    uint8_t memberRoom[3] = { 0, 0, 0 };
+    if (!isSleepingNow) {
+        if (isMealNow) {
+            // Breakfast (7-8) / Lunch (12-13) / Dinner (18:30-19:45): Everyone indoors gathers together in 1F Left Dining Room!
+            for (int m = 0; m < 3; ++m) if (!memberUsed[m]) memberRoom[m] = 1;
+        } else {
+            // Each of the 3 family members is in AT MOST ONE unique room (never duplicated across 1F & 2F!)
+            if (!memberUsed[STYLE_MOM])   memberRoom[STYLE_MOM]   = (house.silhouetteType == 2) ? 2 : 1;
+            if (!memberUsed[STYLE_DAD])   memberRoom[STYLE_DAD]   = (house.upstairsSilType == 2 || house.upstairsSilType == 3) ? 4 : 2;
+            if (!memberUsed[STYLE_CHILD]) memberRoom[STYLE_CHILD] = (house.upstairsSilType == 1 || house.upstairsSilType == 3) ? 3 : 1;
+        }
+    }
 
     // Unified True-Shape Indoor Person Renderer:
     // Matches the EXACT proportions, head, hair & outfits of our outdoor Dad / Mom / Child!
@@ -4015,12 +4077,13 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
         // Left & right curtain panels gliding smoothly across the glass!
         fillRectBlend(fb, W, H, (int)wx, (int)wy, pw, wh, litCurtain, (uint8_t)(215 + cClose * 25));
         fillRectBlend(fb, W, H, (int)wx + ww - pw, (int)wy, pw, wh, litCurtain, (uint8_t)(215 + cClose * 25));
-        // Subtle vertical fabric pleats on closed/drawing curtains
+        // Subtle vertical fabric pleats on closed/drawing curtains (fast fillRectBlend instead of slow SDF drawLineBlend!)
         if (cClose > 0.25f) {
             int stepP = max(3, (int)(3.4f * s));
+            uint8_t fa = (uint8_t)(90.0f * cClose);
             for (int fx = stepP; fx < pw - 1; fx += stepP) {
-                drawLineBlend(fb, W, H, wx + fx, wy, wx + fx, wy + wh - 1, foldCol, 0.35f * cClose, 1.0f);
-                drawLineBlend(fb, W, H, wx + ww - fx, wy, wx + ww - fx, wy + wh - 1, foldCol, 0.35f * cClose, 1.0f);
+                fillRectBlend(fb, W, H, (int)wx + fx, (int)wy, 1, wh, foldCol, fa);
+                fillRectBlend(fb, W, H, (int)wx + ww - fx, (int)wy, 1, wh, foldCol, fa);
             }
         }
     };
@@ -4082,23 +4145,31 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
                     drawIndoorPerson(wx + ww * 0.34f, fy, STYLE_DAD, 0.90f, false, 0.0f, 5, t, 0.94f);
                     drawIndoorPerson(wx + ww * 0.68f, fy, STYLE_MOM, 0.90f, false, 0.0f, 5, t, 0.94f);
                 }
-            } else if (curtainMoving && (glowOn || !isNight)) {
-                // Family member actively opening or closing the curtains!
-                drawIndoorPerson(wx + ww * 0.50f, fy, isLeftWin ? STYLE_MOM : STYLE_DAD, 0.94f, false, 0.0f, 0, windOffset, 0.92f);
-            } else if ((glowOn || !isNight) && (showSil || house.silhouetteTimer > 0.0f || rainyOrSnow)) {
-                // Real colored family members relaxing naturally inside the open-curtain home!
+            } else if (curtainMoving && (glowOn || !isNight) && !isSleepingNow) {
+                // Only draw whoever is actually assigned to this 1F room pulling the curtain!
+                if (isLeftWin && memberRoom[STYLE_MOM] == 1) drawIndoorPerson(wx + ww * 0.50f, fy, STYLE_MOM, 0.94f, false, 0.0f, 0, windOffset, 0.92f);
+                else if (!isLeftWin && memberRoom[STYLE_DAD] == 2) drawIndoorPerson(wx + ww * 0.50f, fy, STYLE_DAD, 0.94f, false, 0.0f, 0, windOffset, 0.92f);
+            } else if (!isSleepingNow && (glowOn || !isNight) && (isMealNow || showSil || house.silhouetteTimer > 0.0f || rainyOrSnow)) {
+                // Real colored family members — STRICTLY drawn ONLY in their 1 unique assigned room (ZERO clones!)
                 if (isLeftWin) {
-                    if (house.sil1FActivityL == 2) {
-                        // Family dining / chatting around wooden table
-                        fillRectBlend(fb, W, H, (int)(wx + ww * 0.34f), (int)(fy - 3.4f * s), max(4, (int)(6.6f * s)), max(2, (int)(3.4f * s)), rgb565(146, 98, 62), 230);
-                        drawIndoorPerson(wx + ww * 0.25f, fy, STYLE_DAD, 0.86f, false,  1.0f, 5, windOffset, 0.92f);
-                        drawIndoorPerson(wx + ww * 0.75f, fy, STYLE_MOM, 0.86f, false, -1.0f, 5, windOffset, 0.92f);
+                    if (isMealNow) {
+                        // 🍽️ Breakfast / Lunch / Dinner together at the wooden dining table!
+                        fillRectBlend(fb, W, H, (int)(wx + ww * 0.20f), (int)(fy - 3.6f * s), max(6, (int)(12.4f * s)), max(2, (int)(3.6f * s)), rgb565(146, 98, 62), 235);
+                        // Cute little meal plates/bowls on table
+                        fillCircleBlend(fb, W, H, wx + ww * 0.34f, fy - 4.1f * s, 1.2f * s, rgb565(250, 248, 240), 0.95f);
+                        fillCircleBlend(fb, W, H, wx + ww * 0.50f, fy - 4.1f * s, 1.2f * s, rgb565(250, 248, 240), 0.95f);
+                        fillCircleBlend(fb, W, H, wx + ww * 0.66f, fy - 4.1f * s, 1.2f * s, rgb565(250, 248, 240), 0.95f);
+                        if (memberRoom[STYLE_DAD] == 1)   drawIndoorPerson(wx + ww * 0.22f, fy, STYLE_DAD,   0.84f, false,  1.0f, 2, windOffset,        0.94f);
+                        if (memberRoom[STYLE_CHILD] == 1) drawIndoorPerson(wx + ww * 0.50f, fy, STYLE_CHILD, 0.84f, false,  0.0f, 2, windOffset + 1.6f, 0.94f);
+                        if (memberRoom[STYLE_MOM] == 1)   drawIndoorPerson(wx + ww * 0.78f, fy, STYLE_MOM,   0.84f, false, -1.0f, 2, windOffset + 3.1f, 0.94f);
                     } else {
-                        drawIndoorPerson(wx + ww * 0.46f, fy, STYLE_MOM, 0.92f, false, 1.0f, house.sil1FActivityL == 0 ? 1 : 2, windOffset, 0.92f);
+                        if (memberRoom[STYLE_MOM] == 1)   drawIndoorPerson(wx + ww * 0.36f, fy, STYLE_MOM,   0.90f, false,  1.0f, house.sil1FActivityL == 0 ? 1 : 2, windOffset, 0.92f);
+                        if (memberRoom[STYLE_CHILD] == 1) drawIndoorPerson(wx + ww * 0.70f, fy, STYLE_CHILD, 0.88f, false, -1.0f, 1, windOffset + 1.1f, 0.92f);
                     }
                 } else {
                     uint8_t pR = (house.sil1FActivityR == 0) ? 4 : ((house.sil1FActivityR == 1) ? 3 : 1);
-                    drawIndoorPerson(wx + ww * 0.54f, fy, STYLE_DAD, 0.92f, false, -1.0f, pR, windOffset, 0.92f);
+                    if (memberRoom[STYLE_DAD] == 2)      drawIndoorPerson(wx + ww * 0.54f, fy, STYLE_DAD, 0.90f, false, -1.0f, pR, windOffset, 0.92f);
+                    else if (memberRoom[STYLE_MOM] == 2) drawIndoorPerson(wx + ww * 0.54f, fy, STYLE_MOM, 0.90f, false, -1.0f, 4,  windOffset, 0.92f);
                 }
             } else if (glowOn && house.christmasPresentsPlaced && isLeftWin) {
                 int gs = max(3, (int)(4.4f * s));
@@ -4109,30 +4180,34 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
         } else {
             // === CURTAINS CLOSED (Privacy mode!): ONLY warm backlit curtains + soft true-shape human silhouette! ===
             drawWindowCurtains(wx, wy, ww, wh, curtainCol, glowOn);
-            if (glowOn) {
+            if (glowOn && !isSleepingNow) {
                 if (curtainMoving) {
-                    drawIndoorPerson(wx + ww * 0.50f, fy, isLeftWin ? STYLE_MOM : STYLE_DAD, 0.94f, true, 0.0f, 0, windOffset, 0.78f);
+                    if (isLeftWin && memberRoom[STYLE_MOM] == 1) drawIndoorPerson(wx + ww * 0.50f, fy, STYLE_MOM, 0.94f, true, 0.0f, 0, windOffset, 0.78f);
+                    else if (!isLeftWin && memberRoom[STYLE_DAD] == 2) drawIndoorPerson(wx + ww * 0.50f, fy, STYLE_DAD, 0.94f, true, 0.0f, 0, windOffset, 0.78f);
                 } else if (santa.santaInHouse && isLeftWin) {
                     drawIndoorPerson(wx + ww * 0.46f, fy, STYLE_DAD, 0.96f, true, 1.0f, 5, santa.timer, 0.82f);
+                } else if (isMealNow && isLeftWin) {
+                    // Cozy 3-person dinner silhouette behind closed evening curtains!
+                    if (memberRoom[STYLE_DAD] == 1)   drawIndoorPerson(wx + ww * 0.22f, fy, STYLE_DAD,   0.84f, true,  1.0f, 2, windOffset,        0.74f);
+                    if (memberRoom[STYLE_CHILD] == 1) drawIndoorPerson(wx + ww * 0.50f, fy, STYLE_CHILD, 0.84f, true,  0.0f, 2, windOffset + 1.6f, 0.74f);
+                    if (memberRoom[STYLE_MOM] == 1)   drawIndoorPerson(wx + ww * 0.78f, fy, STYLE_MOM,   0.84f, true, -1.0f, 2, windOffset + 3.1f, 0.74f);
                 } else if (showSil && house.silhouetteTimer > 0.0f) {
                     if (isLeftWin) {
-                        if (house.sil1FActivityL == 2) {
-                            drawIndoorPerson(wx + ww * 0.28f, fy, STYLE_DAD, 0.86f, true,  1.0f, 5, windOffset, 0.74f);
-                            drawIndoorPerson(wx + ww * 0.72f, fy, STYLE_MOM, 0.86f, true, -1.0f, 5, windOffset, 0.74f);
-                        } else {
-                            drawIndoorPerson(wx + ww * 0.48f, fy, STYLE_MOM, 0.92f, true, 1.0f, house.sil1FActivityL == 0 ? 1 : 2, windOffset, 0.76f);
-                        }
+                        if (memberRoom[STYLE_MOM] == 1)   drawIndoorPerson(wx + ww * 0.38f, fy, STYLE_MOM,   0.90f, true,  1.0f, house.sil1FActivityL == 0 ? 1 : 2, windOffset, 0.76f);
+                        if (memberRoom[STYLE_CHILD] == 1) drawIndoorPerson(wx + ww * 0.70f, fy, STYLE_CHILD, 0.88f, true, -1.0f, 1, windOffset + 1.1f, 0.74f);
                     } else {
                         uint8_t pR = (house.sil1FActivityR == 0) ? 4 : ((house.sil1FActivityR == 1) ? 3 : 1);
-                        drawIndoorPerson(wx + ww * 0.52f, fy, STYLE_DAD, 0.92f, true, -1.0f, pR, windOffset, 0.76f);
+                        if (memberRoom[STYLE_DAD] == 2)      drawIndoorPerson(wx + ww * 0.52f, fy, STYLE_DAD, 0.90f, true, -1.0f, pR, windOffset, 0.76f);
+                        else if (memberRoom[STYLE_MOM] == 2) drawIndoorPerson(wx + ww * 0.52f, fy, STYLE_MOM, 0.90f, true, -1.0f, 4,  windOffset, 0.76f);
                     }
                 }
             }
         }
 
-        // Crisp window muntin bars & wooden sill
-        drawLineBlend(fb, W, H, wx + ww * 0.5f, wy, wx + ww * 0.5f, wy + wh - 1, frameCol, 0.75f, fmaxf(1.0f, 1.1f * S));
-        drawLineBlend(fb, W, H, wx, wy + wh * 0.5f, wx + ww - 1, wy + wh * 0.5f, frameCol, 0.75f, fmaxf(1.0f, 1.1f * S));
+        // Crisp window muntin bars & wooden sill (fast fillRectBlend!)
+        int mt = max(1, (int)(1.2f * S));
+        fillRectBlend(fb, W, H, (int)(wx + ww * 0.5f), (int)wy, mt, wh, frameCol, 195);
+        fillRectBlend(fb, W, H, (int)wx, (int)(wy + wh * 0.5f), ww, mt, frameCol, 195);
         fillRectBlend(fb, W, H, (int)wx - 3, (int)wy + wh + 1, ww + 6, max(2, (int)(2.2f * s)), frameCol, 255);
     };
     draw1FWin(x - 38.5f * s, y - 36.5f * s, true,  (house.silhouetteType == 1 || house.silhouetteType == 3));
@@ -4151,32 +4226,36 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
         float fy = wy + wh - 1.2f * s;
         bool curtainsAreClosed = (cClose >= 0.55f);
 
+        bool showChild2FL = (isLeft  && memberRoom[STYLE_CHILD] == 3);
+        bool showDad2FR   = (!isLeft && memberRoom[STYLE_DAD]   == 4);
+
         if (!curtainsAreClosed) {
-            // Open curtains: clearly see Child in left room or Mom/Dad in right room (clean home interior, no weird PC!)
-            if (curtainMoving && (lit || !isNight)) {
-                drawIndoorPerson(wx + ww * 0.50f, fy, isLeft ? STYLE_CHILD : STYLE_MOM, 0.88f, false, 0.0f, 0, windOffset, 0.90f);
-            } else if ((lit || !isNight) && (showSil || house.upstairsSilTimer > 0.0f)) {
-                drawIndoorPerson(wx + ww * 0.50f, fy, isLeft ? STYLE_CHILD : STYLE_MOM, 0.88f, false, isLeft ? 1.0f : -1.0f,
-                                 isLeft ? 1 : (house.sil2FActivityR == 1 ? 3 : 2), windOffset, 0.90f);
+            // Open curtains: ONLY draw Child (2F Left) or Dad (2F Right) if actually assigned to this room (ZERO clones!)
+            if (!isSleepingNow && (lit || !isNight)) {
+                if (showChild2FL) {
+                    drawIndoorPerson(wx + ww * 0.50f, fy, STYLE_CHILD, 0.86f, false, 1.0f, curtainMoving ? 0 : 1, windOffset, 0.90f);
+                } else if (showDad2FR) {
+                    drawIndoorPerson(wx + ww * 0.50f, fy, STYLE_DAD, 0.88f, false, -1.0f, curtainMoving ? 0 : (house.sil2FActivityR == 1 ? 3 : 2), windOffset, 0.90f);
+                }
             }
             drawWindowCurtains(wx, wy, ww, wh, curtain2Col, lit);
         } else {
-            // Closed curtains: warm glow + true-shape human silhouette ONLY!
+            // Closed curtains: warm glow + true-shape human silhouette ONLY for the person actually in this room!
             drawWindowCurtains(wx, wy, ww, wh, curtain2Col, lit);
-            if (lit) {
-                if (curtainMoving) {
-                    drawIndoorPerson(wx + ww * 0.50f, fy, isLeft ? STYLE_CHILD : STYLE_MOM, 0.88f, true, 0.0f, 0, windOffset, 0.74f);
-                } else if (showSil && house.upstairsSilTimer > 0.0f) {
-                    drawIndoorPerson(wx + ww * 0.50f, fy, isLeft ? STYLE_CHILD : STYLE_MOM, 0.88f, true, isLeft ? 1.0f : -1.0f,
-                                     isLeft ? 1 : (house.sil2FActivityR == 1 ? 3 : 2), windOffset, 0.72f);
+            if (lit && !isSleepingNow) {
+                if (showChild2FL) {
+                    drawIndoorPerson(wx + ww * 0.50f, fy, STYLE_CHILD, 0.86f, true, 1.0f, curtainMoving ? 0 : 1, windOffset, 0.72f);
+                } else if (showDad2FR) {
+                    drawIndoorPerson(wx + ww * 0.50f, fy, STYLE_DAD, 0.88f, true, -1.0f, curtainMoving ? 0 : (house.sil2FActivityR == 1 ? 3 : 2), windOffset, 0.72f);
                 }
             }
         }
-        drawLineBlend(fb, W, H, wx + ww * 0.5f, wy, wx + ww * 0.5f, wy + wh - 1, frameCol, 0.72f, fmaxf(1.0f, 1.0f * S));
-        drawLineBlend(fb, W, H, wx, wy + wh * 0.5f, wx + ww - 1, wy + wh * 0.5f, frameCol, 0.72f, fmaxf(1.0f, 1.0f * S));
+        int mt2 = max(1, (int)(1.1f * S));
+        fillRectBlend(fb, W, H, (int)(wx + ww * 0.5f), (int)wy, mt2, wh, frameCol, 185);
+        fillRectBlend(fb, W, H, (int)wx, (int)(wy + wh * 0.5f), ww, mt2, frameCol, 185);
     };
-    bool upLeftLit  = glowOn && (currentHourFloat < 21.8f || house.upstairsSilTimer > 0.0f || rainyOrSnow || house.christmasMorningActive);
-    bool upRightLit = glowOn && (currentHourFloat >= 18.0f || currentHourFloat < 7.5f || rainyOrSnow || house.upstairsSilTimer > 0.0f || house.balconyActive);
+    bool upLeftLit  = !isSleepingNow && glowOn && (memberRoom[STYLE_CHILD] == 3 || house.christmasMorningActive);
+    bool upRightLit = !isSleepingNow && glowOn && (memberRoom[STYLE_DAD] == 4 || house.balconyActive);
     draw2FWin(x - 39.5f * s, y - 75.5f * s, true,  upLeftLit,  house.upstairsSilTimer > 0.0f && (house.upstairsSilType == 1 || house.upstairsSilType == 3));
     draw2FWin(x + 22.0f * s, y - 75.5f * s, false, upRightLit, house.upstairsSilTimer > 0.0f && (house.upstairsSilType == 2 || house.upstairsSilType == 3));
 
@@ -4273,13 +4352,14 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
         // Solid balcony floor deck & upper handrail
         fillRectBlend(fb, W, H, (int)bLeft, (int)(bDeckY - 1.2f * s), (int)(bRight - bLeft), max(2, (int)(3.4f * s)), woodTrim, 255);
         fillRectBlend(fb, W, H, (int)bLeft, (int)(bRailY - 1.2f * s), (int)(bRight - bLeft), max(2, (int)(2.4f * s)), woodTrim, 255);
-        // Evenly spaced full-width vertical balusters across the entire 2nd floor!
+        // Evenly spaced full-width vertical balusters (ultra-fast fillRectBlend instead of 17 SDF capsules!)
+        int bH = max(2, (int)(bDeckY - bRailY));
+        int bW = max(1, (int)(1.5f * s));
         for (int bi = -48; bi <= 48; bi += 6) {
-            float rx = x + (float)bi * s;
-            drawLineBlend(fb, W, H, rx, bRailY, rx, bDeckY, woodTrim, 0.94f, fmaxf(1.1f, 1.45f * s));
+            fillRectBlend(fb, W, H, (int)(x + (float)bi * s), (int)bRailY, bW, bH, woodTrim, 240);
         }
         // Subtle horizontal mid-rail bar for authentic Japanese wooden balcony feel
-        drawLineBlend(fb, W, H, bLeft, (bRailY + bDeckY) * 0.52f, bRight, (bRailY + bDeckY) * 0.52f, woodTrim, 0.80f, fmaxf(1.0f, 1.1f * s));
+        fillRectBlend(fb, W, H, (int)bLeft, (int)((bRailY + bDeckY) * 0.52f), (int)(bRight - bLeft), max(1, (int)(1.2f * s)), woodTrim, 205);
         // Cute seasonal flower planter boxes tucked at both ends of the balcony!
         if (activeSeason != SEASON_WINTER) {
             uint16_t flw = (activeSeason == SEASON_SPRING) ? rgb565(255, 165, 195)
@@ -4381,34 +4461,119 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
 
 void NatureScene::drawPuddles(uint16_t* fb) {
     if (puddleLevel <= 0.04f) return;
-    uint16_t skyRef = skyLut[min(H - 1, (int)(H * 0.45f))];
-    uint16_t baseWater = lerp565(skyRef, rgb565(72, 98, 124), 0.35f);
-    uint16_t edgeCol   = lerp565(baseWater, rgb565(210, 232, 248), 0.42f);
+
+    // Grounded, organic rainwater puddles that blend seamlessly into the wet meadow (ZERO floating sticker edge!)
+    uint16_t skyRef = skyLut[min(H - 1, (int)(H * 0.40f))];
+    // Wet meadow / soil tint matching current season so shoreline dissolves organically into the ground
+    uint16_t dampDay, grassTuftDay;
+    switch (activeSeason) {
+        case SEASON_SPRING: dampDay = rgb565(64, 108, 42); grassTuftDay = rgb565(96, 154, 58); break;
+        case SEASON_AUTUMN: dampDay = rgb565(84,  64, 28); grassTuftDay = rgb565(126, 92, 36); break;
+        case SEASON_WINTER: dampDay = rgb565(58,  76, 68); grassTuftDay = rgb565(88, 110, 98); break;
+        case SEASON_SUMMER:
+        default:            dampDay = rgb565(52,  92, 34); grassTuftDay = rgb565(82, 134, 46); break;
+    }
+    uint16_t dampGround = lerp565(dampDay, rgb565(10, 24, 16), nightBlend * 0.80f);
+    uint16_t tuftCol    = lerp565(grassTuftDay, rgb565(12, 34, 20), nightBlend * 0.78f);
+
+    // Clear sky-blue water reflection: deeper bank-shaded blue in back, bright cerulean sky-blue in center!
+    uint16_t deepBankBlue = lerp565(rgb565( 36,  98, 152), rgb565( 16,  42,  78), nightBlend * 0.74f);
+    uint16_t midWaterBlue = lerp565(lerp565(rgb565( 66, 152, 224), skyRef, 0.24f), rgb565( 28,  72, 132), nightBlend * 0.70f);
+    uint16_t skySheenCol  = lerp565(rgb565(156, 218, 255), rgb565( 78, 128, 186), nightBlend * 0.68f);
+    uint16_t rippleCol    = lerp565(rgb565(224, 246, 255), rgb565(138, 182, 224), nightBlend * 0.65f);
     bool rainingNow = isRainyWeather();
 
     for (int i = 0; i < 3; ++i) {
         const auto& pd = puddles[i];
         float sc = constrain(puddleLevel, 0.0f, 1.0f);
-        float rx = pd.rx * (0.45f + 0.55f * sc);
-        float ry = pd.ry * (0.45f + 0.55f * sc);
-        fillEllipseRot(fb, W, H, pd.x, pd.y, rx, ry, 0.0f, baseWater, 0.62f * sc);
-        fillEllipseRot(fb, W, H, pd.x - rx * 0.14f, pd.y - ry * 0.16f, rx * 0.55f, ry * 0.40f, 0.0f, edgeCol, 0.28f * sc);
-        // Expanding concentric raindrop / splash ripple rings!
+        float rx = pd.rx * (0.50f + 0.50f * sc);
+        float ry = pd.ry * (0.50f + 0.50f * sc);
+        float invRx = 1.0f / fmaxf(2.0f, rx);
+        float invRy = 1.0f / fmaxf(1.5f, ry);
+        float seed = (float)i * 2.37f + 0.8f;
+
+        int x0 = max(0, (int)floorf(pd.x - rx * 1.24f));
+        int x1 = min(W - 1, (int)ceilf(pd.x + rx * 1.24f));
+        int y0 = max(0, (int)floorf(pd.y - ry * 1.24f));
+        int y1 = min(H - 1, (int)ceilf(pd.y + ry * 1.24f));
+
+        // 1. Organic feathered puddle scan: damp ground halo -> shallow translucent edge -> glossy blue sky reflection!
+        for (int py = y0; py <= y1; ++py) {
+            float ny = ((py + 0.5f) - pd.y) * invRy;
+            float ny2 = ny * ny;
+            if (ny2 > 1.48f) continue;
+            uint16_t* row = fb + py * W;
+            // Subtle vertical reflection gradient: back bank reflects darker grass/hill, center reflects bright sky!
+            float bankT = constrain((ny + 0.95f) * 0.55f, 0.0f, 1.0f);
+            uint16_t rowWater = lerp565(deepBankBlue, midWaterBlue, bankT);
+
+            for (int px = x0; px <= x1; ++px) {
+                float nx = ((px + 0.5f) - pd.x) * invRx;
+                // Gentle organic irregular shoreline (never a rigid geometric oval!)
+                float warp = 0.13f * fastSin(nx * 3.6f + seed) + 0.07f * fastSin(nx * 6.8f - ny * 2.4f + seed * 1.7f) + 0.06f * nx * ny;
+                float d2 = nx * nx + ny2 + warp;
+                if (d2 >= 1.32f) continue;
+
+                if (d2 >= 0.96f) {
+                    // Soft damp-soil/wet-grass transition zone seamlessly grounding the puddle into the lawn!
+                    float dampF = (1.32f - d2) * (1.0f / 0.36f);
+                    uint8_t da = (uint8_t)(dampF * dampF * 9.5f * sc);
+                    if (da > 0) row[px] = blend565_32(row[px], dampGround, da);
+                } else {
+                    // Water body: feathered translucent edge -> clear sky-blue mirror in the interior!
+                    float edgeFade = constrain((0.96f - d2) * 3.4f, 0.0f, 1.0f);
+                    float waterAlpha = (0.28f + 0.46f * edgeFade) * sc;
+                    uint16_t wCol = rowWater;
+                    // Soft feathered sky-sheen reflection patch (offset slightly upper-left, zero hard oval!)
+                    float hx = (nx + 0.14f) * 1.45f;
+                    float hy = (ny + 0.10f) * 1.85f;
+                    float hd2 = hx * hx + hy * hy;
+                    if (hd2 < 1.0f) {
+                        float sh = (1.0f - hd2);
+                        wCol = lerp565(wCol, skySheenCol, sh * sh * 0.62f);
+                    }
+                    uint8_t a32 = (uint8_t)constrain((int)(waterAlpha * 32.0f + 0.5f), 1, 26);
+                    row[px] = blend565_32(row[px], wCol, a32);
+                }
+            }
+        }
+
+        // 2. Delicate concentric raindrop / splash ripples strictly inside the water surface!
         float rip = pd.rippleT;
         if (rip > 0.01f || rainingNow) {
             float rp = (rip > 0.01f) ? (1.0f - rip) : fmodf(windOffset * 1.15f + pd.ripplePhase, 1.0f);
-            float rrx = rx * (0.20f + 0.72f * rp);
-            float rry = ry * (0.20f + 0.72f * rp);
-            float ra  = (1.0f - rp) * sc * (rip > 0.01f ? 0.72f : 0.44f);
+            float ra = (1.0f - rp) * sc * (rip > 0.01f ? 0.78f : 0.48f);
             if (ra > 0.04f) {
-                for (int k = 0; k < 12; ++k) {
-                    float a0 = k * (6.283185f / 12.0f), a1 = (k + 1) * (6.283185f / 12.0f);
-                    drawLineBlend(fb, W, H,
-                                  pd.x + cosf(a0) * rrx, pd.y + sinf(a0) * rry,
-                                  pd.x + cosf(a1) * rrx, pd.y + sinf(a1) * rry,
-                                  edgeCol, ra, 1.0f);
+                uint8_t a32 = (uint8_t)constrain((int)(ra * 32.0f + 0.5f), 2, 24);
+                float rrx = rx * (0.14f + 0.66f * rp);
+                float rry = ry * (0.14f + 0.66f * rp);
+                for (int k = 0; k < 24; ++k) {
+                    float a0 = k * (6.283185f / 24.0f);
+                    int rxp = (int)(pd.x + fastSin(a0 + 1.5708f) * rrx);
+                    int ryp = (int)(pd.y + fastSin(a0) * rry);
+                    putPixelBlend(fb, W, H, rxp, ryp, rippleCol, a32);
+                }
+                if (rip > 0.25f) {
+                    float rp2 = fmaxf(0.0f, rp - 0.25f);
+                    float rrx2 = rx * (0.10f + 0.60f * rp2);
+                    float rry2 = ry * (0.10f + 0.60f * rp2);
+                    uint8_t a2 = (uint8_t)max(2, (int)(a32 * 0.68f));
+                    for (int k = 0; k < 18; ++k) {
+                        float a0 = k * (6.283185f / 18.0f);
+                        putPixelBlend(fb, W, H, (int)(pd.x + fastSin(a0 + 1.5708f) * rrx2), (int)(pd.y + fastSin(a0) * rry2), rippleCol, a2);
+                    }
                 }
             }
+        }
+
+        // 3. Tiny meadow grass tufts overlapping the front/side bank so the puddle is physically seated IN the grass!
+        for (int t = 0; t < 6; ++t) {
+            float ang = 0.22f + t * 0.52f; // front-side shoreline arc (0.22 .. 2.82 rad)
+            float tx = pd.x + cosf(ang) * rx * 0.94f;
+            float ty = pd.y + sinf(ang) * ry * 0.92f + 0.8f * S;
+            float gh = (3.0f + (t & 1) * 1.4f) * S;
+            float lean = (t % 2 == 0 ? -1.4f : 1.4f) * S + fastSin(windOffset * 2.2f + t) * 0.7f * S;
+            drawLineBlend(fb, W, H, tx, ty, tx + lean, ty - gh, tuftCol, 0.82f * sc, fmaxf(1.0f, 1.3f * S));
         }
     }
 }
@@ -4635,7 +4800,16 @@ void NatureScene::drawTree(uint16_t* fb) {
         int x1 = min(W - 1, (int)sp.x1 + shiftX);
         if (x0 > x1) continue;
         uint16_t* row = fb + drawY * W;
-        for (int xx = x0; xx <= x1; ++xx) row[xx] = c;
+        int xx = x0;
+        if (x1 - xx >= 4) {
+            if ((uintptr_t)(row + xx) & 2) row[xx++] = c;
+            uint32_t c32 = ((uint32_t)c << 16) | c;
+            uint32_t* p32 = (uint32_t*)(row + xx);
+            int pairs = (x1 - xx + 1) >> 1;
+            for (int k = 0; k < pairs; ++k) p32[k] = c32;
+            xx += pairs << 1;
+        }
+        while (xx <= x1) row[xx++] = c;
     }
 }
 
@@ -5614,96 +5788,96 @@ void NatureScene::drawForegroundGrass(uint16_t* fb) {
 
     float wO = windOffset, wS = currentWindSpeed;
     const int count = min((int)grassBlades.size(), 640);
-    int baseBladeW = max(1, (int)roundf(3.0f * S));
-    int midBladeW  = max(1, (int)roundf(2.0f * S));
+    int baseBladeW = max(2, (int)roundf(3.6f * S));
+    int midBladeW  = max(1, (int)roundf(2.4f * S));
 
-    // Supple, flowing elastic meadow grass with travelling gust waves ("穂波 / しなやかななびき"):
-    // - Roots stay planted upright; mid-stalks & tips curve smoothly into a graceful whip-arc!
-    // - Travelling gust crests bend blades downwind, while wave troughs let them breathe & rebound elastically!
-    // - Tip bends further AND phase-lags behind the mid-stalk like real flexible ribbons (ZERO stiff frozen sticks!).
+    // ULTRA-FAST ROW-BY-ROW L1/L2 CACHE-COHERENT FIXED-POINT PARABOLA GRASS!
+    // Precomputes supple multi-wave bending per blade into tiny ~4KB L1-cache array, then writes
+    // ONE horizontal scanline at a time bottom-to-top using 2 integer additions (x += dx; dx += ddx;):
+    // ZERO vertical PSRAM cache-line misses -> ~30x FASTER & silky smooth supple waves!
+    struct BladeRun {
+        int32_t xFp;
+        int32_t dxFp;
+        int32_t ddxFp;
+        int16_t topY;
+        int16_t midY;
+        int16_t tipY;
+        uint16_t col;
+    };
+    static BladeRun runs[210];
+    const int nBlades = min(count, 210);
+    const float idxStep = (nBlades > 1) ? ((float)(count - 1) / (float)(nBlades - 1)) : 1.0f;
+
     float strongW   = constrain((wS - 0.35f) / 1.45f, 0.0f, 1.0f);
     float gustSpeed = 1.6f + fminf(wS, 3.2f) * 1.15f;
-    float baseLeanAng = -tanhf(wS * 0.28f) * 0.58f; // Moderate steady bend so waves still breathe & flow!
+    float baseLeanAng = -tanhf(wS * 0.28f) * 0.58f;
+    int minTopY = H - 1;
 
-    const int STEPS = (W >= 960) ? 14 : 11;
-    const float invSteps = 1.0f / (float)STEPS;
-
-    for (int idx = 0; idx < count; ++idx) {
-        const auto& gb = grassBlades[idx];
+    for (int idx = 0; idx < nBlades; ++idx) {
+        const auto& gb = grassBlades[min(count - 1, (int)(idx * idxStep))];
         float x0 = gb.x;
         float iOrig = x0 / S;
         float h = gb.baseH;
-        // Natural per-blade suppleness & micro-phase variation so neighboring blades flow organically
         float flex = 0.78f + 0.42f * fastSin((float)idx * 1.618f);
         float microPhase = (float)(idx & 15) * 0.37f;
 
-        // Travelling meadow gust wave sweeping smoothly right->left across the field!
         float wavePos1 = wO * gustSpeed + iOrig * 0.0115f;
         float wavePos2 = wO * (gustSpeed * 1.58f) + iOrig * 0.023f + 1.4f;
-        // Smooth breathing wave crest (0..1): bends deeply as gust passes, springs up gracefully in the trough!
         float gustCrestMid = 0.5f + 0.5f * fastSin(wavePos1);
-        gustCrestMid = gustCrestMid * gustCrestMid; // sharper gust crest, graceful rebound!
+        gustCrestMid = gustCrestMid * gustCrestMid;
         float gustCrest2   = 0.5f + 0.5f * fastSin(wavePos2);
-        // Tip lags slightly behind mid-stalk (phase delay -0.58 rad) for true whip-like suppleness!
         float gustCrestTip = 0.5f + 0.5f * fastSin(wavePos1 - 0.58f);
         gustCrestTip = gustCrestTip * gustCrestTip;
 
-        // Calm two-way sway in gentle breeze
         float calmMid = fastSin(wO * 1.05f + iOrig * 0.008f) * 0.24f * fminf(wS, 0.9f) * (1.0f - strongW * 0.55f);
         float calmTip = fastSin(wO * 1.05f + iOrig * 0.008f - 0.52f) * 0.32f * fminf(wS, 0.9f) * (1.0f - strongW * 0.55f);
         float tipFlutter = fastSin(wO * (4.2f + wS * 1.4f) + microPhase + iOrig * 0.03f) * (0.04f + 0.14f * strongW) * flex;
 
         float initAng = gb.staticLean / fmaxf(12.0f * S, h);
-        // Mid-stalk bend angle (supple, never overly stiff!)
         float angMid = constrain(initAng + (baseLeanAng - (gustCrestMid * 0.52f + gustCrest2 * 0.18f) * strongW) * flex + calmMid, -1.08f, 0.45f);
-        // Tip curves significantly deeper & streams downwind during gusts!
-        float angTip = constrain(angMid * 1.38f - gustCrestTip * 0.42f * strongW * flex + calmTip * 0.5f + tipFlutter, -1.52f, 0.62f);
+        float angTip = constrain(angMid * 1.38f - gustCrestTip * 0.42f * strongW * flex + calmTip * 0.5f + tipFlutter, -1.48f, 0.60f);
 
-        // True arc-length-preserving 3-point quadratic/cubic elastic stalk:
-        // P0 = rooted vertically at ground (x0, H-1)
-        // P1 = lower-mid control point (stays upright near root, curves smoothly into angMid)
-        // P2 = flowing upper tip (curves from P1 along angTip -> natural streaming arc!)
-        float seg1 = h * 0.52f;
-        float seg2 = h * 0.50f;
-        float p0x = x0, p0y = (float)(H - 1);
-        float p1x = p0x + sinf(angMid * 0.62f) * seg1;
-        float p1y = p0y - cosf(angMid * 0.62f) * seg1;
-        float p2x = p1x + sinf(angTip) * seg2;
-        float p2y = p1y - cosf(angTip) * seg2;
-        if (p2y > (float)(H - 3)) p2y = (float)(H - 3);
+        // True arc-length-preserving tip & mid coordinates
+        float seg1 = h * 0.52f, seg2 = h * 0.50f;
+        float midDx = sinf(angMid * 0.58f) * seg1;
+        float tipDx = midDx + sinf(angTip) * seg2;
+        float effH  = fmaxf(10.0f, cosf(angMid * 0.58f) * seg1 + cosf(angTip) * seg2);
+        int topY = max(0, (int)(H - 1 - effH));
+        if (topY < minTopY) minTopY = topY;
 
-        uint16_t bladeCol = (idx & 1) ? grassCol : grassTip;
-        int prevX = (int)p0x, prevY = (int)p0y;
+        // Fit smooth parabola x(dy) = x0 + a*dy + b*dy^2 passing through root(0), mid(effH/2), tip(effH)!
+        float invH = 1.0f / effH;
+        float a = (4.0f * midDx - tipDx) * invH;
+        float b = (2.0f * tipDx - 4.0f * midDx) * invH * invH;
 
-        // Ultra-fast direct Bezier curve walk (touches ONLY actual blade pixels -> 2.5x faster than full-screen row scan!)
-        for (int st = 1; st <= STEPS; ++st) {
-            float t = (float)st * invSteps;
-            float u = 1.0f - t;
-            int cx = (int)(u * u * p0x + 2.0f * u * t * p1x + t * t * p2x);
-            int cy = (int)(u * u * p0y + 2.0f * u * t * p1y + t * t * p2y);
-            int bw = (t < 0.38f) ? baseBladeW : ((t < 0.76f) ? midBladeW : 1);
+        BladeRun& br = runs[idx];
+        br.xFp   = (int32_t)(x0 * 65536.0f + 32768.0f);
+        br.dxFp  = (int32_t)((a + b) * 65536.0f);
+        br.ddxFp = (int32_t)((2.0f * b) * 65536.0f);
+        br.topY  = (int16_t)topY;
+        br.midY  = (int16_t)(H - 1 - (int)(effH * 0.40f));
+        br.tipY  = (int16_t)(H - 1 - (int)(effH * 0.76f));
+        br.col   = (idx & 1) ? grassCol : grassTip;
+    }
 
-            int dx = cx - prevX, dy = cy - prevY;
-            int adx = abs(dx), ady = abs(dy);
-            int nPix = max(1, max(adx, ady));
-            int32_t xf = (prevX << 16) + 32768;
-            int32_t yf = (prevY << 16) + 32768;
-            int32_t sxf = (dx << 16) / nPix;
-            int32_t syf = (dy << 16) / nPix;
-            for (int k = 0; k <= nPix; ++k) {
-                int px = xf >> 16;
-                int py = yf >> 16;
-                if ((unsigned)py < (unsigned)H) {
-                    int rx0 = max(0, px);
-                    int rx1 = min(W - 1, px + bw - 1);
-                    uint16_t* row = fb + py * W;
-                    for (int xx = rx0; xx <= rx1; ++xx) row[xx] = bladeCol;
-                }
-                xf += sxf;
-                yf += syf;
+    // Sequential scanline pass (100% cache-coherent horizontal writes!)
+    for (int y = H - 1; y >= minTopY; --y) {
+        uint16_t* row = fb + y * W;
+        for (int idx = 0; idx < nBlades; ++idx) {
+            BladeRun& br = runs[idx];
+            if (y < br.topY) continue;
+            int px = br.xFp >> 16;
+            int bw = (y > br.midY) ? baseBladeW : ((y > br.tipY) ? midBladeW : 1);
+            if ((unsigned)px < (unsigned)(W - bw)) {
+                uint16_t c = br.col;
+                row[px] = c;
+                if (bw >= 2) row[px + 1] = c;
+                if (bw >= 3) row[px + 2] = c;
+            } else if (px >= 0 && px < W) {
+                row[px] = br.col;
             }
-            prevX = cx;
-            prevY = cy;
+            br.xFp  += br.dxFp;
+            br.dxFp += br.ddxFp;
         }
     }
 }
@@ -6309,6 +6483,7 @@ void NatureScene::drawEntities(uint16_t* fb) {
     }
 
     for (const auto& p : contrails) {
+        if (p.x < -12.0f || p.x > W + 12.0f || p.y < -12.0f || p.y > H + 12.0f) continue;
         float a = fmaxf(0.0f, 1.0f - p.age / p.maxAge) * 0.6f;
         fillCircleBlend(fb, W, H, p.x, p.y, p.size, white, a);
     }
@@ -6322,8 +6497,11 @@ void NatureScene::drawEntities(uint16_t* fb) {
         drawPlaneSprite(fb, c.px, c.py, c.angle, false, isN);
     }
 
+    int drawnBirds = 0;
     for (const auto& b : birds) {
         if (!b.visible) continue;
+        if (b.x < -36.0f * S || b.x > W + 36.0f * S) continue;
+        if (++drawnBirds > 16) break;
         drawBird(fb, b);
     }
 
@@ -6360,6 +6538,7 @@ void NatureScene::drawEntities(uint16_t* fb) {
         }
         for (size_t i = 0; i < nAn; ++i) {
             const auto& a = animals[idxArr[i]];
+            if (a.x < -42.0f * S || a.x > W + 42.0f * S) continue;
             drawGroundAnimal(fb, a);
             if (a.startleIconTimer > 0.0f) {
                 float mx = a.x, my = a.y - 29.0f * a.scale;
@@ -6427,12 +6606,32 @@ void NatureScene::drawPrecipitations(uint16_t* fb) {
     }
 }
 
-void NatureScene::draw(uint16_t* fb) {
-    bool isN = (currentHourFloat < 6.0f || currentHourFloat >= 18.0f);
-    // Sun, Moon & Stars are naturally hidden behind overcast/rain/drizzle/snow/storm clouds!
+bool NatureScene::needsLiveBackground() const {
+    return !fireworks.empty() || aurora.active || !lightnings.empty() ||
+           fogBlend > 0.05f || rainbow.active || (constellation.active && constellation.alpha > 0.02f);
+}
+
+uint32_t NatureScene::getBackgroundStateHash() const {
+    uint32_t h = 2166136261U;
+    auto mix = [&](uint32_t v) { h ^= v; h *= 16777619U; };
+    mix((uint32_t)W);
+    mix((uint32_t)activeSeason);
+    mix((uint32_t)weather);
+    mix((uint32_t)(currentHourFloat * 60.0f)); // updates every minute (or smooth twilight)
+    mix((uint32_t)(nightBlend * 120.0f));
+    mix((uint32_t)(cloudyBlend * 80.0f));
+    mix((uint32_t)(rainSkyBlend * 80.0f));
+    mix((uint32_t)(snowSkyBlend * 80.0f));
+    mix((uint32_t)(stormSkyBlend * 80.0f));
+    mix((uint32_t)(snowLevel * 80.0f));
+    return h;
+}
+
+void NatureScene::drawBackgroundLayer(uint16_t* fb) {
     float cloudOccl = fmaxf(cloudyBlend * 1.15f, fmaxf(rainSkyBlend * 1.45f, fmaxf(snowSkyBlend * 1.35f, stormSkyBlend * 1.6f)));
     float celestialVis = constrain(1.0f - fmaxf(cloudOccl, fogBlend * 0.90f), 0.0f, 1.0f);
 
+    uint32_t ts0 = micros();
     drawSky(fb);
     drawStars(fb, currentHourFloat, nightBlend * celestialVis);
     if (celestialVis > 0.15f) drawConstellation(fb);
@@ -6442,26 +6641,58 @@ void NatureScene::draw(uint16_t* fb) {
     drawOvercastCanopy(fb);
     drawRainbow(fb);
     if (!fireworks.empty()) drawFireworks(fb);
+    uint32_t ts1 = micros();
+
     drawTerrain(fb);
-    drawPuddles(fb);
     drawFogLayers(fb, false);
+    uint32_t ts2 = micros();
+
+    profSkyUs = ts1 - ts0;
+    profTerUs = ts2 - ts1;
+}
+
+void NatureScene::drawForegroundLayer(uint16_t* fb) {
+    bool isN = (currentHourFloat < 6.0f || currentHourFloat >= 18.0f);
+
+    uint32_t ts2 = micros();
+    drawPuddles(fb);
     drawHouse(fb, isN);
     drawSeasonalFestivalDecor(fb, isN);
     if (santa.active) drawSantaEvent(fb);
+    uint32_t ts3 = micros();
+
     drawTree(fb);
     drawSeasonalParticles(fb, true); // Falling snow clumps, ground puffs & umbrella water droplets!
     if (owl.active) drawOwl(fb);
     if (snowman.active) drawSnowman(fb);
     if (!house.residents.empty()) drawResidents(fb);
     if (ufo.active) drawUfoAndAlien(fb);
+    uint32_t ts4 = micros();
+
     drawForegroundGrass(fb);
+    uint32_t ts5 = micros();
+
     drawEntities(fb);
     if (!insects.empty()) drawInsects(fb);
     drawSeasonalParticles(fb, false); // Drifting autumn leaves & sakura petals in foreground!
     drawFogLayers(fb, true);
+    uint32_t ts6 = micros();
+
     if (!precipitations.empty() || weather == WEATHER_WINDY || windGustBoost > 0.6f) {
         drawPrecipitations(fb);
     }
+    uint32_t ts7 = micros();
+
+    profHouseUs  = ts3 - ts2;
+    profTreeUs   = ts4 - ts3;
+    profGrassUs  = ts5 - ts4;
+    profEntUs    = ts6 - ts5;
+    profPrecipUs = ts7 - ts6;
+}
+
+void NatureScene::draw(uint16_t* fb) {
+    drawBackgroundLayer(fb);
+    drawForegroundLayer(fb);
 }
 
 bool NatureScene::hasLivelyAnimations() const {

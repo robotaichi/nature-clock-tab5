@@ -64,38 +64,147 @@ static bool measureAaString(const AaFont& font, const String& text, int& outW, i
     return true;
 }
 
-// Ultra-fast 1:1 blit of an already-resampled 8-bit alpha buffer (RAM-resident, zero bilinear/Flash overhead!)
-static void blitCachedAlpha(uint16_t* fb, int fbW, int fbH,
-                            const uint8_t* alphaBuf, int bw, int bh,
-                            int x0, int y0, uint16_t color565, uint8_t masterAlpha) {
-    if (!alphaBuf || bw <= 0 || bh <= 0 || masterAlpha == 0) return;
-    int clipX0 = max(0, x0), clipX1 = min(fbW, x0 + bw);
-    int clipY0 = max(0, y0), clipY1 = min(fbH, y0 + bh);
+// Pre-bake 8-bit alpha + offset drop-shadow into a SINGLE 4:4 packed byte buffer (high nibble=fg 0..15, low nibble=shadow 0..15).
+// Eliminates ALL per-pixel offset math/bounds checks and enables 4-pixel-at-a-time transparent skips + 2-pixel opaque white stores!
+static uint8_t* bakePacked44WithShadow(const uint8_t* rawAlpha, int rw, int rh,
+                                       int shDx, int shDy, uint8_t shadowStrength,
+                                       uint8_t*& reuseBuf, size_t& reuseCap,
+                                       int& outPw, int& outPh, int& outOffX, int& outOffY) {
+    int ox = (shDx < 0) ? -shDx : 0;
+    int oy = (shDy < 0) ? -shDy : 0;
+    int pw = (rw + abs(shDx) + 3) & ~3; // 4-byte aligned stride for fast 32-bit transparent skips!
+    int ph = rh + abs(shDy);
+    size_t need = (size_t)pw * (size_t)ph;
+    if (need > reuseCap || !reuseBuf) {
+        if (reuseBuf) free(reuseBuf);
+        reuseBuf = (need <= 128 * 1024)
+                       ? (uint8_t*)heap_caps_malloc(need, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)
+                       : nullptr;
+        if (!reuseBuf) reuseBuf = (uint8_t*)ps_malloc(need);
+        if (!reuseBuf) reuseBuf = (uint8_t*)malloc(need);
+        reuseCap = reuseBuf ? need : 0;
+    }
+    if (!reuseBuf) return nullptr;
+    memset(reuseBuf, 0, need);
+
+    const uint32_t shScale = (uint32_t)shadowStrength;
+    for (int y = 0; y < ph; ++y) {
+        int fy = y - oy;
+        int sy = y - (oy + shDy);
+        const uint8_t* fRow = (fy >= 0 && fy < rh) ? (rawAlpha + fy * rw) : nullptr;
+        const uint8_t* sRow = (sy >= 0 && sy < rh) ? (rawAlpha + sy * rw) : nullptr;
+        uint8_t* dst = reuseBuf + y * pw;
+        for (int x = 0; x < pw; ++x) {
+            int fx = x - ox;
+            uint32_t af = (fRow && (unsigned)fx < (unsigned)rw) ? fRow[fx] : 0U;
+            if (af >= 248U) {
+                dst[x] = 0xF0U; // Pure opaque foreground fast-path sentinel!
+                continue;
+            }
+            int sx = x - (ox + shDx);
+            uint32_t as = (sRow && (unsigned)sx < (unsigned)rw) ? ((uint32_t)sRow[sx] * shScale) >> 8 : 0U;
+            uint8_t fg4 = (uint8_t)((af + 8U) >> 4);
+            if (fg4 > 15U) fg4 = 15U;
+            uint8_t sh4 = (uint8_t)((as + 8U) >> 4);
+            if (sh4 > 15U) sh4 = 15U;
+            dst[x] = (fg4 == 15U) ? 0xF0U : (uint8_t)((fg4 << 4) | sh4);
+        }
+    }
+    outPw = pw; outPh = ph; outOffX = ox; outOffY = oy;
+    return reuseBuf;
+}
+
+// Blazing-fast 1-pass pre-baked 4:4 blit: 4-pixel zero skip + 2-pixel opaque white store (ZERO PSRAM reads on solid strokes!)
+static void blitPacked44(uint16_t* fb, int fbW, int fbH,
+                         const uint8_t* packedBuf, int pw, int ph,
+                         int x0, int y0, uint16_t fgCol, uint16_t shCol, float uiAlpha) {
+    if (!packedBuf || pw <= 0 || ph <= 0 || uiAlpha <= 0.02f) return;
+    int clipX0 = max(0, x0), clipX1 = min(fbW, x0 + pw);
+    int clipY0 = max(0, y0), clipY1 = min(fbH, y0 + ph);
     if (clipX0 >= clipX1 || clipY0 >= clipY1) return;
 
-    const uint32_t sr = (color565 >> 11) & 0x1F;
-    const uint32_t sg = (color565 >> 5)  & 0x3F;
-    const uint32_t sb =  color565        & 0x1F;
+    static const uint8_t A4_TO_5[16] = { 0, 2, 4, 6, 9, 11, 13, 15, 17, 19, 21, 23, 26, 28, 30, 32 };
+    const uint32_t fg32 = (fgCol | ((uint32_t)fgCol << 16)) & 0x07E0F81FU;
+    const uint32_t sh32 = (shCol | ((uint32_t)shCol << 16)) & 0x07E0F81FU;
+    const uint32_t fgPair = ((uint32_t)fgCol << 16) | fgCol;
+    const bool fullAlpha = (uiAlpha >= 0.96f);
+    const uint32_t uiScale = (uint32_t)(constrain(uiAlpha, 0.0f, 1.0f) * 32.0f + 0.5f);
+    const int n = clipX1 - clipX0;
+    const int srcOff = clipX0 - x0;
 
     for (int py = clipY0; py < clipY1; ++py) {
-        const uint8_t* srcRow = alphaBuf + (py - y0) * bw + (clipX0 - x0);
-        uint16_t* dstRow = fb + py * fbW + clipX0;
-        int n = clipX1 - clipX0;
-        for (int i = 0; i < n; ++i) {
-            uint32_t a = srcRow[i];
-            if (a < 3) continue;
-            a = (a * masterAlpha) >> 8;
-            if (a < 2) continue;
-            if (a >= 252) {
-                dstRow[i] = color565;
-            } else {
-                uint16_t bg = dstRow[i];
-                uint32_t ia = 256U - a;
-                uint32_t r = (((bg >> 11) & 0x1F) * ia + sr * a) >> 8;
-                uint32_t g = (((bg >> 5)  & 0x3F) * ia + sg * a) >> 8;
-                uint32_t b = (( bg        & 0x1F) * ia + sb * a) >> 8;
-                dstRow[i] = (uint16_t)((r << 11) | (g << 5) | b);
+        const uint8_t* src = packedBuf + (py - y0) * pw + srcOff;
+        uint16_t* dst = fb + py * fbW + clipX0;
+        int i = 0;
+        if (fullAlpha) {
+            while (i + 3 < n) {
+                uint32_t v4;
+                memcpy(&v4, src + i, 4);
+                if (v4 == 0U) {
+                    i += 4;
+                    continue;
+                }
+                if (v4 == 0xF0F0F0F0U) {
+                    // 4 solid white pixels directly -> ZERO PSRAM reads!
+                    if (((uintptr_t)(dst + i) & 2) == 0) {
+                        uint32_t* d32 = (uint32_t*)(dst + i);
+                        d32[0] = fgPair;
+                        d32[1] = fgPair;
+                    } else {
+                        dst[i] = fgCol; dst[i + 1] = fgCol; dst[i + 2] = fgCol; dst[i + 3] = fgCol;
+                    }
+                    i += 4;
+                    continue;
+                }
+                for (int k = 0; k < 4; ++k) {
+                    uint8_t v = src[i + k];
+                    if (v == 0U) continue;
+                    if (v == 0xF0U) { dst[i + k] = fgCol; continue; }
+                    uint16_t bg = dst[i + k];
+                    uint8_t sh4 = v & 0x0FU;
+                    if (sh4) {
+                        uint32_t a5 = A4_TO_5[sh4];
+                        uint32_t bg32 = (bg | ((uint32_t)bg << 16)) & 0x07E0F81FU;
+                        uint32_t res = ((((sh32 - bg32) * a5) >> 5) + bg32) & 0x07E0F81FU;
+                        bg = (uint16_t)(res | (res >> 16));
+                    }
+                    uint8_t fg4 = v >> 4;
+                    if (fg4) {
+                        uint32_t a5 = A4_TO_5[fg4];
+                        uint32_t bg32 = (bg | ((uint32_t)bg << 16)) & 0x07E0F81FU;
+                        uint32_t res = ((((fg32 - bg32) * a5) >> 5) + bg32) & 0x07E0F81FU;
+                        bg = (uint16_t)(res | (res >> 16));
+                    }
+                    dst[i + k] = bg;
+                }
+                i += 4;
             }
+        }
+        for (; i < n; ++i) {
+            uint8_t v = src[i];
+            if (v == 0U) continue;
+            if (fullAlpha && v == 0xF0U) { dst[i] = fgCol; continue; }
+            uint16_t bg = dst[i];
+            uint8_t sh4 = v & 0x0FU;
+            if (sh4) {
+                uint32_t a5 = (A4_TO_5[sh4] * uiScale) >> 5;
+                if (a5) {
+                    uint32_t bg32 = (bg | ((uint32_t)bg << 16)) & 0x07E0F81FU;
+                    uint32_t res = ((((sh32 - bg32) * a5) >> 5) + bg32) & 0x07E0F81FU;
+                    bg = (uint16_t)(res | (res >> 16));
+                }
+            }
+            uint8_t fg4 = v >> 4;
+            if (fg4) {
+                uint32_t a5 = (A4_TO_5[fg4] * uiScale) >> 5;
+                if (a5 >= 32U) bg = fgCol;
+                else if (a5) {
+                    uint32_t bg32 = (bg | ((uint32_t)bg << 16)) & 0x07E0F81FU;
+                    uint32_t res = ((((fg32 - bg32) * a5) >> 5) + bg32) & 0x07E0F81FU;
+                    bg = (uint16_t)(res | (res >> 16));
+                }
+            }
+            dst[i] = bg;
         }
     }
 }
@@ -144,27 +253,86 @@ static void resampleAaGlyphToBuf(const AaFont& font, const AaGlyph& g, float sca
     }
 }
 
-// Per-line RAM alpha cache: re-renders ONLY when text or resolution changes!
-// For Date & City lines -> 0ms redraw on 99.9% of frames! For Time -> 1ms redraw once per second!
+// Per-glyph pre-baked 4:4 RAM cache for CLOCK_TIME_FONT ('0'-'9', ':', ' ', 'A', 'M', 'P')!
+struct TimeGlyphCacheSlot {
+    uint8_t* buf = nullptr;
+    size_t cap = 0;
+    int pw = 0, ph = 0, offX = 0, offY = 0;
+    bool valid = false;
+};
+static TimeGlyphCacheSlot g_timeGlyphs[16];
+static float g_timeGlyphCachedScale = -1.0f;
+
+static bool drawSmoothTimeCached(uint16_t* fb, int fbW, int fbH,
+                                 const String& text, int centerX, int centerY,
+                                 float maxScale, float maxWidthPx, float uiAlpha,
+                                 float shadowDx, float shadowDy, uint8_t shadowStrength = 155) {
+    int rawW = 0, minY = 0, maxY = 0;
+    if (!measureAaString(CLOCK_TIME_FONT, text, rawW, minY, maxY)) return false;
+    float scale = fminf(maxScale, maxWidthPx / (float)rawW);
+
+    if (fabsf(scale - g_timeGlyphCachedScale) > 0.002f) {
+        for (int i = 0; i < 16; ++i) g_timeGlyphs[i].valid = false;
+        g_timeGlyphCachedScale = scale;
+    }
+
+    int totalW = (int)roundf((float)rawW * scale);
+    int totalH = (int)roundf((float)(maxY - minY) * scale);
+    float penX = (float)(centerX - totalW / 2);
+    int baseTopY = centerY - totalH / 2;
+    int iShDx = (int)roundf(shadowDx);
+    int iShDy = (int)roundf(shadowDy);
+
+    const char* s = text.c_str();
+    int len = (int)text.length();
+    int idx = 0;
+    while (idx < len) {
+        uint32_t cp = decodeUtf8Char(s, idx, len);
+        const AaGlyph* g = findAaGlyph(CLOCK_TIME_FONT, cp);
+        if (!g) return false;
+        int slotIdx = (int)(g - CLOCK_TIME_FONT.glyphs);
+        if (g->w > 0 && g->h > 0 && slotIdx >= 0 && slotIdx < 16) {
+            TimeGlyphCacheSlot& slot = g_timeGlyphs[slotIdx];
+            if (!slot.valid) {
+                int gw = max(1, (int)roundf((float)g->w * scale));
+                int gh = max(1, (int)roundf((float)g->h * scale));
+                size_t tmpNeed = (size_t)gw * (size_t)gh;
+                uint8_t* tmpRaw = (uint8_t*)ps_malloc(tmpNeed);
+                if (!tmpRaw) tmpRaw = (uint8_t*)malloc(tmpNeed);
+                if (tmpRaw) {
+                    memset(tmpRaw, 0, tmpNeed);
+                    resampleAaGlyphToBuf(CLOCK_TIME_FONT, *g, scale, tmpRaw, gw, gw, gh, 0, 0);
+                    if (bakePacked44WithShadow(tmpRaw, gw, gh, iShDx, iShDy, shadowStrength,
+                                               slot.buf, slot.cap, slot.pw, slot.ph, slot.offX, slot.offY)) {
+                        slot.valid = true;
+                    }
+                    free(tmpRaw);
+                }
+            }
+            if (slot.valid && slot.buf) {
+                int gx = (int)roundf(penX + (float)g->xOff * scale) - slot.offX;
+                int gy = baseTopY + (int)roundf((float)(g->yOff - minY) * scale) - slot.offY;
+                blitPacked44(fb, fbW, fbH, slot.buf, slot.pw, slot.ph,
+                             gx, gy, rgb565(255, 255, 255), rgb565(8, 12, 18), uiAlpha);
+            }
+        }
+        penX += (float)g->xAdv * scale;
+    }
+    return true;
+}
+
+// Per-line pre-baked 4:4 RAM cache for Date & City lines!
 struct ClockTextLineCache {
     String lastText;
     int lastFbW = 0;
     float lastMaxScale = 0.0f;
     uint8_t* buf = nullptr;
     size_t bufCap = 0;
-    int bw = 0, bh = 0;
+    int pw = 0, ph = 0, bw = 0, bh = 0, offX = 0, offY = 0;
     bool valid = false;
-
-    void ensureBuf(size_t need) {
-        if (need <= bufCap && buf) return;
-        if (buf) free(buf);
-        buf = (uint8_t*)ps_malloc(need);
-        if (!buf) buf = (uint8_t*)malloc(need);
-        bufCap = buf ? need : 0;
-    }
 };
 
-static ClockTextLineCache g_dateCache, g_timeCache, g_cityCache;
+static ClockTextLineCache g_dateCache, g_cityCache;
 
 static bool drawSmoothClockText(uint16_t* fb, int fbW, int fbH, const AaFont& font,
                                 ClockTextLineCache& cache,
@@ -180,12 +348,14 @@ static bool drawSmoothClockText(uint16_t* fb, int fbW, int fbH, const AaFont& fo
         float scale = fminf(maxScale, maxWidthPx / (float)rawW);
         int bw = max(4, (int)ceilf((float)rawW * scale) + 8);
         int bh = max(4, (int)ceilf((float)(maxY - minY) * scale) + 6);
-        cache.ensureBuf((size_t)bw * (size_t)bh);
-        if (!cache.buf) {
+        size_t rawNeed = (size_t)bw * (size_t)bh;
+        uint8_t* tmpRaw = (uint8_t*)ps_malloc(rawNeed);
+        if (!tmpRaw) tmpRaw = (uint8_t*)malloc(rawNeed);
+        if (!tmpRaw) {
             cache.valid = false;
             return false;
         }
-        memset(cache.buf, 0, (size_t)bw * (size_t)bh);
+        memset(tmpRaw, 0, rawNeed);
 
         const char* s = text.c_str();
         int len = (int)text.length();
@@ -198,10 +368,18 @@ static bool drawSmoothClockText(uint16_t* fb, int fbW, int fbH, const AaFont& fo
                 if (g->w > 0 && g->h > 0) {
                     int gx = (int)roundf(penX + (float)g->xOff * scale);
                     int gy = (int)roundf(3.0f + (float)(g->yOff - minY) * scale);
-                    resampleAaGlyphToBuf(font, *g, scale, cache.buf, bw, bw, bh, gx, gy);
+                    resampleAaGlyphToBuf(font, *g, scale, tmpRaw, bw, bw, bh, gx, gy);
                 }
                 penX += (float)g->xAdv * scale;
             }
+        }
+        bool ok = bakePacked44WithShadow(tmpRaw, bw, bh, (int)roundf(shadowDx), (int)roundf(shadowDy),
+                                         shadowStrength, cache.buf, cache.bufCap,
+                                         cache.pw, cache.ph, cache.offX, cache.offY) != nullptr;
+        free(tmpRaw);
+        if (!ok) {
+            cache.valid = false;
+            return false;
         }
         cache.bw = bw;
         cache.bh = bh;
@@ -211,18 +389,10 @@ static bool drawSmoothClockText(uint16_t* fb, int fbW, int fbH, const AaFont& fo
         cache.valid = true;
     }
 
-    int x0 = centerX - cache.bw / 2;
-    int y0 = centerY - cache.bh / 2;
-    uint8_t fgA = (uint8_t)constrain((int)roundf(255.0f * uiAlpha), 0, 255);
-    uint8_t shA = (uint8_t)constrain((int)roundf((float)shadowStrength * uiAlpha), 0, 255);
-
-    if (shA > 2) {
-        blitCachedAlpha(fb, fbW, fbH, cache.buf, cache.bw, cache.bh,
-                        x0 + (int)roundf(shadowDx), y0 + (int)roundf(shadowDy),
-                        rgb565(8, 12, 18), shA);
-    }
-    blitCachedAlpha(fb, fbW, fbH, cache.buf, cache.bw, cache.bh,
-                    x0, y0, rgb565(255, 255, 255), fgA);
+    int x0 = centerX - cache.bw / 2 - cache.offX;
+    int y0 = centerY - cache.bh / 2 - cache.offY;
+    blitPacked44(fb, fbW, fbH, cache.buf, cache.pw, cache.ph,
+                 x0, y0, rgb565(255, 255, 255), rgb565(8, 12, 18), uiAlpha);
     return true;
 }
 
@@ -401,17 +571,18 @@ void UiManager::drawSceneClock(M5Canvas& canvas, const SystemTelemetry& tel) {
         uint32_t shCol = 0x0C1016U;
         int cx = cw / 2;
 
-        // 1. Ultra-Crisp 8-bit Antialiased Date (Noto Sans CJK JP Medium — cached in RAM, zero jaggedness!)
-        int dateY = (int)(80 * U);
+        // 1. Ultra-Crisp 8-bit Antialiased Date (subtly enlarged ~8% for comfortable reading!)
+        uint32_t tc0 = micros();
+        int dateY = (int)(76 * U);
         if (!drawSmoothClockText(fb, cw, ch, CLOCK_SUB_FONT, g_dateCache, dateStr,
-                                 cx, dateY, 0.50f * U, cw * 0.76f, uiAlpha,
+                                 cx, dateY, 0.54f * U, cw * 0.80f, uiAlpha,
                                  1.5f * U, 2.2f * U, 145)) {
             const lgfx::IFont* dateFont = (cw >= 960) ? (const lgfx::IFont*)&fonts::lgfxJapanGothicP_40
                                                       : (const lgfx::IFont*)&fonts::lgfxJapanGothicP_32;
             canvas.setFont(dateFont);
             canvas.setTextSize(1.0f, 1.0f);
             int baseDateW = max(1, (int)canvas.textWidth(dateStr));
-            float dateScale = fminf((cw >= 960 ? 1.55f : 1.05f), (cw * 0.72f) / (float)baseDateW);
+            float dateScale = fminf((cw >= 960 ? 1.66f : 1.12f), (cw * 0.78f) / (float)baseDateW);
             canvas.setTextSize(dateScale, dateScale);
             canvas.setTextDatum(middle_center);
             canvas.setTextColor(shCol);
@@ -419,16 +590,17 @@ void UiManager::drawSceneClock(M5Canvas& canvas, const SystemTelemetry& tel) {
             canvas.setTextColor(fgCol);
             canvas.drawString(dateStr, cx, dateY);
         }
+        uint32_t tc1 = micros();
 
-        // 2. Ultra-High-Res 8-bit Antialiased Clock Time (192px Noto Sans Bold, tabular digits — cached in RAM!)
+        // 2. Ultra-High-Res Per-Glyph Cached Clock Time (ZERO per-second resampling spikes, single-pass composite!)
         int timeY = (int)(170 * U);
-        if (!drawSmoothClockText(fb, cw, ch, CLOCK_TIME_FONT, g_timeCache, timeStr,
-                                 cx, timeY, 0.58f * U, cw * 0.78f, uiAlpha,
-                                 2.6f * U, 3.6f * U, 155)) {
+        if (!drawSmoothTimeCached(fb, cw, ch, timeStr,
+                                  cx, timeY, 0.64f * U, cw * 0.84f, uiAlpha,
+                                  2.6f * U, 3.6f * U, 155)) {
             canvas.setFont(&fonts::DejaVu72);
             canvas.setTextSize(1.0f, 1.0f);
             int baseTimeW = max(1, (int)canvas.textWidth(timeStr));
-            float timeScale = fminf(1.85f * U, (cw * 0.76f) / (float)baseTimeW);
+            float timeScale = fminf(2.02f * U, (cw * 0.82f) / (float)baseTimeW);
             canvas.setTextSize(timeScale, timeScale);
             canvas.setTextDatum(middle_center);
             canvas.setTextColor(shCol);
@@ -436,192 +608,260 @@ void UiManager::drawSceneClock(M5Canvas& canvas, const SystemTelemetry& tel) {
             canvas.setTextColor(fgCol);
             canvas.drawString(timeStr, cx, timeY);
         }
+        uint32_t tc2 = micros();
 
-        // 3. Ultra-Crisp 8-bit Antialiased City + Real-Time Weather/Temp (cached in RAM!)
-        int cityY = (int)(258 * U);
+        // 3. Ultra-Crisp Cached City + Real-Time Weather/Temp (NEVER re-rasterizes Flash font per frame!)
+        int cityY = (int)(264 * U);
         if (!drawSmoothClockText(fb, cw, ch, CLOCK_SUB_FONT, g_cityCache, cityLine,
-                                 cx, cityY, 0.42f * U, cw * 0.78f, uiAlpha,
+                                 cx, cityY, 0.46f * U, cw * 0.82f, uiAlpha,
                                  1.4f * U, 2.0f * U, 145)) {
-            const lgfx::IFont* cityFont = (cw >= 960) ? (const lgfx::IFont*)&fonts::lgfxJapanGothicP_36
-                                                      : (const lgfx::IFont*)&fonts::lgfxJapanGothicP_24;
-            canvas.setFont(cityFont);
-            canvas.setTextSize(1.0f, 1.0f);
-            int baseCityW = max(1, (int)canvas.textWidth(cityLine));
-            float cityScale = fminf((cw >= 960 ? 1.25f : 1.0f), (cw * 0.74f) / (float)baseCityW);
-            canvas.setTextSize(cityScale, cityScale);
-            canvas.setTextDatum(middle_center);
-            canvas.setTextColor(shCol);
-            canvas.drawString(cityLine, cx + (int)(2 * U), cityY + (int)(2 * U));
-            canvas.setTextColor(fgCol);
-            canvas.drawString(cityLine, cx, cityY);
+            // Fast 1-line cached 4:4 fallback for any Japanese city/weather character missing from CLOCK_SUB_FONT!
+            static uint8_t* s_cityPackBuf = nullptr;
+            static size_t s_cityPackCap = 0;
+            static String s_citySprText;
+            static int s_cityPw = 0, s_cityPh = 0, s_cityW = 0, s_cityH = 0, s_cityOffX = 0, s_cityOffY = 0, s_citySprCw = 0;
+            if (s_citySprText != cityLine || s_citySprCw != cw || !s_cityPackBuf) {
+                const lgfx::IFont* cityFont = (cw >= 960) ? (const lgfx::IFont*)&fonts::lgfxJapanGothicP_36
+                                                          : (const lgfx::IFont*)&fonts::lgfxJapanGothicP_24;
+                canvas.setFont(cityFont);
+                canvas.setTextSize(1.0f, 1.0f);
+                int baseCityW = max(8, (int)canvas.textWidth(cityLine));
+                float cityScale = fminf((cw >= 960 ? 1.24f : 1.08f), (cw * 0.80f) / (float)baseCityW);
+                int sw = min(cw - 16, (int)ceilf(baseCityW * cityScale) + 16);
+                int sh = (cw >= 960) ? 60 : 38;
+                M5Canvas tmpSpr;
+                tmpSpr.setColorDepth(8);
+                if (tmpSpr.createSprite(sw, sh)) {
+                    tmpSpr.fillSprite(0);
+                    tmpSpr.setFont(cityFont);
+                    tmpSpr.setTextSize(cityScale, cityScale);
+                    tmpSpr.setTextDatum(middle_center);
+                    tmpSpr.setTextColor(0xFFFFFFU);
+                    tmpSpr.drawString(cityLine, sw / 2, sh / 2);
+                    bakePacked44WithShadow((const uint8_t*)tmpSpr.getBuffer(), sw, sh,
+                                           (int)(2 * U), (int)(2 * U), 145,
+                                           s_cityPackBuf, s_cityPackCap,
+                                           s_cityPw, s_cityPh, s_cityOffX, s_cityOffY);
+                    s_cityW = sw; s_cityH = sh;
+                    s_citySprText = cityLine;
+                    s_citySprCw = cw;
+                    tmpSpr.deleteSprite();
+                }
+            }
+            if (s_cityPackBuf && s_cityPw > 0 && s_cityPh > 0) {
+                int x0 = cx - s_cityW / 2 - s_cityOffX;
+                int y0 = cityY - s_cityH / 2 - s_cityOffY;
+                blitPacked44(fb, cw, ch, s_cityPackBuf, s_cityPw, s_cityPh,
+                             x0, y0, rgb565(255, 255, 255), rgb565(8, 12, 18), uiAlpha);
+            }
         }
+        uint32_t tc3 = micros();
+        profDateUs = tc1 - tc0;
+        profTimeUs = tc2 - tc1;
+        profCityUs = tc3 - tc2;
 
-        // 4. Clean Floating Top-Right Status Icons (NO black background box; crisp white % INSIDE Battery!)
+        // Fast segmented vector arc helper (zero slow M5GFX per-pixel drawArc!)
+        auto drawFastArc = [&](float acx, float acy, float rad, float deg0, float deg1, uint16_t col565, float thick) {
+            constexpr int SEGS = 7;
+            float a0 = deg0 * 0.01745329f;
+            float step = (deg1 - deg0) * 0.01745329f / (float)SEGS;
+            float px0 = acx + cosf(a0) * rad, py0 = acy + sinf(a0) * rad;
+            for (int k = 1; k <= SEGS; ++k) {
+                float a1 = a0 + step * (float)k;
+                float px1 = acx + cosf(a1) * rad, py1 = acy + sinf(a1) * rad;
+                drawLineBlend(fb, cw, ch, px0, py0, px1, py1, col565, uiAlpha, thick);
+                px0 = px1; py0 = py1;
+            }
+        };
+
+        // 4. Clean Floating Top-Right Status Icons (Sleek Compact Battery with White Number ONLY — no % sign! + Snug Wi-Fi!)
         if (settings->showStatusBar) {
             String leftStr = "";
             if (timeWifi->isDebugTimeActive()) {
                 leftStr += timeWifi->getDebugSpeed() > 0 ? "[24h早送り] " : "[時刻固定] ";
             }
             if (timeWifi->isBusy()) leftStr += "同期中 ";
-            String pctStr = (tel.batteryLevel >= 0) ? (String(tel.batteryLevel) + "%") : "--%";
+            String numStr = (tel.batteryLevel >= 0) ? String(tel.batteryLevel) : "--";
 
             const lgfx::IFont* tagFont = (cw >= 1200) ? (const lgfx::IFont*)&fonts::lgfxJapanGothicP_24
                                        : ((cw >= 900) ? (const lgfx::IFont*)&fonts::lgfxJapanGothicP_16
                                                       : (const lgfx::IFont*)&fonts::lgfxJapanGothicP_12);
-            const lgfx::IFont* batFont = (cw >= 1200) ? (const lgfx::IFont*)&fonts::DejaVu18
-                                       : ((cw >= 900) ? (const lgfx::IFont*)&fonts::DejaVu12
-                                                      : (const lgfx::IFont*)&fonts::Font0);
+            const lgfx::IFont* batFont = (cw >= 960) ? (const lgfx::IFont*)&fonts::DejaVu18
+                                                     : (const lgfx::IFont*)&fonts::DejaVu12;
 
-            int bw = (int)(44 * U), bh = (int)(20 * U);
-            int nubW = max(2, (int)(3.0f * U)), nubH = (int)(8 * U);
-            int rightEdge = cw - (int)(12 * U);
+            // Compact, sleek battery proportions (number ONLY, no '%' -> NOT stretched wide!)
+            int bw = (int)(36 * U), bh = (int)(18 * U);
+            int nubW = max(2, (int)(2.6f * U)), nubH = max(5, (int)(7.5f * U));
+            int rightEdge = cw - (int)(11 * U);
             int bx = rightEdge - nubW - bw;
             int by = (int)(10 * U);
+            int rad = max(3, (int)(3.4f * U));
 
-            // Graphical Battery Icon (clean translucent dark interior + colored fill + CRISP WHITE % inside!)
-            int rad = max(3, (int)(3.5f * U));
-            // Subtle outer shadow for crisp contrast against bright daytime sky
-            canvas.drawRoundRect(bx + 1, by + 1, bw, bh, rad, 0x101620U);
-            // Soft tinted interior inside ONLY the battery body so white text is readable even at low charge!
-            fillRectBlend(fb, cw, ch, bx + 1, by + 1, bw - 2, bh - 2, rgb565(12, 18, 28), (uint8_t)(120 * uiAlpha));
+            // Subtle dark shadow + high-contrast dark interior behind white digits
+            canvas.drawRoundRect(bx + 1, by + 1, bw, bh, rad, 0x0A1018U);
+            fillRectBlend(fb, cw, ch, bx + 1, by + 1, bw - 2, bh - 2, rgb565(16, 22, 32), (uint8_t)(195 * uiAlpha));
 
             int lv = constrain(tel.batteryLevel, 0, 100);
-            uint32_t fillCol = tel.isCharging ? 0x0284C7U : (lv >= 50 ? 0x16A34AU : (lv >= 20 ? 0xD97706U : 0xDC2626U));
+            // Rich deep tones so pure white digits inside battery always pop cleanly!
+            uint16_t fill565 = tel.isCharging ? rgb565(3, 105, 161)
+                             : (lv >= 50 ? rgb565(21, 128, 61) : (lv >= 20 ? rgb565(180, 83, 9) : rgb565(185, 28, 28)));
             int inset = max(2, (int)(2.0f * U));
             if (tel.batteryLevel >= 0) {
-                int innerW = (int)roundf((bw - inset * 2) * (lv / 100.0f));
-                if (innerW > 0) {
-                    canvas.fillRoundRect(bx + inset, by + inset, innerW, bh - inset * 2, max(1, rad - 1), fillCol);
-                }
+                int maxInnerW = max(1, bw - inset * 2);
+                int innerW = max(2, (int)roundf(maxInnerW * (lv / 100.0f)));
+                int innerH = max(2, bh - inset * 2);
+                fillRectBlend(fb, cw, ch, bx + inset, by + inset, innerW, innerH, fill565, (uint8_t)(245 * uiAlpha));
             }
-            // Crisp white battery outline + terminal nub
-            canvas.drawRoundRect(bx, by, bw, bh, rad, fgCol);
-            canvas.fillRect(bx + bw, by + (bh - nubH) / 2, nubW, nubH, fgCol);
+            // Crisp slim pure-white outline + positive terminal nub
+            canvas.drawRoundRect(bx, by, bw, bh, rad, 0xFFFFFFU);
+            fillRectBlend(fb, cw, ch, bx + bw, by + (bh - nubH) / 2, nubW, nubH, rgb565(255, 255, 255), (uint8_t)(250 * uiAlpha));
 
-            // Crisp WHITE percentage text directly INSIDE the battery!
+            // Pure bright WHITE battery number ONLY (no '%') centered inside the sleek battery!
             canvas.setFont(batFont);
-            canvas.setTextSize(1.0f, 1.0f);
+            float numSc = (numStr.length() >= 3) ? 0.88f : 1.0f;
+            canvas.setTextSize(numSc, numSc);
             canvas.setTextDatum(middle_center);
-            int txtCx = bx + bw / 2;
-            int txtCy = by + bh / 2 + (cw < 900 ? 0 : 1);
-            // Tiny 1px dark shadow behind white text for effortless legibility
-            canvas.setTextColor(0x0B1018U);
-            canvas.drawString(pctStr, txtCx + 1, txtCy + 1);
             canvas.setTextColor(0xFFFFFFU);
-            canvas.drawString(pctStr, txtCx, txtCy);
+            canvas.drawString(numStr, bx + bw / 2, by + bh / 2 + 1);
+            canvas.setTextSize(1.0f, 1.0f);
 
-            // Optional crisp lightning bolt immediately left of battery if charging
-            int curLeftX = bx - (int)(10 * U);
+            // Snug spacing right beside the sleek battery!
+            int curLeftX = bx - (int)(5 * U);
             if (tel.isCharging) {
-                int lx = curLeftX - (int)(4 * U), ly = by + (int)(2 * U);
-                canvas.drawWideLine(lx + (int)(2 * U), ly, lx - (int)(2 * U), ly + (int)(8 * U), max(1.2f, 1.4f * U), 0x38BDF8U);
-                canvas.drawWideLine(lx - (int)(2 * U), ly + (int)(8 * U), lx + (int)(3 * U), ly + (int)(8 * U), max(1.2f, 1.4f * U), 0x38BDF8U);
-                canvas.drawWideLine(lx + (int)(3 * U), ly + (int)(8 * U), lx - (int)(1 * U), ly + (int)(16 * U), max(1.2f, 1.4f * U), 0x38BDF8U);
-                curLeftX -= (int)(14 * U);
+                float lx = curLeftX - 3.5f * U, ly = by + 2.0f * U;
+                uint16_t boltC = rgb565(56, 189, 248);
+                drawLineBlend(fb, cw, ch, lx + 2.0f * U, ly, lx - 1.8f * U, ly + 6.5f * U, boltC, uiAlpha, fmaxf(1.2f, 1.5f * U));
+                drawLineBlend(fb, cw, ch, lx - 1.8f * U, ly + 6.5f * U, lx + 2.2f * U, ly + 6.5f * U, boltC, uiAlpha, fmaxf(1.2f, 1.5f * U));
+                drawLineBlend(fb, cw, ch, lx + 2.2f * U, ly + 6.5f * U, lx - 1.2f * U, ly + 13.5f * U, boltC, uiAlpha, fmaxf(1.2f, 1.5f * U));
+                curLeftX -= (int)(9 * U);
             }
 
-            // Floating Graphical Wi-Fi Status Icon (aligned vertically on exact midline of battery icon!)
+            // Floating Graphical Wi-Fi Status Icon (tucked snugly right beside battery, vertically centered!)
             WifiTaskState wst = timeWifi->getState();
             bool wifiOk = timeWifi->isWifiConnectedOk();
             bool hasSsid = settings->wifiSsid.length() > 0;
-            uint32_t wifiCol = 0xCBD5E1U;
-            if (wst == WIFI_SYNCING || wst == WIFI_SCANNING) wifiCol = 0xFACC15U;
-            else if (wst == WIFI_DONE_ERR)                   wifiCol = 0xF87171U;
-            else if (wifiOk)                                 wifiCol = 0x4ADE80U;
-            else if (hasSsid)                                wifiCol = 0x38BDF8U;
+            uint16_t wifi565 = rgb565(203, 213, 225);
+            if (wst == WIFI_SYNCING || wst == WIFI_SCANNING) wifi565 = rgb565(250, 204, 21);
+            else if (wst == WIFI_DONE_ERR)                   wifi565 = rgb565(248, 113, 113);
+            else if (wifiOk)                                 wifi565 = rgb565(74, 222, 128);
+            else if (hasSsid)                                wifi565 = rgb565(56, 189, 248);
 
-            int wx = curLeftX - (int)(11 * U);
-            int wy = by + (int)(13.5f * U); // Center of [by+3.5U .. by+14.5U] matches battery vertical center cleanly!
-            // Subtle shadow
-            canvas.fillCircle(wx + 1, wy + 1, max(1, (int)(1.5f * U)), 0x101620U);
-            canvas.drawArc(wx + 1, wy + 1, (int)(4.4f * U), (int)(5.8f * U), 225, 315, 0x101620U);
-            canvas.drawArc(wx + 1, wy + 1, (int)(8.4f * U), (int)(10.0f * U), 225, 315, 0x101620U);
-            // Foreground Wi-Fi arcs
-            canvas.fillCircle(wx, wy, max(1, (int)(1.5f * U)), wifiCol);
-            canvas.drawArc(wx, wy, (int)(4.4f * U), (int)(5.8f * U), 225, 315, wifiCol);
-            canvas.drawArc(wx, wy, (int)(8.4f * U), (int)(10.0f * U), 225, 315, wifiCol);
+            float wx = (float)(curLeftX - (int)(8 * U));
+            float wy = (float)(by + bh - (int)(3.0f * U));
+            uint16_t sh565 = rgb565(16, 22, 32);
+            float wThick = fmaxf(1.4f, 1.8f * U);
+            fillCircleBlend(fb, cw, ch, wx + 1.0f, wy + 1.0f, fmaxf(1.2f, 1.6f * U), sh565, 0.7f * uiAlpha);
+            drawFastArc(wx + 1.0f, wy + 1.0f, 5.2f * U, 225.0f, 315.0f, sh565, wThick);
+            drawFastArc(wx + 1.0f, wy + 1.0f, 9.2f * U, 225.0f, 315.0f, sh565, wThick);
+            fillCircleBlend(fb, cw, ch, wx, wy, fmaxf(1.2f, 1.6f * U), wifi565, uiAlpha);
+            drawFastArc(wx, wy, 5.2f * U, 225.0f, 315.0f, wifi565, wThick);
+            drawFastArc(wx, wy, 9.2f * U, 225.0f, 315.0f, wifi565, wThick);
             if (!hasSsid && wst != WIFI_SCANNING) {
-                canvas.drawWideLine(wx - (int)(7 * U), wy - (int)(9 * U), wx + (int)(7 * U), wy + (int)(1 * U), max(1.0f, U), 0xCBD5E1U);
+                drawLineBlend(fb, cw, ch, wx - 7.0f * U, wy - 9.0f * U, wx + 7.0f * U, wy + 1.0f * U, rgb565(203, 213, 225), uiAlpha, fmaxf(1.1f, 1.2f * U));
             }
 
             if (leftStr.length() > 0) {
                 canvas.setFont(tagFont);
                 canvas.setTextSize(1.0f, 1.0f);
                 canvas.setTextDatum(middle_right);
-                int tx = wx - (int)(14 * U);
+                int tx = (int)wx - (int)(12 * U);
                 int ty = by + bh / 2;
                 canvas.setTextColor(0x101620U);
                 canvas.drawString(leftStr, tx + 1, ty + 1);
-                canvas.setTextColor(timeWifi->isDebugTimeActive() ? 0xFFD166U : fgCol);
+                canvas.setTextColor(timeWifi->isDebugTimeActive() ? 0xFFD166U : 0xFFFFFFU);
                 canvas.drawString(leftStr, tx, ty);
             }
         }
 
-        // 5. Crisp Bottom-Right Circular Buttons: [DBG]  [Sync (時刻+天気)]  [Settings]
+        // 5. Crisp Bottom-Right Circular Buttons: [Sound]  [Sync (時刻+天気)]  [Settings]
         uint8_t bgA = (uint8_t)(85 * uiAlpha);
         int r = (int)(18 * U);
 
-        // Rightmost: Crisp Mechanical Settings Gear Icon (chunky teeth + solid body + dark bore hole!)
+        // Rightmost: Sleek Brushed Metallic Mechanical Settings Gear Icon (NOT flat white!)
         int sx = cw - (int)(32 * U), sy = ch - (int)(32 * U);
-        fillCircleBlend(fb, cw, ch, (float)sx, (float)sy, (float)r, rgb565(0, 0, 0), bgA / 255.0f);
-        canvas.drawCircle(sx, sy, r, 0xD0D8E0U);
-        // 8 chunky flat-topped gear teeth around outer body
+        fillCircleBlend(fb, cw, ch, (float)sx, (float)sy, (float)r, rgb565(10, 14, 22), (bgA + 25) / 255.0f);
+        canvas.drawCircle(sx, sy, r, 0x94A3B8U);
+
+        uint16_t gearShadow = rgb565( 26,  34,  48);
+        uint16_t gearBody   = rgb565(172, 186, 204); // Brushed cool metallic silver-slate!
+        uint16_t gearHi     = rgb565(214, 226, 240); // Crisp upper-left metallic bevel!
+        uint16_t gearGroove = rgb565( 92, 108, 128); // Mechanical recessed collar ring!
+        uint16_t gearBore   = rgb565( 20,  28,  40); // Deep hollow center shaft hole!
+
+        // 8 crisp tapered mechanical gear teeth (metallic silver with subtle depth shadow!)
         for (int i = 0; i < 8; ++i) {
-            float ang = i * 3.14159265f / 4.0f;
-            float x0 = sx + cosf(ang) * 6.2f * U, y0 = sy + sinf(ang) * 6.2f * U;
-            float x1 = sx + cosf(ang) * 10.6f * U, y1 = sy + sinf(ang) * 10.6f * U;
-            canvas.drawWideLine((int)roundf(x0), (int)roundf(y0), (int)roundf(x1), (int)roundf(y1), fmaxf(3.2f, 3.8f * U), 0xFFFFFFU);
+            float ang = i * 0.78539816f;
+            float ca = cosf(ang), sa = sinf(ang);
+            float txv = -sa, tyv = ca;
+            float r0 = 6.4f * U, r1 = 10.8f * U;
+            float w0 = 2.25f * U, w1 = 1.55f * U;
+            float px[4] = {
+                sx + ca * r0 - txv * w0, sx + ca * r0 + txv * w0,
+                sx + ca * r1 + txv * w1, sx + ca * r1 - txv * w1
+            };
+            float py[4] = {
+                sy + sa * r0 - tyv * w0, sy + sa * r0 + tyv * w0,
+                sy + sa * r1 + tyv * w1, sy + sa * r1 - tyv * w1
+            };
+            float spx[4] = { px[0] + 1.0f, px[1] + 1.0f, px[2] + 1.0f, px[3] + 1.0f };
+            float spy[4] = { py[0] + 1.0f, py[1] + 1.0f, py[2] + 1.0f, py[3] + 1.0f };
+            fillPolygonBlend(fb, cw, ch, spx, spy, 4, gearShadow, 0.70f * uiAlpha);
+            uint16_t tCol = (sa < -0.1f || ca < -0.1f) ? gearHi : gearBody;
+            fillPolygonBlend(fb, cw, ch, px, py, 4, tCol, uiAlpha);
         }
-        canvas.fillCircle(sx, sy, (int)roundf(7.6f * U), 0xFFFFFFU);
-        canvas.fillCircle(sx, sy, (int)roundf(3.6f * U), 0x161C24U);
-        canvas.drawCircle(sx, sy, (int)roundf(3.6f * U), 0xCBD5E1U);
+        // Metallic gear wheel body + recessed inner mechanical ring + hollow center bore!
+        fillCircleBlend(fb, cw, ch, sx + 1.0f, sy + 1.0f, 7.8f * U, gearShadow, 0.65f * uiAlpha);
+        fillCircleBlend(fb, cw, ch, (float)sx, (float)sy, 7.8f * U, gearBody, uiAlpha);
+        fillCircleBlend(fb, cw, ch, sx - 0.8f * U, sy - 0.8f * U, 6.2f * U, gearHi, 0.45f * uiAlpha);
+        fillCircleBlend(fb, cw, ch, (float)sx, (float)sy, 5.2f * U, gearGroove, uiAlpha);
+        fillCircleBlend(fb, cw, ch, (float)sx, (float)sy, 3.6f * U, gearBore, uiAlpha);
 
         // Immediately LEFT of Settings: Quick Sync Button (NTP Time + Real-time Weather!)
         int rx = cw - (int)(77 * U), ry = ch - (int)(32 * U);
         bool syncBusy = timeWifi->isBusy();
         bool syncOk   = timeWifi->isWifiConnectedOk();
         uint32_t syncCol = syncBusy ? 0xFACC15U : (syncOk ? 0x4ADE80U : 0x7DD3FCU);
+        uint16_t sync565 = syncBusy ? rgb565(250, 204, 21) : (syncOk ? rgb565(74, 222, 128) : rgb565(125, 211, 252));
         fillCircleBlend(fb, cw, ch, (float)rx, (float)ry, (float)r, rgb565(10, 26, 20), bgA / 255.0f);
         canvas.drawCircle(rx, ry, r, syncCol);
-        int spinDeg = syncBusy ? (int)((millis() / 4) % 360) : 0;
-        canvas.drawArc(rx, ry, (int)(7 * U), (int)(9.2f * U), (20 + spinDeg) % 360, (165 + spinDeg) % 360, syncCol);
-        canvas.drawArc(rx, ry, (int)(7 * U), (int)(9.2f * U), (200 + spinDeg) % 360, (345 + spinDeg) % 360, syncCol);
+        float spinDeg = syncBusy ? (float)((millis() / 4) % 360) : 0.0f;
+        float sThick = fmaxf(1.6f, 2.1f * U);
+        drawFastArc((float)rx, (float)ry, 8.1f * U, 20.0f + spinDeg, 165.0f + spinDeg, sync565, sThick);
+        drawFastArc((float)rx, (float)ry, 8.1f * U, 200.0f + spinDeg, 345.0f + spinDeg, sync565, sThick);
         auto drawArrowTip = [&](float deg) {
-            float rad = deg * 0.01745329f;
-            float ax = rx + cosf(rad) * 8.1f * U;
-            float ay = ry + sinf(rad) * 8.1f * U;
-            float tx = -sinf(rad), ty = cosf(rad);
-            float nx = cosf(rad), ny = sinf(rad);
-            canvas.fillTriangle((int)(ax + tx * 3.4f * U), (int)(ay + ty * 3.4f * U),
-                                (int)(ax - tx * 1.6f * U + nx * 3.0f * U), (int)(ay - ty * 1.6f * U + ny * 3.0f * U),
-                                (int)(ax - tx * 1.6f * U - nx * 3.0f * U), (int)(ay - ty * 1.6f * U - ny * 3.0f * U),
-                                syncCol);
+            float radA = deg * 0.01745329f;
+            float axp = rx + cosf(radA) * 8.1f * U;
+            float ayp = ry + sinf(radA) * 8.1f * U;
+            float txv = -sinf(radA), tyv = cosf(radA);
+            float nxv = cosf(radA), nyv = sinf(radA);
+            float px[3] = { axp + txv * 3.4f * U, axp - txv * 1.6f * U + nxv * 3.0f * U, axp - txv * 1.6f * U - nxv * 3.0f * U };
+            float py[3] = { ayp + tyv * 3.4f * U, ayp - tyv * 1.6f * U + nyv * 3.0f * U, ayp - tyv * 1.6f * U - nyv * 3.0f * U };
+            fillPolygonBlend(fb, cw, ch, px, py, 3, sync565, uiAlpha);
         };
-        drawArrowTip((float)((165 + spinDeg) % 360));
-        drawArrowTip((float)((345 + spinDeg) % 360));
+        drawArrowTip(165.0f + spinDeg);
+        drawArrowTip(345.0f + spinDeg);
 
-        // Left of Sync: 1-tap Sound ON/OFF Speaker Button! (DBG moved cleanly inside Settings!)
+        // Left of Sync: 1-tap Sound ON/OFF Speaker Button!
         int ax = cw - (int)(122 * U), ay = ch - (int)(32 * U);
         bool sndOn = settings->soundEnabled && settings->soundVolume > 0;
         uint32_t sndCol = sndOn ? 0x4ADE80U : 0x94A3B8U;
+        uint16_t snd565 = sndOn ? rgb565(74, 222, 128) : rgb565(148, 163, 184);
         fillCircleBlend(fb, cw, ch, (float)ax, (float)ay, (float)r,
                         sndOn ? rgb565(10, 26, 20) : rgb565(20, 22, 28), bgA / 255.0f);
         canvas.drawCircle(ax, ay, r, sndCol);
         // Clean vector speaker cone
-        canvas.fillRect(ax - (int)(8 * U), ay - (int)(3 * U), max(2, (int)(4 * U)), max(4, (int)(6 * U)), sndCol);
-        canvas.fillTriangle(ax - (int)(4 * U), ay - (int)(3 * U),
-                            ax + (int)(2 * U), ay - (int)(8 * U),
-                            ax + (int)(2 * U), ay + (int)(8 * U), sndCol);
-        canvas.fillTriangle(ax - (int)(4 * U), ay - (int)(3 * U),
-                            ax - (int)(4 * U), ay + (int)(3 * U),
-                            ax + (int)(2 * U), ay + (int)(8 * U), sndCol);
+        fillRectBlend(fb, cw, ch, ax - (int)(8 * U), ay - (int)(3 * U), max(2, (int)(4 * U)), max(4, (int)(6 * U)), snd565, (uint8_t)(255 * uiAlpha));
+        float spx[4] = { ax - 4.0f * U, ax + 2.0f * U, ax + 2.0f * U, ax - 4.0f * U };
+        float spy[4] = { ay - 3.0f * U, ay - 8.0f * U, ay + 8.0f * U, ay + 3.0f * U };
+        fillPolygonBlend(fb, cw, ch, spx, spy, 4, snd565, uiAlpha);
         if (sndOn) {
-            canvas.drawArc(ax + (int)(2 * U), ay, (int)(4.0f * U), (int)(5.2f * U), 315, 45, sndCol);
-            canvas.drawArc(ax + (int)(2 * U), ay, (int)(7.5f * U), (int)(8.8f * U), 315, 45, sndCol);
+            drawFastArc(ax + 2.0f * U, (float)ay, 4.6f * U, -45.0f, 45.0f, snd565, fmaxf(1.3f, 1.6f * U));
+            drawFastArc(ax + 2.0f * U, (float)ay, 8.1f * U, -45.0f, 45.0f, snd565, fmaxf(1.3f, 1.6f * U));
         } else {
-            canvas.drawWideLine(ax + (int)(4 * U), ay - (int)(4 * U), ax + (int)(10 * U), ay + (int)(4 * U), fmaxf(1.2f, 1.5f * U), 0x94A3B8U);
-            canvas.drawWideLine(ax + (int)(10 * U), ay - (int)(4 * U), ax + (int)(4 * U), ay + (int)(4 * U), fmaxf(1.2f, 1.5f * U), 0x94A3B8U);
+            drawLineBlend(fb, cw, ch, ax + 4.0f * U, ay - 4.0f * U, ax + 10.0f * U, ay + 4.0f * U, snd565, uiAlpha, fmaxf(1.3f, 1.6f * U));
+            drawLineBlend(fb, cw, ch, ax + 10.0f * U, ay - 4.0f * U, ax + 4.0f * U, ay + 4.0f * U, snd565, uiAlpha, fmaxf(1.3f, 1.6f * U));
         }
+        profHudUs = micros() - tc3;
     }
 
     if (toastTimer > 0.0f) {

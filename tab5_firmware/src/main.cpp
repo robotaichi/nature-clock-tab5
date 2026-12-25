@@ -337,27 +337,22 @@ static void pollExternalLightSensor(uint32_t nowMs) {
     }
 }
 
-// Applies hardware backlight brightness down to true physical minimum (1/512 PWM duty at bri==1!)
+// Applies hardware backlight brightness down to true physical minimum (1/512..4/512 LEDC PWM duty — 0.0ms CPU!)
 static void applyHardwareBrightness(uint8_t bri) {
     M5.Display.setBrightness(bri);
-    if (bri == 1) {
-        // M5GFX Light_PWM maps bri=1 to duty=2/512; drop to absolute 1/512 (~0.2%) for ultra-dim night viewing!
-        ledcWrite(22, 1);
+    if (bri >= 1 && bri <= 4) {
+        // Fine 9-bit LEDC PWM steps: bri 1..4 -> 1/512 (0.19%) .. 4/512 (0.78%) natively in hardware!
+        ledcWrite(22, bri);
     }
 }
 
-// Software ultra-dim veil on the 640x360 scene buffer for bri 1..4 so pitch-black bedrooms feel effortless
+// Ultra-fast 4-pixel-at-a-time 64-bit shift-dim ONLY at absolute minimum bri==1 (pitch-black bedroom!)
 static void applySoftwareUltraDim(uint16_t* buf, int count, uint8_t curBri) {
-    if (curBri >= 5 || !buf) return;
-    // curBri: 4->80%, 3->64%, 2->48%, 1->32% (fixed-point /256)
-    static const uint16_t SCALE_LUT[5] = { 64, 82, 122, 164, 205 };
-    uint32_t sc = SCALE_LUT[curBri];
-    for (int i = 0; i < count; ++i) {
-        uint16_t c = buf[i];
-        uint32_t r = (((c >> 11) & 0x1F) * sc) >> 8;
-        uint32_t g = (((c >> 5)  & 0x3F) * sc) >> 8;
-        uint32_t b = (( c        & 0x1F) * sc) >> 8;
-        buf[i] = (uint16_t)((r << 11) | (g << 5) | b);
+    if (curBri > 1 || !buf) return;
+    uint64_t* p64 = (uint64_t*)buf;
+    int quads = count >> 2;
+    for (int i = 0; i < quads; ++i) {
+        p64[i] = (p64[i] >> 1) & 0x7BEF7BEF7BEF7BEFULL;
     }
 }
 
@@ -413,9 +408,8 @@ static int computeTargetFps(bool isDimmed) {
     if (g_settings.lowBatteryEco && g_tel.batteryLevel >= 0 && g_tel.batteryLevel < 25 && !g_tel.isCharging) {
         return 16;
     }
-    // Rock-steady cadence: 35fps at 640p, 30fps at 1024p/1280p when lively (zero jitter!), 15fps when calm
-    if (!g_scene.hasLivelyAnimations()) return 15;
-    return (g_settings.resolutionMode == RES_ECO_640) ? 35 : 30;
+    // Always stay buttery smooth 30-40 FPS when undimmed so swaying grass & rain NEVER look choppy!
+    return (g_settings.resolutionMode == RES_ECO_640) ? 40 : 30;
 }
 
 void setup() {
@@ -614,20 +608,28 @@ void loop() {
     }
 
     // 5. Render Frame!
+    static uint32_t s_profDrawUs = 0, s_profClkUs = 0, s_profPpaUs = 0;
     int idx = g_curSceneBuf;
     if (g_sceneBuf[idx]) {
         if (!g_ui.isModalOpen()) {
             g_modalBackdropReady = false;
             g_modalDirty = true;
+            uint32_t t0 = micros();
             g_scene.draw(g_sceneBuf[idx]);
+            uint32_t t1 = micros();
+            s_profDrawUs = t1 - t0;
             // Poll touch right after heavy scene draw so quick taps on clock screen are NEVER missed!
             pollTouchOnce(true);
             if (!g_ui.isModalOpen()) {
+                uint32_t t2 = micros();
                 g_ui.drawSceneClock(g_sceneCanvas[idx], g_tel);
-                if (g_tel.currentBrightness < 5) {
+                if (g_tel.currentBrightness <= 1) {
                     applySoftwareUltraDim(g_sceneBuf[idx], g_curSceneW * g_curSceneH, g_tel.currentBrightness);
                 }
+                uint32_t t3 = micros();
+                s_profClkUs = t3 - t2;
                 submitSceneAsync(idx);
+                s_profPpaUs = micros() - t3;
                 g_curSceneBuf = 1 - g_curSceneBuf;
             } else {
                 // User just tapped Settings/Sync->Wi-Fi: render crisp modal immediately this very frame!
@@ -657,10 +659,19 @@ void loop() {
         g_fpsWindowStartMs = millis();
         static uint8_t perfLogCnt = 0;
         if ((++perfLogCnt % 5) == 0) {
-            Serial.printf("[Perf] %dx%d FPS=%.1f/%d Bat=%d%% (%dmV) Heap=%uKB PSRAM=%uKB\n",
+            Serial.printf("[Perf] %dx%d FPS=%.1f/%d draw=%.1f(sky=%.1f ter=%.1f hs=%.1f tr=%.1f gr=%.1f ent=%.1f pr=%.1f) clk=%.1f(d=%.1f t=%.1f c=%.1f hud=%.1f) ppa=%.1f Ent=%d bri=%u Bat=%d%% Heap=%uKB\n",
                           g_curSceneW, g_curSceneH, g_tel.fps, g_tel.targetFps,
-                          g_tel.batteryLevel, g_tel.batteryVoltageMv,
-                          (unsigned)g_tel.freeHeapKb, (unsigned)g_tel.freePsramKb);
+                          s_profDrawUs * 0.001f,
+                          g_scene.profSkyUs * 0.001f, g_scene.profTerUs * 0.001f,
+                          g_scene.profHouseUs * 0.001f, g_scene.profTreeUs * 0.001f,
+                          g_scene.profGrassUs * 0.001f, g_scene.profEntUs * 0.001f,
+                          g_scene.profPrecipUs * 0.001f,
+                          s_profClkUs * 0.001f,
+                          g_ui.profDateUs * 0.001f, g_ui.profTimeUs * 0.001f,
+                          g_ui.profCityUs * 0.001f, g_ui.profHudUs * 0.001f,
+                          s_profPpaUs * 0.001f, g_scene.getTotalEntityCount(),
+                          (unsigned)g_tel.currentBrightness,
+                          g_tel.batteryLevel, (unsigned)g_tel.freeHeapKb);
         }
     }
 

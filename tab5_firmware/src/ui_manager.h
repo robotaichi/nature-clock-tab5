@@ -48,8 +48,9 @@ public:
     void handleTouchUp();
     void ensureClockVisible() { uiHidden = false; }
     bool isClockHidden() const { return uiHidden; }
-    void drawSceneClock(M5Canvas& sceneCanvas, const SystemTelemetry& tel); // Fast 640x360 overlay
+    void drawSceneClock(M5Canvas& sceneCanvas, const SystemTelemetry& tel); // Fast scene clock overlay
     void draw(M5Canvas& canvas, const SystemTelemetry& tel);                // Crisp 1280x720 modal UI
+    uint32_t profDateUs = 0, profTimeUs = 0, profCityUs = 0, profHudUs = 0;
 
     bool isModalOpen() const { return modalMode != UI_NONE; }
     UiModalMode getModalMode() const { return modalMode; }

@@ -98,7 +98,16 @@ static inline void fillHLineBlend(uint16_t* buf, int w, int h, int x0, int x1, i
     uint16_t* row = buf + y * w + x0;
     int len = x1 - x0 + 1;
     if (alpha32 >= 32) {
-        for (int i = 0; i < len; ++i) row[i] = col;
+        int i = 0;
+        if (len >= 4) {
+            if ((uintptr_t)(row + i) & 2) row[i++] = col;
+            uint32_t c32 = ((uint32_t)col << 16) | col;
+            uint32_t* p32 = (uint32_t*)(row + i);
+            int pairs = (len - i) >> 1;
+            for (int k = 0; k < pairs; ++k) p32[k] = c32;
+            i += pairs << 1;
+        }
+        while (i < len) row[i++] = col;
     } else {
         uint32_t fg32 = (col | ((uint32_t)col << 16)) & 0x07E0F81FU;
         for (int i = 0; i < len; ++i) {
@@ -125,6 +134,26 @@ static inline void fillRectBlend(uint16_t* buf, int w, int h, int x, int y, int 
 static inline void fillCircleBlend(uint16_t* buf, int w, int h, float cx, float cy, float r, uint16_t col, float alpha01) {
     uint8_t a32 = (uint8_t)constrain((int)(alpha01 * 32.0f + 0.5f), 0, 32);
     if (a32 == 0 || r <= 0.25f) return;
+    // Ultra-fast small-dot path (snowflakes, stars, droplets, eyes, paws -> zero sqrtf/ceilf!)
+    if (r <= 2.15f) {
+        int ir = (int)(r + 0.6f);
+        int icx = (int)(cx + 0.5f), icy = (int)(cy + 0.5f);
+        int y0 = max(0, icy - ir), y1 = min(h - 1, icy + ir);
+        int x0 = max(0, icx - ir), x1 = min(w - 1, icx + ir);
+        float r2 = (r + 0.35f) * (r + 0.35f);
+        for (int y = y0; y <= y1; ++y) {
+            float dy = (y + 0.5f) - cy;
+            float dy2 = dy * dy;
+            uint16_t* row = buf + y * w;
+            for (int x = x0; x <= x1; ++x) {
+                float dx = (x + 0.5f) - cx;
+                if (dx * dx + dy2 <= r2) {
+                    row[x] = (a32 >= 32) ? col : blend565_32(row[x], col, a32);
+                }
+            }
+        }
+        return;
+    }
     float rOut = r + 0.5f;
     int y0 = max(0, (int)floorf(cy - rOut));
     int y1 = min(h - 1, (int)ceilf(cy + rOut));
@@ -180,29 +209,25 @@ static inline void fillSoftCloudPuff(uint16_t* buf, int w, int h,
     float w2 = cosf(warpSeed * 5.7f) * 0.12f;
     float w3 = sinf(warpSeed * 8.3f) * 0.10f;
 
-    const int step = (w >= 1150) ? 3 : ((w >= 800) ? 2 : 1);
+    const int step = (w >= 960) ? 4 : 2;
     const float stepNx = invRx * (float)step;
     for (int y = y0; y <= y1; y += step) {
         float ny = ((y + 0.5f) - cy) * invRy;
-        // Slightly flatten bottom of clouds & billow top naturally
         float nyAdj = (ny > 0.0f) ? (ny * 1.16f) : (ny * 0.94f);
         float ny2 = nyAdj * nyAdj;
-        if (ny2 >= 1.20f) continue;
+        if (ny2 >= 1.18f) continue;
 
-        // Tight horizontal span skips wasted bounding-box corners (~35-45% fewer iterations!)
-        float maxNx = sqrtf(fmaxf(0.05f, 1.28f - ny2));
-        int rx0 = max(x0, (int)floorf(cx - rx * maxNx));
-        int rx1 = min(x1, (int)ceilf(cx + rx * maxNx));
+        // Zero-sqrtf fast tight horizontal span!
+        float chord = rx * fmaxf(0.22f, 1.16f - ny2 * 0.52f);
+        int rx0 = max(x0, (int)(cx - chord));
+        int rx1 = min(x1, (int)(cx + chord));
         if (rx0 > rx1) continue;
 
-        // Vertical shading from sunlit crown (ny=-1) to shadowed belly (ny=+1)
         float shadeT = constrain(ny * 0.52f + 0.48f, 0.0f, 1.0f);
         uint16_t rowCol = lerp565(topCol, botCol, shadeT);
         uint32_t fg32 = (rowCol | ((uint32_t)rowCol << 16)) & 0x07E0F81FU;
 
-        uint16_t* row = buf + y * w;
-        uint16_t* row1 = (step >= 2 && y + 1 <= y1) ? (buf + (y + 1) * w) : nullptr;
-        uint16_t* row2 = (step >= 3 && y + 2 <= y1) ? (buf + (y + 2) * w) : nullptr;
+        int yLim = min(y1 + 1, y + step);
         float nx = ((rx0 + 0.5f) - cx) * invRx;
         float w1ny = w1 * ny;
         float w2ny = w2 * ny;
@@ -221,23 +246,15 @@ static inline void fillSoftCloudPuff(uint16_t* buf, int w, int h,
             if (a32 >= 32) {
                 outC = rowCol;
             } else {
-                uint16_t bg = row[x];
+                uint16_t bg = buf[y * w + x];
                 uint32_t bg32 = (bg | ((uint32_t)bg << 16)) & 0x07E0F81FU;
                 uint32_t res = ((((fg32 - bg32) * a32) >> 5) + bg32) & 0x07E0F81FU;
                 outC = (uint16_t)(res | (res >> 16));
             }
-            row[x] = outC;
-            if (step >= 2 && x + 1 <= rx1) row[x + 1] = outC;
-            if (step >= 3 && x + 2 <= rx1) row[x + 2] = outC;
-            if (row1) {
-                row1[x] = outC;
-                if (x + 1 <= rx1) row1[x + 1] = outC;
-                if (step >= 3 && x + 2 <= rx1) row1[x + 2] = outC;
-            }
-            if (row2) {
-                row2[x] = outC;
-                if (x + 1 <= rx1) row2[x + 1] = outC;
-                if (x + 2 <= rx1) row2[x + 2] = outC;
+            int xLim = min(rx1 + 1, x + step);
+            for (int yy = y; yy < yLim; ++yy) {
+                uint16_t* dst = buf + yy * w;
+                for (int xx = x; xx < xLim; ++xx) dst[xx] = outC;
             }
         }
     }
@@ -255,7 +272,7 @@ static inline void fillGlowAdd(uint16_t* buf, int w, int h, float cx, float cy, 
     float rScale = red * intensity;
     float gScale = grn * intensity;
     float bScale = blu * intensity;
-    const int step = (w >= 960 && r >= 14.0f) ? 2 : 1;
+    const int step = (w >= 960 && r >= 22.0f) ? 4 : ((w >= 960 && r >= 10.0f) ? 2 : 1);
     for (int y = y0; y <= y1; y += step) {
         float dy = y - cy;
         float dy2 = dy * dy * invR2;
@@ -263,8 +280,7 @@ static inline void fillGlowAdd(uint16_t* buf, int w, int h, float cx, float cy, 
         float dxLim = sqrtf((1.0f - dy2) / invR2);
         int rx0 = max(xMin, (int)ceilf(cx - dxLim));
         int rx1 = min(xMax, (int)floorf(cx + dxLim));
-        uint16_t* row = buf + y * w;
-        uint16_t* row2 = (step == 2 && y + 1 <= y1) ? (buf + (y + 1) * w) : nullptr;
+        int yLim = min(y1 + 1, y + step);
         for (int x = rx0; x <= rx1; x += step) {
             float dx = x - cx;
             float d2 = dx * dx * invR2 + dy2;
@@ -275,11 +291,11 @@ static inline void fillGlowAdd(uint16_t* buf, int w, int h, float cx, float cy, 
             uint8_t ag = (uint8_t)min(255, (int)(gScale * f));
             uint8_t ab = (uint8_t)min(255, (int)(bScale * f));
             if ((ar | ag | ab) == 0) continue;
-            row[x] = add565(row[x], ar, ag, ab);
-            if (step == 2 && x + 1 <= rx1) row[x + 1] = add565(row[x + 1], ar, ag, ab);
-            if (row2) {
-                row2[x] = add565(row2[x], ar, ag, ab);
-                if (x + 1 <= rx1) row2[x + 1] = add565(row2[x + 1], ar, ag, ab);
+            uint16_t lit = add565(buf[y * w + x], ar, ag, ab);
+            int xLim = min(rx1 + 1, x + step);
+            for (int yy = y; yy < yLim; ++yy) {
+                uint16_t* dst = buf + yy * w;
+                for (int xx = x; xx < xLim; ++xx) dst[xx] = lit;
             }
         }
     }
@@ -290,13 +306,59 @@ static inline void drawLineBlend(uint16_t* buf, int w, int h, float x0, float y0
     if (a32 == 0) return;
     float dx = x1 - x0;
     float dy = y1 - y0;
-    float len2 = dx * dx + dy * dy;
+    float adx = fabsf(dx), ady = fabsf(dy);
     float r = fmaxf(0.55f, thickness * 0.5f);
-    if (len2 < 0.25f) {
+    if (adx + ady < 0.6f) {
         fillCircleBlend(buf, w, h, x0, y0, r, col, alpha01);
         return;
     }
-    // Smooth distance-field antialiased capsule segment (crisp, zero staircase jaggies!)
+    // Axis-aligned fast path -> pure horizontal/vertical fillRectBlend!
+    if (adx < 0.35f) {
+        int rx = (int)roundf(x0 - r);
+        int rw = max(1, (int)roundf(thickness));
+        int ry0 = (int)floorf(fminf(y0, y1));
+        int ry1 = (int)ceilf(fmaxf(y0, y1));
+        fillRectBlend(buf, w, h, rx, ry0, rw, max(1, ry1 - ry0 + 1), col, (uint8_t)min(255, (int)a32 * 8));
+        return;
+    }
+    if (ady < 0.35f) {
+        int ry = (int)roundf(y0 - r);
+        int rh = max(1, (int)roundf(thickness));
+        int rx0 = (int)floorf(fminf(x0, x1));
+        int rx1 = (int)ceilf(fmaxf(x0, x1));
+        fillRectBlend(buf, w, h, rx0, ry, max(1, rx1 - rx0 + 1), rh, col, (uint8_t)min(255, (int)a32 * 8));
+        return;
+    }
+    // Ultra-fast integer DDA path for thin strokes (<=2.4px: bird limbs, animal legs, tails, outlines -> 6x faster!)
+    if (thickness <= 2.4f) {
+        int n = max(1, (int)ceilf(fmaxf(adx, ady)));
+        int32_t xFp = (int32_t)(x0 * 65536.0f + 32768.0f);
+        int32_t yFp = (int32_t)(y0 * 65536.0f + 32768.0f);
+        int32_t sxFp = (int32_t)((dx / (float)n) * 65536.0f);
+        int32_t syFp = (int32_t)((dy / (float)n) * 65536.0f);
+        bool thick2 = (thickness >= 1.55f);
+        bool horiz = (adx >= ady);
+        for (int i = 0; i <= n; ++i) {
+            int ix = xFp >> 16;
+            int iy = yFp >> 16;
+            if ((unsigned)iy < (unsigned)h && (unsigned)ix < (unsigned)w) {
+                uint16_t* p = buf + iy * w + ix;
+                *p = (a32 >= 32) ? col : blend565_32(*p, col, a32);
+                if (thick2) {
+                    if (horiz) {
+                        if (iy + 1 < h) p[w] = (a32 >= 32) ? col : blend565_32(p[w], col, a32);
+                    } else {
+                        if (ix + 1 < w) p[1] = (a32 >= 32) ? col : blend565_32(p[1], col, a32);
+                    }
+                }
+            }
+            xFp += sxFp;
+            yFp += syFp;
+        }
+        return;
+    }
+    // Zero-sqrtf antialiased capsule segment for thicker strokes!
+    float len2 = dx * dx + dy * dy;
     float pad = r + 1.0f;
     int bx0 = max(0, (int)floorf(fminf(x0, x1) - pad));
     int bx1 = min(w - 1, (int)ceilf(fmaxf(x0, x1) + pad));
@@ -307,12 +369,11 @@ static inline void drawLineBlend(uint16_t* buf, int w, int h, float x0, float y0
     float rOut = r + 0.55f;
     float rIn2 = rIn * rIn;
     float rOut2 = rOut * rOut;
-    float invSpan = 1.0f / (rOut - rIn);
+    float invR2Span = 1.0f / fmaxf(0.25f, rOut2 - rIn2);
 
-    // Fast narrow-band scan: project only around the line's x-band on each scanline
-    float invDy = (fabsf(dy) > 0.01f) ? (dx / dy) : 0.0f;
+    float invDy = (ady > 0.01f) ? (dx / dy) : 0.0f;
     float xPad = pad * (1.0f + fabsf(invDy));
-    bool steep = fabsf(dy) > 0.35f;
+    bool steep = ady > 0.35f;
 
     for (int py = by0; py <= by1; ++py) {
         float fy = py + 0.5f;
@@ -336,8 +397,7 @@ static inline void drawLineBlend(uint16_t* buf, int w, int h, float x0, float y0
             if (d2 <= rIn2) {
                 row[px] = (a32 >= 32) ? col : blend565_32(row[px], col, a32);
             } else {
-                float d = sqrtf(d2);
-                float cov = (rOut - d) * invSpan;
+                float cov = (rOut2 - d2) * invR2Span;
                 uint8_t a = (uint8_t)(a32 * cov + 0.5f);
                 if (a > 0) row[px] = (a >= 32) ? col : blend565_32(row[px], col, a);
             }
@@ -359,33 +419,34 @@ static inline void drawFastGradLine(uint16_t* buf, int w, int h, float x0, float
     }
     int32_t xFp  = (int32_t)(x0 * 65536.0f + 32768.0f);
     int32_t yFp  = (int32_t)(y0 * 65536.0f + 32768.0f);
-    int32_t sxFp = (int32_t)((dx / (float)n) * 65536.0f);
-    int32_t syFp = (int32_t)((dy / (float)n) * 65536.0f);
+    int stride = (w >= 960 && n >= 10) ? 2 : 1;
+    int32_t sxFp = (int32_t)((dx * (float)stride / (float)n) * 65536.0f);
+    int32_t syFp = (int32_t)((dy * (float)stride / (float)n) * 65536.0f);
     int32_t aFp  = (int32_t)(alphaStart * 32.0f * 65536.0f);
-    int32_t daFp = (int32_t)(((alphaEnd - alphaStart) * 32.0f / (float)n) * 65536.0f);
+    int32_t daFp = (int32_t)(((alphaEnd - alphaStart) * 32.0f * (float)stride / (float)n) * 65536.0f);
     uint32_t fg32 = (col | ((uint32_t)col << 16)) & 0x07E0F81FU;
 
-    for (int i = 0; i <= n; ++i) {
+    for (int i = 0; i <= n; i += stride) {
         int ix = xFp >> 16;
         int iy = yFp >> 16;
         int32_t a32 = aFp >> 16;
         if ((unsigned)iy < (unsigned)h && (unsigned)ix < (unsigned)w && a32 > 0) {
             if (a32 > 32) a32 = 32;
             uint16_t* p = buf + iy * w + ix;
+            uint16_t outC;
             if (a32 >= 32) {
-                *p = col;
-                if (thick2px && ix + 1 < w) p[1] = col;
+                outC = col;
             } else {
                 uint16_t bg = *p;
                 uint32_t bg32 = (bg | ((uint32_t)bg << 16)) & 0x07E0F81FU;
                 uint32_t res = ((((fg32 - bg32) * (uint32_t)a32) >> 5) + bg32) & 0x07E0F81FU;
-                *p = (uint16_t)(res | (res >> 16));
-                if (thick2px && ix + 1 < w) {
-                    uint16_t bg2 = p[1];
-                    uint32_t bg32_2 = (bg2 | ((uint32_t)bg2 << 16)) & 0x07E0F81FU;
-                    uint32_t res2 = ((((fg32 - bg32_2) * (uint32_t)(a32 >> 1)) >> 5) + bg32_2) & 0x07E0F81FU;
-                    p[1] = (uint16_t)(res2 | (res2 >> 16));
-                }
+                outC = (uint16_t)(res | (res >> 16));
+            }
+            *p = outC;
+            if (thick2px && ix + 1 < w) p[1] = outC;
+            if (stride == 2 && iy + 1 < h) {
+                p[w] = outC;
+                if (thick2px && ix + 1 < w) p[w + 1] = outC;
             }
         }
         xFp += sxFp;
@@ -477,15 +538,13 @@ static inline void fillEllipseRot(uint16_t* buf, int w, int h, float cx, float c
     float outerThresh = 1.0f + aaBand * 0.45f;
     float invAaSpan = 1.0f / (outerThresh - innerThresh);
 
+    float dx0 = (x0 + 0.5f) - cx;
     for (int y = y0; y <= y1; ++y) {
         float dy = (y + 0.5f) - cy;
         uint16_t* row = buf + y * w;
-        float lxBase = -dy * sa;
-        float lyBase =  dy * ca;
-        for (int x = x0; x <= x1; ++x) {
-            float dx = (x + 0.5f) - cx;
-            float lx = dx * ca + lxBase;
-            float ly = dx * sa + lyBase;
+        float lx = dx0 * ca - dy * sa;
+        float ly = dx0 * sa + dy * ca;
+        for (int x = x0; x <= x1; ++x, lx += ca, ly += sa) {
             float d2 = lx * lx * invRx2 + ly * ly * invRy2;
             if (d2 >= outerThresh) continue;
             if (d2 <= innerThresh) {

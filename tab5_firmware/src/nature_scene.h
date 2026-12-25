@@ -462,6 +462,13 @@ public:
     void update(float dt, float hourFloat, int month1Based, int dayOfMonth,
                 SeasonType seasonSetting, bool southernHemisphere);
     void draw(uint16_t* fb);
+    void drawBackgroundLayer(uint16_t* fb);
+    void drawForegroundLayer(uint16_t* fb);
+    bool needsLiveBackground() const;
+    uint32_t getBackgroundStateHash() const;
+    // Lightweight per-stage microsecond breakdown for live performance diagnostics
+    uint32_t profSkyUs = 0, profTerUs = 0, profHouseUs = 0, profTreeUs = 0;
+    uint32_t profGrassUs = 0, profEntUs = 0, profPrecipUs = 0;
 
     // Weather & Season controls
     void setWeather(WeatherType type, bool fromRealApi = false);
