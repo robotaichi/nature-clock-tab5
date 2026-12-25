@@ -106,6 +106,10 @@ void NatureScene::init(int w, int h) {
     house.bedTime = frand(21.0f, 24.0f);
     house.wakeTime = frand(4.0f, 6.0f);
     house.residents.clear();
+    // Initialize natural starting rooms for the 3-person family (Dad=1F R, Mom=1F L, Child=1F L)
+    house.indoor[STYLE_DAD]   = { 2, 0.54f, 0.0f, 0.0f, -1.0f, false };
+    house.indoor[STYLE_MOM]   = { 1, 0.36f, 0.0f, 0.0f,  1.0f, false };
+    house.indoor[STYLE_CHILD] = { 1, 0.70f, 0.0f, 0.0f, -1.0f, false };
     resetSnowZones(0.0f);
 
     // Initialize 3 natural lawn puddles seated cleanly on the flat foreground meadow (below hillFrontY!)
@@ -1188,7 +1192,10 @@ bool NatureScene::handleDoorKnockTap() {
                 avail[nAvail++] = (ResidentStyle)m;
             }
             ResidentStyle st = (nAvail > 0) ? avail[esp_random() % nAvail] : STYLE_DAD;
-            ResidentEnt greeter = makeResident(house, st, RES_ACT_WALK_L, 0.0f, W);
+            // Realistic walk-to-door delay if they are currently in a room window (watch them walk out of window first!)
+            int8_t curRm = house.indoor[(int)st % 3].curRoom;
+            float walkDelay = (curRm >= 3) ? 3.0f : ((curRm >= 1) ? 1.6f : 0.15f);
+            ResidentEnt greeter = makeResident(house, st, RES_ACT_WALK_L, walkDelay, W);
             greeter.targetX = house.x - 42.0f * house.scale;
             greeter.wantsToWave = true;
             house.residents.push_back(greeter);
@@ -2042,9 +2049,11 @@ void NatureScene::updateHouse(float dt, bool isNight) {
             if (house.balconyPhase < 3) house.balconyPhase = 3;
         }
         switch (house.balconyPhase) {
-            case 0: // Slide 2F glass balcony door open
-                house.balconyDoorOpen = fminf(1.0f, house.balconyDoorOpen + dt * 2.2f);
-                if (house.balconyDoorOpen >= 0.95f) house.balconyPhase = 1;
+            case 0: // Wait for family member to smoothly walk out of their bedroom window before sliding 2F door open!
+                if (house.indoor[(int)house.balconyStyle % 3].curRoom == 0) {
+                    house.balconyDoorOpen = fminf(1.0f, house.balconyDoorOpen + dt * 2.2f);
+                    if (house.balconyDoorOpen >= 0.95f) house.balconyPhase = 1;
+                }
                 break;
             case 1: { // Walk along 2F balcony to scenic spot!
                 float diff = house.balconyTargetX - house.balconyX;
@@ -2083,21 +2092,117 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                 else house.balconyX += (diff > 0.0f ? step : -step);
                 break;
             }
-            case 4: // Step inside & slide door closed
+            case 4: // Step inside & slide door closed -> walk naturally down hallway back to bedroom!
                 house.balconyDoorOpen = fmaxf(0.0f, house.balconyDoorOpen - dt * 2.2f);
                 if (house.balconyDoorOpen <= 0.02f) {
                     house.balconyDoorOpen = 0.0f;
                     house.balconyActive = false;
+                    int bm = (int)house.balconyStyle % 3;
+                    house.indoor[bm].curRoom = 0;
+                    house.indoor[bm].travelTimer = frand(1.8f, 2.8f);
                 }
                 break;
         }
     }
 
-    // Smooth centralized door open/close control
+    // Smooth Per-Member Indoor Walker (ZERO teleportation between front door, hallway, stairs, 1F & 2F rooms!)
+    {
+        bool isSleepingNow = (hF >= 22.0f || hF < 5.5f) && !house.christmasMorningActive && !santa.santaInHouse && house.residents.empty();
+        bool isMealNow = !isSleepingNow && ((hF >= 7.0f && hF < 8.0f) ||
+                                            (hF >= 12.0f && hF < 13.0f) ||
+                                            (hF >= 18.5f && hF < 19.75f));
+        auto hallwayEdge = [](int8_t room) -> float {
+            // Front door & central stairs sit on the RIGHT edge of Left windows (1,3) and LEFT edge of Right windows (2,4)!
+            return (room == 1 || room == 3) ? 1.05f : -0.05f;
+        };
+
+        for (int m = 0; m < 3; ++m) {
+            auto& im = house.indoor[m];
+            bool outOrExiting = false;
+            for (const auto& res : house.residents) {
+                if (res.alive && ((int)res.style % 3) == m) { outOrExiting = true; break; }
+            }
+            bool onBalcony = house.balconyActive && (((int)house.balconyStyle % 3) == m);
+
+            int8_t wantRoom = 0;
+            float wantX = 0.50f;
+            if (!outOrExiting && !onBalcony && !isSleepingNow) {
+                if (isMealNow) {
+                    wantRoom = 1;
+                    wantX = (m == STYLE_DAD) ? 0.22f : ((m == STYLE_CHILD) ? 0.50f : 0.78f);
+                } else if (m == STYLE_MOM) {
+                    wantRoom = (house.silhouetteType == 2) ? 2 : 1;
+                    wantX = (wantRoom == 2) ? 0.54f : 0.36f;
+                } else if (m == STYLE_DAD) {
+                    wantRoom = (house.upstairsSilType == 2 || house.upstairsSilType == 3) ? 4 : 2;
+                    wantX = 0.52f;
+                } else {
+                    wantRoom = (house.upstairsSilType == 1 || house.upstairsSilType == 3) ? 3 : 1;
+                    wantX = (wantRoom == 3) ? 0.50f : 0.70f;
+                }
+            }
+
+            if (im.curRoom != 0) {
+                if (wantRoom != im.curRoom) {
+                    // Smoothly walk across the window toward the hallway/door side before leaving the room!
+                    float edge = hallwayEdge(im.curRoom);
+                    float diff = edge - im.roomX;
+                    float step = 0.58f * dt;
+                    im.faceDir = (diff >= 0.0f) ? 1.0f : -1.0f;
+                    im.isWalking = true;
+                    im.walkAnim += dt * 8.5f;
+                    if (fabsf(diff) <= step) {
+                        int8_t prevRoom = im.curRoom;
+                        im.curRoom = 0;
+                        im.isWalking = false;
+                        if (wantRoom != 0) {
+                            bool changeFloor = ((prevRoom <= 2) != (wantRoom <= 2));
+                            im.travelTimer = changeFloor ? frand(3.6f, 4.8f) : frand(2.0f, 2.8f);
+                        } else {
+                            im.travelTimer = 0.0f;
+                        }
+                    } else {
+                        im.roomX += (diff > 0.0f ? step : -step);
+                    }
+                } else {
+                    // Smoothly walk to target spot inside current room
+                    float diff = wantX - im.roomX;
+                    float step = 0.48f * dt;
+                    if (fabsf(diff) <= step) {
+                        im.roomX = wantX;
+                        im.isWalking = false;
+                    } else {
+                        im.roomX += (diff > 0.0f ? step : -step);
+                        im.faceDir = (diff > 0.0f) ? 1.0f : -1.0f;
+                        im.isWalking = true;
+                        im.walkAnim += dt * 8.0f;
+                    }
+                }
+            } else {
+                // Currently outside, on balcony, or walking through hallway/stairs!
+                im.isWalking = false;
+                if (wantRoom != 0) {
+                    if (im.travelTimer > 0.0f) {
+                        im.travelTimer = fmaxf(0.0f, im.travelTimer - dt);
+                    } else {
+                        // Enter target room smoothly FROM the hallway edge (never pop in center of window!)
+                        im.curRoom = wantRoom;
+                        im.roomX = hallwayEdge(wantRoom);
+                        im.faceDir = (wantX >= im.roomX) ? 1.0f : -1.0f;
+                        im.isWalking = true;
+                    }
+                } else {
+                    im.travelTimer = 0.0f;
+                }
+            }
+        }
+    }
+
+    // Smooth centralized door open/close control (stays closed until resident actually walks to the entrance!)
     bool wantDoorOpen = false;
     for (const auto& r : house.residents) {
         if (!r.alive) continue;
-        if (r.state == 0 || r.state == 1 || r.state == 6 || r.state == 7) {
+        if ((r.state == 0 && r.exitDelay <= 0.35f) || r.state == 1 || r.state == 6 || r.state == 7) {
             wantDoorOpen = true;
             break;
         }
@@ -2176,22 +2281,20 @@ void NatureScene::updateHouse(float dt, bool isNight) {
         float prevX = r.x;
 
         switch (r.state) {
-            case 0: // Wait for door & staggered doorway exit
+            case 0: // Walk to entrance first (exitDelay counts down while walking out of window!), then open door & exit!
                 r.isVisible = false;
-                if (house.doorOpen >= 0.85f) {
-                    if (r.exitDelay > 0.0f) {
-                        r.exitDelay -= dt;
-                    } else {
-                        r.isVisible = true;
-                        r.state = 1;
-                        if (wetNow && !r.umbrellaOpenedSfx) {
-                            r.umbrellaOpenedSfx = true;
-                            bool handsBusy = (r.action == RES_ACT_ROPE_TURN_L || r.action == RES_ACT_ROPE_TURN_R ||
-                                              r.action == RES_ACT_ROPE_JUMP || r.action == RES_ACT_TAG_PLAY ||
-                                              r.action == RES_ACT_BUILD_SNOWMAN || r.action == RES_ACT_RADIO_TAISO);
-                            bool shouldPlayUmb = !handsBusy && (r.role != ROLE_LEADER);
-                            if (shouldPlayUmb && sound) sound->triggerSfx(SFX_UMBRELLA_OPEN, 0.80f);
-                        }
+                if (r.exitDelay > 0.0f) {
+                    r.exitDelay = fmaxf(0.0f, r.exitDelay - dt);
+                } else if (house.doorOpen >= 0.85f) {
+                    r.isVisible = true;
+                    r.state = 1;
+                    if (wetNow && !r.umbrellaOpenedSfx) {
+                        r.umbrellaOpenedSfx = true;
+                        bool handsBusy = (r.action == RES_ACT_ROPE_TURN_L || r.action == RES_ACT_ROPE_TURN_R ||
+                                          r.action == RES_ACT_ROPE_JUMP || r.action == RES_ACT_TAG_PLAY ||
+                                          r.action == RES_ACT_BUILD_SNOWMAN || r.action == RES_ACT_RADIO_TAISO);
+                        bool shouldPlayUmb = !handsBusy && (r.role != ROLE_LEADER);
+                        if (shouldPlayUmb && sound) sound->triggerSfx(SFX_UMBRELLA_OPEN, 0.80f);
                     }
                 }
                 break;
@@ -2723,17 +2826,22 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                 if (house.doorOpen >= 0.85f) r.state = 7;
                 break;
 
-            case 7: // Step smoothly back inside and immediately reappear inside the house window!
+            case 7: // Step smoothly back inside -> take realistic hallway/stair time before smoothly walking into room!
                 r.facingLeft = false;
                 r.x += 24.0f * S * dt;
                 if (r.x >= r.insideX) {
                     r.isVisible = false;
                     r.alive = false;
-                    // Refresh indoor presence timer so returning residents visibly show back inside the house right away!
+                    int rm = (int)r.style % 3;
+                    house.indoor[rm].curRoom = 0;
+                    // Realistic walking time from entrance hall (2.2-3.0s for 1F, 4.0-5.0s if heading up stairs to 2F!)
+                    bool destUpstairs = (rm == STYLE_DAD && (house.upstairsSilType == 2 || house.upstairsSilType == 3)) ||
+                                        (rm == STYLE_CHILD && (house.upstairsSilType == 1 || house.upstairsSilType == 3));
+                    house.indoor[rm].travelTimer = destUpstairs ? frand(4.0f, 5.2f) : frand(2.2f, 3.2f);
                     if (currentHourFloat >= 5.5f && currentHourFloat < 22.0f) {
-                        house.silhouetteTimer = fmaxf(house.silhouetteTimer, 22.0f);
+                        house.silhouetteTimer = fmaxf(house.silhouetteTimer, 24.0f);
                         house.silhouetteType = 3;
-                        house.upstairsSilTimer = fmaxf(house.upstairsSilTimer, 22.0f);
+                        house.upstairsSilTimer = fmaxf(house.upstairsSilTimer, 24.0f);
                     }
                 }
                 break;
@@ -3996,28 +4104,15 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
     float cClose = constrain(house.curtainCloseAmt, 0.0f, 1.0f);
     bool curtainMoving = (fabsf(house.curtainCloseAmt - house.curtainTarget) > 0.02f);
 
-    // STRICT 3-PERSON FAMILY SINGLE-LOCATION TRACKER (ZERO CLONES EVER!):
-    // Tracks which of [0=Dad, 1=Mom, 2=Child] are already outdoors or on the 2F balcony,
-    // and assigns each remaining indoor member to AT MOST ONE single window room!
-    bool memberUsed[3] = { false, false, false };
-    for (const auto& res : house.residents) {
-        if (res.alive && res.isVisible) memberUsed[(int)res.style % 3] = true;
-    }
-    if (house.balconyActive && house.balconyPhase >= 1 && house.balconyPhase <= 3) {
-        memberUsed[(int)house.balconyStyle % 3] = true;
-    }
-    // Room assignment: 0=none, 1=1F Left (Dining/Living), 2=1F Right (Kitchen/Living), 3=2F Left (Kids), 4=2F Right (Master)
-    uint8_t memberRoom[3] = { 0, 0, 0 };
-    if (!isSleepingNow) {
-        if (isMealNow) {
-            // Breakfast (7-8) / Lunch (12-13) / Dinner (18:30-19:45): Everyone indoors gathers together in 1F Left Dining Room!
-            for (int m = 0; m < 3; ++m) if (!memberUsed[m]) memberRoom[m] = 1;
-        } else {
-            // Each of the 3 family members is in AT MOST ONE unique room (never duplicated across 1F & 2F!)
-            if (!memberUsed[STYLE_MOM])   memberRoom[STYLE_MOM]   = (house.silhouetteType == 2) ? 2 : 1;
-            if (!memberUsed[STYLE_DAD])   memberRoom[STYLE_DAD]   = (house.upstairsSilType == 2 || house.upstairsSilType == 3) ? 4 : 2;
-            if (!memberUsed[STYLE_CHILD]) memberRoom[STYLE_CHILD] = (house.upstairsSilType == 1 || house.upstairsSilType == 3) ? 3 : 1;
-        }
+    // STRICT 3-PERSON FAMILY SINGLE-LOCATION TRACKER driven by smooth indoor walker (ZERO TELEPORTATION & ZERO CLONES!):
+    // memberRoom[m] reflects each member's ACTUAL current room (0 while outside/balcony/walking in hallway or stairs)!
+    uint8_t memberRoom[3] = {
+        (uint8_t)max((int8_t)0, house.indoor[0].curRoom),
+        (uint8_t)max((int8_t)0, house.indoor[1].curRoom),
+        (uint8_t)max((int8_t)0, house.indoor[2].curRoom)
+    };
+    if (isSleepingNow) {
+        memberRoom[0] = memberRoom[1] = memberRoom[2] = 0;
     }
 
     // Unified True-Shape Indoor Person Renderer:
@@ -4101,11 +4196,31 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
             // Gentle cooking / stirring motion!
             float stir = sinf(t * 3.8f) * 1.2f * sc;
             drawLineBlend(fb, W, H, px + dirSign * 1.2f * sc, shY + 0.5f * sc, px + dirSign * 4.4f * sc + stir, shY + 2.4f * sc, topC, a, armW);
+        } else if (pose == 6) {
+            // Natural walking arm swing inside room!
+            float sw = sinf(t) * 2.4f * sc;
+            drawLineBlend(fb, W, H, px - chestW * 0.6f, shY + 0.5f * sc, px - chestW * 0.6f - sw, shY + 4.0f * sc, topC, a, armW);
+            drawLineBlend(fb, W, H, px + chestW * 0.6f, shY + 0.5f * sc, px + chestW * 0.6f + sw, shY + 4.0f * sc, topC, a, armW);
         } else {
             // Relaxed standing / chatting gesture
             float nod = fmaxf(0.0f, sinf(t * 1.6f + px * 0.1f));
             drawLineBlend(fb, W, H, px + dirSign * 1.2f * sc, shY + 0.5f * sc, px + dirSign * 3.6f * sc, shY + (3.4f - nod * 1.6f) * sc, topC, a, armW);
         }
+    };
+
+    // Smoothly draws a family member at their live walking roomX inside a window (soft doorway fade at hallway edge!)
+    auto drawRoomMember = [&](float wx, int ww, float fy, ResidentStyle st, float pScale, bool isSil,
+                              float idleDir, uint8_t idlePose, float idleT, float baseAlpha) {
+        const auto& im = house.indoor[(int)st % 3];
+        float rx = im.roomX;
+        float edgeFade = constrain(fminf((rx + 0.04f) / 0.18f, (1.04f - rx) / 0.18f), 0.0f, 1.0f);
+        if (edgeFade <= 0.03f) return;
+        float drawX = wx + constrain(rx, 0.10f, 0.90f) * (float)ww;
+        float bob = im.isWalking ? (fabsf(sinf(im.walkAnim)) * 0.95f * s) : 0.0f;
+        float dir = im.isWalking ? im.faceDir : idleDir;
+        uint8_t pose = im.isWalking ? 6 : idlePose;
+        float tArg = im.isWalking ? im.walkAnim : idleT;
+        drawIndoorPerson(drawX, fy - bob, st, pScale, isSil, dir, pose, tArg, baseAlpha * edgeFade);
     };
 
     // Animated Curtain Overlay Helper (0.0 = gathered open on edges, 1.0 = closed across entire window with warm backlit glow!)
@@ -4190,26 +4305,25 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
                 if (isLeftWin && memberRoom[STYLE_MOM] == 1) drawIndoorPerson(wx + ww * 0.50f, fy, STYLE_MOM, 0.94f, false, 0.0f, 0, windOffset, 0.92f);
                 else if (!isLeftWin && memberRoom[STYLE_DAD] == 2) drawIndoorPerson(wx + ww * 0.50f, fy, STYLE_DAD, 0.94f, false, 0.0f, 0, windOffset, 0.92f);
             } else if (!isSleepingNow && (glowOn || !isNight) && (isMealNow || showSil || house.silhouetteTimer > 0.0f || rainyOrSnow)) {
-                // Real colored family members — STRICTLY drawn ONLY in their 1 unique assigned room (ZERO clones!)
+                // Real colored family members — smoothly walking into/out of their room (ZERO teleportation!)
                 if (isLeftWin) {
                     if (isMealNow) {
                         // 🍽️ Breakfast / Lunch / Dinner together at the wooden dining table!
                         fillRectBlend(fb, W, H, (int)(wx + ww * 0.20f), (int)(fy - 3.6f * s), max(6, (int)(12.4f * s)), max(2, (int)(3.6f * s)), rgb565(146, 98, 62), 235);
-                        // Cute little meal plates/bowls on table
                         fillCircleBlend(fb, W, H, wx + ww * 0.34f, fy - 4.1f * s, 1.2f * s, rgb565(250, 248, 240), 0.95f);
                         fillCircleBlend(fb, W, H, wx + ww * 0.50f, fy - 4.1f * s, 1.2f * s, rgb565(250, 248, 240), 0.95f);
                         fillCircleBlend(fb, W, H, wx + ww * 0.66f, fy - 4.1f * s, 1.2f * s, rgb565(250, 248, 240), 0.95f);
-                        if (memberRoom[STYLE_DAD] == 1)   drawIndoorPerson(wx + ww * 0.22f, fy, STYLE_DAD,   0.84f, false,  1.0f, 2, windOffset,        0.94f);
-                        if (memberRoom[STYLE_CHILD] == 1) drawIndoorPerson(wx + ww * 0.50f, fy, STYLE_CHILD, 0.84f, false,  0.0f, 2, windOffset + 1.6f, 0.94f);
-                        if (memberRoom[STYLE_MOM] == 1)   drawIndoorPerson(wx + ww * 0.78f, fy, STYLE_MOM,   0.84f, false, -1.0f, 2, windOffset + 3.1f, 0.94f);
+                        if (memberRoom[STYLE_DAD] == 1)   drawRoomMember(wx, ww, fy, STYLE_DAD,   0.84f, false,  1.0f, 2, windOffset,        0.94f);
+                        if (memberRoom[STYLE_CHILD] == 1) drawRoomMember(wx, ww, fy, STYLE_CHILD, 0.84f, false,  0.0f, 2, windOffset + 1.6f, 0.94f);
+                        if (memberRoom[STYLE_MOM] == 1)   drawRoomMember(wx, ww, fy, STYLE_MOM,   0.84f, false, -1.0f, 2, windOffset + 3.1f, 0.94f);
                     } else {
-                        if (memberRoom[STYLE_MOM] == 1)   drawIndoorPerson(wx + ww * 0.36f, fy, STYLE_MOM,   0.90f, false,  1.0f, house.sil1FActivityL == 0 ? 1 : 2, windOffset, 0.92f);
-                        if (memberRoom[STYLE_CHILD] == 1) drawIndoorPerson(wx + ww * 0.70f, fy, STYLE_CHILD, 0.88f, false, -1.0f, 1, windOffset + 1.1f, 0.92f);
+                        if (memberRoom[STYLE_MOM] == 1)   drawRoomMember(wx, ww, fy, STYLE_MOM,   0.90f, false,  1.0f, house.sil1FActivityL == 0 ? 1 : 2, windOffset, 0.92f);
+                        if (memberRoom[STYLE_CHILD] == 1) drawRoomMember(wx, ww, fy, STYLE_CHILD, 0.88f, false, -1.0f, 1, windOffset + 1.1f, 0.92f);
                     }
                 } else {
                     uint8_t pR = (house.sil1FActivityR == 0) ? 4 : ((house.sil1FActivityR == 1) ? 3 : 1);
-                    if (memberRoom[STYLE_DAD] == 2)      drawIndoorPerson(wx + ww * 0.54f, fy, STYLE_DAD, 0.90f, false, -1.0f, pR, windOffset, 0.92f);
-                    else if (memberRoom[STYLE_MOM] == 2) drawIndoorPerson(wx + ww * 0.54f, fy, STYLE_MOM, 0.90f, false, -1.0f, 4,  windOffset, 0.92f);
+                    if (memberRoom[STYLE_DAD] == 2)      drawRoomMember(wx, ww, fy, STYLE_DAD, 0.90f, false, -1.0f, pR, windOffset, 0.92f);
+                    else if (memberRoom[STYLE_MOM] == 2) drawRoomMember(wx, ww, fy, STYLE_MOM, 0.90f, false, -1.0f, 4,  windOffset, 0.92f);
                 }
             } else if (glowOn && house.christmasPresentsPlaced && isLeftWin) {
                 int gs = max(3, (int)(4.4f * s));
@@ -4222,23 +4336,23 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
             drawWindowCurtains(wx, wy, ww, wh, curtainCol, glowOn);
             if (glowOn && !isSleepingNow) {
                 if (curtainMoving) {
-                    if (isLeftWin && memberRoom[STYLE_MOM] == 1) drawIndoorPerson(wx + ww * 0.50f, fy, STYLE_MOM, 0.94f, true, 0.0f, 0, windOffset, 0.78f);
-                    else if (!isLeftWin && memberRoom[STYLE_DAD] == 2) drawIndoorPerson(wx + ww * 0.50f, fy, STYLE_DAD, 0.94f, true, 0.0f, 0, windOffset, 0.78f);
+                    if (isLeftWin && memberRoom[STYLE_MOM] == 1) drawRoomMember(wx, ww, fy, STYLE_MOM, 0.94f, true, 0.0f, 0, windOffset, 0.78f);
+                    else if (!isLeftWin && memberRoom[STYLE_DAD] == 2) drawRoomMember(wx, ww, fy, STYLE_DAD, 0.94f, true, 0.0f, 0, windOffset, 0.78f);
                 } else if (santa.santaInHouse && isLeftWin) {
                     drawIndoorPerson(wx + ww * 0.46f, fy, STYLE_DAD, 0.96f, true, 1.0f, 5, santa.timer, 0.82f);
                 } else if (isMealNow && isLeftWin) {
                     // Cozy 3-person dinner silhouette behind closed evening curtains!
-                    if (memberRoom[STYLE_DAD] == 1)   drawIndoorPerson(wx + ww * 0.22f, fy, STYLE_DAD,   0.84f, true,  1.0f, 2, windOffset,        0.74f);
-                    if (memberRoom[STYLE_CHILD] == 1) drawIndoorPerson(wx + ww * 0.50f, fy, STYLE_CHILD, 0.84f, true,  0.0f, 2, windOffset + 1.6f, 0.74f);
-                    if (memberRoom[STYLE_MOM] == 1)   drawIndoorPerson(wx + ww * 0.78f, fy, STYLE_MOM,   0.84f, true, -1.0f, 2, windOffset + 3.1f, 0.74f);
+                    if (memberRoom[STYLE_DAD] == 1)   drawRoomMember(wx, ww, fy, STYLE_DAD,   0.84f, true,  1.0f, 2, windOffset,        0.74f);
+                    if (memberRoom[STYLE_CHILD] == 1) drawRoomMember(wx, ww, fy, STYLE_CHILD, 0.84f, true,  0.0f, 2, windOffset + 1.6f, 0.74f);
+                    if (memberRoom[STYLE_MOM] == 1)   drawRoomMember(wx, ww, fy, STYLE_MOM,   0.84f, true, -1.0f, 2, windOffset + 3.1f, 0.74f);
                 } else if (showSil && house.silhouetteTimer > 0.0f) {
                     if (isLeftWin) {
-                        if (memberRoom[STYLE_MOM] == 1)   drawIndoorPerson(wx + ww * 0.38f, fy, STYLE_MOM,   0.90f, true,  1.0f, house.sil1FActivityL == 0 ? 1 : 2, windOffset, 0.76f);
-                        if (memberRoom[STYLE_CHILD] == 1) drawIndoorPerson(wx + ww * 0.70f, fy, STYLE_CHILD, 0.88f, true, -1.0f, 1, windOffset + 1.1f, 0.74f);
+                        if (memberRoom[STYLE_MOM] == 1)   drawRoomMember(wx, ww, fy, STYLE_MOM,   0.90f, true,  1.0f, house.sil1FActivityL == 0 ? 1 : 2, windOffset, 0.76f);
+                        if (memberRoom[STYLE_CHILD] == 1) drawRoomMember(wx, ww, fy, STYLE_CHILD, 0.88f, true, -1.0f, 1, windOffset + 1.1f, 0.74f);
                     } else {
                         uint8_t pR = (house.sil1FActivityR == 0) ? 4 : ((house.sil1FActivityR == 1) ? 3 : 1);
-                        if (memberRoom[STYLE_DAD] == 2)      drawIndoorPerson(wx + ww * 0.52f, fy, STYLE_DAD, 0.90f, true, -1.0f, pR, windOffset, 0.76f);
-                        else if (memberRoom[STYLE_MOM] == 2) drawIndoorPerson(wx + ww * 0.52f, fy, STYLE_MOM, 0.90f, true, -1.0f, 4,  windOffset, 0.76f);
+                        if (memberRoom[STYLE_DAD] == 2)      drawRoomMember(wx, ww, fy, STYLE_DAD, 0.90f, true, -1.0f, pR, windOffset, 0.76f);
+                        else if (memberRoom[STYLE_MOM] == 2) drawRoomMember(wx, ww, fy, STYLE_MOM, 0.90f, true, -1.0f, 4,  windOffset, 0.76f);
                     }
                 }
             }
@@ -4270,23 +4384,23 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
         bool showDad2FR   = (!isLeft && memberRoom[STYLE_DAD]   == 4);
 
         if (!curtainsAreClosed) {
-            // Open curtains: ONLY draw Child (2F Left) or Dad (2F Right) if actually assigned to this room (ZERO clones!)
+            // Open curtains: smoothly walk into/out of 2F bedrooms from the hallway/stair side!
             if (!isSleepingNow && (lit || !isNight)) {
                 if (showChild2FL) {
-                    drawIndoorPerson(wx + ww * 0.50f, fy, STYLE_CHILD, 0.86f, false, 1.0f, curtainMoving ? 0 : 1, windOffset, 0.90f);
+                    drawRoomMember(wx, ww, fy, STYLE_CHILD, 0.86f, false, 1.0f, curtainMoving ? 0 : 1, windOffset, 0.90f);
                 } else if (showDad2FR) {
-                    drawIndoorPerson(wx + ww * 0.50f, fy, STYLE_DAD, 0.88f, false, -1.0f, curtainMoving ? 0 : (house.sil2FActivityR == 1 ? 3 : 2), windOffset, 0.90f);
+                    drawRoomMember(wx, ww, fy, STYLE_DAD, 0.88f, false, -1.0f, curtainMoving ? 0 : (house.sil2FActivityR == 1 ? 3 : 2), windOffset, 0.90f);
                 }
             }
             drawWindowCurtains(wx, wy, ww, wh, curtain2Col, lit);
         } else {
-            // Closed curtains: warm glow + true-shape human silhouette ONLY for the person actually in this room!
+            // Closed curtains: warm glow + true-shape human silhouette walking smoothly inside 2F rooms!
             drawWindowCurtains(wx, wy, ww, wh, curtain2Col, lit);
             if (lit && !isSleepingNow) {
                 if (showChild2FL) {
-                    drawIndoorPerson(wx + ww * 0.50f, fy, STYLE_CHILD, 0.86f, true, 1.0f, curtainMoving ? 0 : 1, windOffset, 0.72f);
+                    drawRoomMember(wx, ww, fy, STYLE_CHILD, 0.86f, true, 1.0f, curtainMoving ? 0 : 1, windOffset, 0.72f);
                 } else if (showDad2FR) {
-                    drawIndoorPerson(wx + ww * 0.50f, fy, STYLE_DAD, 0.88f, true, -1.0f, curtainMoving ? 0 : (house.sil2FActivityR == 1 ? 3 : 2), windOffset, 0.72f);
+                    drawRoomMember(wx, ww, fy, STYLE_DAD, 0.88f, true, -1.0f, curtainMoving ? 0 : (house.sil2FActivityR == 1 ? 3 : 2), windOffset, 0.72f);
                 }
             }
         }

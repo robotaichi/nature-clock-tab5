@@ -422,6 +422,17 @@ struct HouseState {
     bool christmasMorningDebug = false;
     float christmasMorningTime = 0.0f;
     int santaVisitedDay = -1;
+
+    // Smooth per-member indoor walker (ZERO teleportation between door, hallway, stairs, 1F & 2F rooms!)
+    struct IndoorMemberPos {
+        int8_t curRoom = 0;       // 0=outside/hallway/stairs, 1=1F L, 2=1F R, 3=2F L, 4=2F R
+        float roomX = 0.50f;      // 0..1 inside current window (Left wins: hallway=1.04; Right wins: hallway=-0.04)
+        float travelTimer = 0.0f; // Realistic hallway (2-3s) or stair (3.8-4.8s) walk time between rooms/door
+        float walkAnim = 0.0f;    // Walking bob phase inside room
+        float faceDir = 1.0f;     // Facing direction (-1 left / +1 right)
+        bool isWalking = false;   // True while walking across the room window
+    };
+    IndoorMemberPos indoor[3];
     std::vector<ResidentEnt> residents;
 };
 
