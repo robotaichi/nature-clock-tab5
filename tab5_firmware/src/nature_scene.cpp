@@ -1090,6 +1090,17 @@ void NatureScene::triggerBalconyLaundry() {
     house.balconyAnimT = 0.0f;
 }
 
+void NatureScene::toggleCurtainsDebug() {
+    bool currentlyClosed = (house.curtainTarget > 0.5f);
+    house.curtainDebugMode = currentlyClosed ? 0 : 1;
+    house.curtainTarget = currentlyClosed ? 0.0f : 1.0f;
+    house.isLightsOn = true;
+    house.silhouetteType = 3;
+    house.silhouetteTimer = fmaxf(house.silhouetteTimer, 18.0f);
+    house.upstairsSilType = 3;
+    house.upstairsSilTimer = fmaxf(house.upstairsSilTimer, 18.0f);
+}
+
 static ResidentEnt makeResident(const HouseState& h, ResidentStyle style, ResidentAction act, float exitDelaySec, int screenW);
 
 bool NatureScene::isDoorHit1280(int tx, int ty) const {
@@ -1169,6 +1180,7 @@ void NatureScene::clearAllEvents() {
     house.balconyDoorOpen = 0.0f;
     house.laundryState = 0;
     house.laundryProgress = 0.0f;
+    house.curtainDebugMode = -1;
     house.christmasMorningDebug = false;
     house.christmasMorningActive = false;
     house.christmasPresentsPlaced = false;
@@ -1896,6 +1908,21 @@ void NatureScene::updateHouse(float dt, bool isNight) {
     }
     if (house.doorKnockFxTimer > 0.0f) {
         house.doorKnockFxTimer = fmaxf(0.0f, house.doorKnockFxTimer - dt);
+    }
+
+    // Automatic Privacy Curtain Schedule (closes smoothly as dusk darkens >= 18:15; opens smoothly in morning >= 6:00!)
+    if (house.curtainDebugMode >= 0) {
+        house.curtainTarget = (house.curtainDebugMode == 1) ? 1.0f : 0.0f;
+    } else if (house.christmasMorningActive) {
+        house.curtainTarget = 0.0f; // Open on Christmas morning so Child opening gifts is clearly visible!
+    } else {
+        bool wantClosed = (hF >= 18.15f || hF < 6.0f);
+        house.curtainTarget = wantClosed ? 1.0f : 0.0f;
+    }
+    if (fabsf(house.curtainCloseAmt - house.curtainTarget) > 0.002f) {
+        float cStep = dt * 0.42f; // Smooth ~2.4s animated curtain pull by resident!
+        if (house.curtainCloseAmt < house.curtainTarget) house.curtainCloseAmt = fminf(house.curtainTarget, house.curtainCloseAmt + cStep);
+        else                                             house.curtainCloseAmt = fmaxf(house.curtainTarget, house.curtainCloseAmt - cStep);
     }
 
     // 2nd-floor Sunny Futon & Laundry Drying Event (hangs out on sunny mornings, dries in sun, brings inside when dry or if rain starts!)
@@ -3888,8 +3915,117 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
     uint16_t winCol = glowOn ? rgb565(255, 234, 128) : ((isNight || nightBlend > 0.5f) ? rgb565(28, 18, 14) : winDayCol);
     uint16_t curtainCol = lerp565(rgb565(186, 86, 72), rgb565(120, 52, 46), nightBlend * 0.5f);
     uint16_t curtain2Col = lerp565(rgb565(92, 146, 186), rgb565(56, 86, 118), nightBlend * 0.5f);
+    float cClose = constrain(house.curtainCloseAmt, 0.0f, 1.0f);
+    bool curtainMoving = (fabsf(house.curtainCloseAmt - house.curtainTarget) > 0.02f);
 
-    // 4. First-Floor Living Room Windows (Large & Vivid: Santa, Christmas Morning, Family Silhouettes!)
+    // Unified True-Shape Indoor Person Renderer:
+    // Matches the EXACT proportions, head, hair & outfits of our outdoor Dad / Mom / Child!
+    // - isSilhouette=true (behind closed curtains): soft dark shadow ONLY, matching real human shape!
+    // - isSilhouette=false (open curtains): full colored family member inside cozy room!
+    auto drawIndoorPerson = [&](float px, float floorY, ResidentStyle st, float pScale, bool isSilhouette,
+                                float dirSign, uint8_t pose, float t, float alpha = 0.86f) {
+        float sc = pScale * s * (st == STYLE_CHILD ? 0.74f : (st == STYLE_MOM ? 0.92f : 1.0f));
+        uint16_t silC = rgb565(46, 30, 24);
+        uint16_t skinC = isSilhouette ? silC : lerp565(rgb565(252, 214, 184), rgb565(196, 164, 142), nightBlend * 0.3f);
+        uint16_t hairC = isSilhouette ? silC : ((st == STYLE_MOM) ? rgb565(96, 56, 36) : rgb565(52, 38, 30));
+        uint16_t topC  = isSilhouette ? silC : ((st == STYLE_DAD) ? rgb565(78, 134, 168)
+                                              : ((st == STYLE_MOM) ? rgb565(238, 134, 152) : rgb565(106, 186, 238)));
+        float a = isSilhouette ? (alpha * 0.68f) : alpha;
+
+        float hipY = floorY - 1.5f * sc;
+        float shY  = floorY - 7.8f * sc;
+        float hdY  = floorY - 11.4f * sc;
+        float headR = (st == STYLE_CHILD ? 2.85f : 2.65f) * sc;
+        float chestW = (st == STYLE_DAD ? 2.7f : (st == STYLE_MOM ? 2.3f : 2.1f)) * sc;
+        float waistW = (st == STYLE_MOM ? 3.0f : chestW * 1.05f);
+
+        // Torso (trapezoid matching outdoor residents!)
+        float tx[4] = { px - chestW, px + chestW, px + waistW, px - waistW };
+        float ty[4] = { shY - 0.3f * sc, shY - 0.3f * sc, hipY + 1.5f * sc, hipY + 1.5f * sc };
+        fillPolygonBlend(fb, W, H, tx, ty, 4, topC, a);
+        // Neck
+        drawLineBlend(fb, W, H, px, shY, px, hdY + 1.8f * sc, skinC, a, fmaxf(1.0f, 1.5f * sc));
+        // Hair behind head (Mom's recognizable flowing locks!)
+        if (st == STYLE_MOM) {
+            fillEllipseRot(fb, W, H, px - 2.1f * sc, hdY + 1.2f * sc, 1.3f * sc, 3.0f * sc,  0.14f, hairC, a);
+            fillEllipseRot(fb, W, H, px + 2.1f * sc, hdY + 1.2f * sc, 1.3f * sc, 3.0f * sc, -0.14f, hairC, a);
+        }
+        // Head + top hair
+        fillCircleBlend(fb, W, H, px, hdY, headR, skinC, a);
+        fillUpperSemiCircle(fb, W, H, px, hdY - 0.85f * sc, headR * 1.10f, hairC, a);
+        if (!isSilhouette) {
+            // Crisp little eyes when room is visible through open curtain!
+            if (fabsf(dirSign) < 0.2f) {
+                fillCircleBlend(fb, W, H, px - 0.9f * sc, hdY + 0.1f * sc, fmaxf(0.55f, 0.55f * sc), rgb565(30, 24, 24), a);
+                fillCircleBlend(fb, W, H, px + 0.9f * sc, hdY + 0.1f * sc, fmaxf(0.55f, 0.55f * sc), rgb565(30, 24, 24), a);
+            } else {
+                fillCircleBlend(fb, W, H, px + dirSign * 1.2f * sc, hdY, fmaxf(0.55f, 0.55f * sc), rgb565(30, 24, 24), a);
+            }
+        }
+
+        // Expressive, natural human pose arms!
+        float armW = fmaxf(1.1f, 1.45f * sc);
+        if (pose == 0) {
+            // Pulling/opening curtains with both hands!
+            float spread = (1.0f - cClose) * 4.5f * sc + 1.6f * sc;
+            drawLineBlend(fb, W, H, px - chestW * 0.8f, shY, px - spread, shY - 2.4f * sc, topC, a, armW);
+            drawLineBlend(fb, W, H, px + chestW * 0.8f, shY, px + spread, shY - 2.4f * sc, topC, a, armW);
+        } else if (pose == 1) {
+            // Reading a book held comfortably in front (occasional gentle page turn!)
+            float page = (fmodf(t, 4.2f) > 3.5f) ? sinf(((fmodf(t, 4.2f) - 3.5f) / 0.7f) * 3.14159f) : 0.0f;
+            float bx = px + dirSign * 3.6f * sc, by = shY + 3.0f * sc;
+            drawLineBlend(fb, W, H, px + dirSign * 1.2f * sc, shY + 0.5f * sc, bx, by, topC, a, armW);
+            if (!isSilhouette) {
+                drawLineBlend(fb, W, H, bx - 1.2f * sc, by - 2.0f * sc, bx, by, rgb565(245, 240, 224), a, fmaxf(1.0f, 1.3f * sc));
+                drawLineBlend(fb, W, H, bx, by, bx + 2.0f * sc, by - 1.8f * sc - page * 1.2f * sc, rgb565(245, 240, 224), a, fmaxf(1.0f, 1.3f * sc));
+            }
+        } else if (pose == 2) {
+            // Raising warm mug to sip tea/coffee smoothly!
+            float scy = fmodf(t, 5.2f);
+            float lift = (scy > 1.8f && scy < 3.6f) ? sinf(((scy - 1.8f) / 1.8f) * 3.14159f) : 0.0f;
+            float mx = px + dirSign * (3.6f - lift * 1.5f) * sc;
+            float my = shY + (3.2f - lift * 3.2f) * sc;
+            drawLineBlend(fb, W, H, px + dirSign * 1.2f * sc, shY + 0.5f * sc, mx, my, topC, a, armW);
+            if (!isSilhouette) {
+                fillRectBlend(fb, W, H, (int)(mx - 0.9f * sc), (int)(my - 1.0f * sc), max(2, (int)(2.0f * sc)), max(2, (int)(2.0f * sc)), rgb565(248, 242, 232), 235);
+            }
+        } else if (pose == 3) {
+            // Cozy overhead stretch!
+            float scy = fmodf(t, 5.6f);
+            float stA = (scy > 1.5f && scy < 4.1f) ? sinf(((scy - 1.5f) / 2.6f) * 3.14159f) : 0.0f;
+            drawLineBlend(fb, W, H, px - chestW * 0.8f, shY, px - (3.2f + stA * 1.2f) * sc, shY + (3.4f - stA * 8.2f) * sc, topC, a, armW);
+            drawLineBlend(fb, W, H, px + chestW * 0.8f, shY, px + (3.2f + stA * 1.2f) * sc, shY + (3.4f - stA * 8.2f) * sc, topC, a, armW);
+        } else if (pose == 4) {
+            // Gentle cooking / stirring motion!
+            float stir = sinf(t * 3.8f) * 1.2f * sc;
+            drawLineBlend(fb, W, H, px + dirSign * 1.2f * sc, shY + 0.5f * sc, px + dirSign * 4.4f * sc + stir, shY + 2.4f * sc, topC, a, armW);
+        } else {
+            // Relaxed standing / chatting gesture
+            float nod = fmaxf(0.0f, sinf(t * 1.6f + px * 0.1f));
+            drawLineBlend(fb, W, H, px + dirSign * 1.2f * sc, shY + 0.5f * sc, px + dirSign * 3.6f * sc, shY + (3.4f - nod * 1.6f) * sc, topC, a, armW);
+        }
+    };
+
+    // Animated Curtain Overlay Helper (0.0 = gathered open on edges, 1.0 = closed across entire window with warm backlit glow!)
+    auto drawWindowCurtains = [&](float wx, float wy, int ww, int wh, uint16_t cCol, bool lit) {
+        uint16_t litCurtain = lit ? lerp565(cCol, rgb565(255, 226, 148), 0.52f) : cCol;
+        uint16_t foldCol    = lerp565(litCurtain, rgb565(42, 26, 22), 0.24f);
+        float panelW = (3.0f * s) + cClose * ((float)ww * 0.50f - 2.6f * s);
+        int pw = max(2, (int)roundf(panelW));
+        // Left & right curtain panels gliding smoothly across the glass!
+        fillRectBlend(fb, W, H, (int)wx, (int)wy, pw, wh, litCurtain, (uint8_t)(215 + cClose * 25));
+        fillRectBlend(fb, W, H, (int)wx + ww - pw, (int)wy, pw, wh, litCurtain, (uint8_t)(215 + cClose * 25));
+        // Subtle vertical fabric pleats on closed/drawing curtains
+        if (cClose > 0.25f) {
+            int stepP = max(3, (int)(3.4f * s));
+            for (int fx = stepP; fx < pw - 1; fx += stepP) {
+                drawLineBlend(fb, W, H, wx + fx, wy, wx + fx, wy + wh - 1, foldCol, 0.35f * cClose, 1.0f);
+                drawLineBlend(fb, W, H, wx + ww - fx, wy, wx + ww - fx, wy + wh - 1, foldCol, 0.35f * cClose, 1.0f);
+            }
+        }
+    };
+
+    // 4. First-Floor Living Room Windows (Open = colored room & real residents; Closed = warm backlit curtain + true-shape silhouettes ONLY!)
     auto draw1FWin = [&](float wx, float wy, bool isLeftWin, bool showSil) {
         int ww = (int)(20.5f * s);
         int wh = (int)(19.5f * s);
@@ -3897,179 +4033,104 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
             fillGlowAdd(fb, W, H, wx + ww * 0.5f, wy + wh * 0.5f, 26.0f * s, 255, 170, 32, (isNight || nightBlend > 0.4f) ? 0.56f : 0.32f);
         }
         fillRectBlend(fb, W, H, (int)wx - 2, (int)wy - 2, ww + 4, wh + 4, frameCol, 255);
-        fillRectBlend(fb, W, H, (int)wx, (int)wy, ww, wh, winCol, glowOn ? 245 : 255);
-        if (glowOn) {
-            fillRectBlend(fb, W, H, (int)wx, (int)wy + wh - max(2, (int)(3.0f * s)), ww, max(2, (int)(3.0f * s)), rgb565(220, 172, 76), 170);
-        }
+        // Warm indoor wall backdrop when curtains are open, or soft lit glass when closed
+        uint16_t roomBg = glowOn ? rgb565(255, 236, 146) : ((isNight || nightBlend > 0.5f) ? rgb565(28, 18, 14) : lerp565(winDayCol, rgb565(232, 220, 198), 0.35f));
+        fillRectBlend(fb, W, H, (int)wx, (int)wy, ww, wh, roomBg, glowOn ? 245 : 255);
 
-        if (glowOn && santa.santaInHouse && isLeftWin) {
-            uint16_t sSil = rgb565(64, 34, 28);
-            float bend = sinf(santa.timer * 2.2f) * 1.4f * s;
-            float cx = wx + ww * 0.44f, fy = wy + wh - 2.0f * s;
-            fillUpperSemiCircle(fb, W, H, cx, fy, 5.2f * s, sSil, 0.85f);
-            fillCircleBlend(fb, W, H, cx + 1.0f * s, fy - 6.8f * s + bend * 0.5f, 3.0f * s, sSil, 0.85f);
-            float hx[3] = { cx - 1.5f * s, cx + 3.6f * s, cx + 5.2f * s };
-            float hy[3] = { fy - 8.8f * s + bend * 0.5f, fy - 9.0f * s + bend * 0.5f, fy - 12.6f * s + bend * 0.5f };
-            fillPolygonBlend(fb, W, H, hx, hy, 3, rgb565(188, 38, 42), 0.90f);
-            fillCircleBlend(fb, W, H, cx + 5.2f * s, fy - 12.6f * s + bend * 0.5f, fmaxf(1.0f, 1.1f * s), rgb565(255, 255, 255), 0.95f);
-            if (house.christmasPresentsPlaced) {
-                int gx = (int)(wx + ww * 0.62f), gy = (int)(fy - 4.5f * s), gs = max(3, (int)(4.6f * s));
-                fillRectBlend(fb, W, H, gx, gy, gs, gs, rgb565(220, 44, 52), 240);
-                drawLineBlend(fb, W, H, gx + gs * 0.5f, gy, gx + gs * 0.5f, gy + gs, rgb565(255, 224, 68), 0.95f, 1.0f);
+        bool curtainsAreClosed = (cClose >= 0.55f);
+        float fy = wy + wh - 1.2f * s;
+
+        if (!curtainsAreClosed) {
+            // === CURTAINS OPEN: Clear cozy home interior & real colored family members! ===
+            if (glowOn || !isNight) {
+                // Warm wooden baseboard / floor strip
+                fillRectBlend(fb, W, H, (int)wx, (int)wy + wh - max(2, (int)(3.0f * s)), ww, max(2, (int)(3.0f * s)),
+                              glowOn ? rgb565(198, 146, 76) : rgb565(132, 108, 86), 195);
             }
-        } else if (glowOn && house.christmasMorningActive) {
-            float t = house.christmasMorningTime;
-            float fy = wy + wh - 1.5f * s;
-            if (isLeftWin) {
-                float tx0 = wx + ww * 0.22f;
-                float tpx[3] = { tx0 - 4.2f * s, tx0, tx0 + 4.2f * s };
-                float tpy[3] = { fy - 1.0f * s, fy - 13.5f * s, fy - 1.0f * s };
-                fillPolygonBlend(fb, W, H, tpx, tpy, 3, rgb565(28, 118, 56), 0.95f);
-                fillCircleBlend(fb, W, H, tx0, fy - 14.0f * s, fmaxf(1.1f, 1.4f * s), rgb565(255, 224, 64), 1.0f);
-                fillCircleBlend(fb, W, H, tx0 - 1.4f * s, fy - 6.0f * s, fmaxf(0.8f, 0.9f * s), rgb565(248, 64, 72), 0.95f);
-                fillCircleBlend(fb, W, H, tx0 + 1.5f * s, fy - 8.8f * s, fmaxf(0.8f, 0.9f * s), rgb565(96, 196, 255), 0.95f);
-
-                bool opened = (fmodf(t, 14.0f) > 2.2f);
-                float bx = wx + ww * 0.50f;
-                int bw = max(4, (int)(4.8f * s)), bh = max(3, (int)(4.2f * s));
-                fillRectBlend(fb, W, H, (int)bx, (int)(fy - bh), bw, bh, rgb565(226, 44, 54), 250);
-                drawLineBlend(fb, W, H, bx + bw * 0.5f, fy - bh, bx + bw * 0.5f, fy, rgb565(255, 224, 72), 0.95f, 1.0f);
-                if (opened) {
-                    drawLineBlend(fb, W, H, bx - 1.5f * s, fy - bh - 1.5f * s, bx + bw * 0.7f, fy - bh - 3.6f * s, rgb565(226, 44, 54), 0.95f, fmaxf(1.2f, 1.5f * s));
-                    float spCyc = fmodf(t * 1.4f, 1.0f);
-                    float spA = sinf(spCyc * 3.14159f);
-                    fillCircleBlend(fb, W, H, bx + bw * 0.4f + sinf(t * 5.0f) * 2.0f * s, fy - bh - 2.0f * s - spCyc * 6.5f * s, fmaxf(0.9f, 1.1f * s), rgb565(255, 245, 130), spA);
-                    fillCircleBlend(fb, W, H, bx + bw * 0.8f - cosf(t * 4.5f) * 2.0f * s, fy - bh - 3.0f * s - spCyc * 5.5f * s, fmaxf(0.8f, 1.0f * s), rgb565(255, 130, 175), spA);
-                } else {
-                    fillCircleBlend(fb, W, H, bx + bw * 0.5f, fy - bh - 0.8f * s, fmaxf(0.9f, 1.0f * s), rgb565(255, 224, 72), 0.95f);
+            if (glowOn && santa.santaInHouse && isLeftWin) {
+                uint16_t sSil = rgb565(188, 38, 42);
+                float cx = wx + ww * 0.44f;
+                drawIndoorPerson(cx, fy, STYLE_DAD, 0.96f, false, 1.0f, 5, santa.timer, 0.95f);
+                float hx[3] = { cx - 2.0f * s, cx + 2.4f * s, cx + 4.4f * s };
+                float hy[3] = { fy - 12.2f * s, fy - 12.2f * s, fy - 15.6f * s };
+                fillPolygonBlend(fb, W, H, hx, hy, 3, sSil, 0.96f);
+                fillCircleBlend(fb, W, H, cx + 4.4f * s, fy - 15.6f * s, fmaxf(1.0f, 1.1f * s), rgb565(255, 255, 255), 0.98f);
+                if (house.christmasPresentsPlaced) {
+                    int gx = (int)(wx + ww * 0.64f), gy = (int)(fy - 4.4f * s), gs = max(3, (int)(4.4f * s));
+                    fillRectBlend(fb, W, H, gx, gy, gs, gs, rgb565(220, 44, 52), 250);
+                    drawLineBlend(fb, W, H, gx + gs * 0.5f, gy, gx + gs * 0.5f, gy + gs, rgb565(255, 224, 68), 0.95f, 1.0f);
                 }
-
-                uint16_t childSil = rgb565(52, 34, 28);
-                float cx = wx + ww * 0.76f;
-                float hop = opened ? (fabsf(sinf(t * 7.2f)) * 3.2f * s) : 0.0f;
-                float crouch = opened ? 0.0f : (1.6f * s);
-                float chY = fy - hop + crouch;
-                fillUpperSemiCircle(fb, W, H, cx, chY, 3.8f * s, childSil, 0.86f);
-                fillCircleBlend(fb, W, H, cx, chY - 5.2f * s, 2.5f * s, childSil, 0.88f);
-                if (opened) {
-                    float wv = sinf(t * 11.0f) * 1.2f * s;
-                    drawLineBlend(fb, W, H, cx - 1.5f * s, chY - 2.5f * s, cx - 4.2f * s, chY - 7.5f * s + wv, childSil, 0.88f, fmaxf(1.2f, 1.4f * s));
-                    drawLineBlend(fb, W, H, cx + 1.5f * s, chY - 2.5f * s, cx + 4.2f * s, chY - 7.5f * s - wv, childSil, 0.88f, fmaxf(1.2f, 1.4f * s));
+            } else if (glowOn && house.christmasMorningActive) {
+                float t = house.christmasMorningTime;
+                if (isLeftWin) {
+                    float tx0 = wx + ww * 0.22f;
+                    float tpx[3] = { tx0 - 4.2f * s, tx0, tx0 + 4.2f * s };
+                    float tpy[3] = { fy - 1.0f * s, fy - 13.5f * s, fy - 1.0f * s };
+                    fillPolygonBlend(fb, W, H, tpx, tpy, 3, rgb565(28, 118, 56), 0.95f);
+                    fillCircleBlend(fb, W, H, tx0, fy - 14.0f * s, fmaxf(1.1f, 1.4f * s), rgb565(255, 224, 64), 1.0f);
+                    bool opened = (fmodf(t, 14.0f) > 2.2f);
+                    float bx = wx + ww * 0.48f;
+                    int bw = max(4, (int)(4.8f * s)), bh = max(3, (int)(4.2f * s));
+                    fillRectBlend(fb, W, H, (int)bx, (int)(fy - bh), bw, bh, rgb565(226, 44, 54), 250);
+                    drawLineBlend(fb, W, H, bx + bw * 0.5f, fy - bh, bx + bw * 0.5f, fy, rgb565(255, 224, 72), 0.95f, 1.0f);
+                    if (opened) {
+                        drawLineBlend(fb, W, H, bx - 1.5f * s, fy - bh - 1.5f * s, bx + bw * 0.7f, fy - bh - 3.6f * s, rgb565(226, 44, 54), 0.95f, fmaxf(1.2f, 1.5f * s));
+                    }
+                    float hop = opened ? (fabsf(sinf(t * 7.2f)) * 2.8f * s) : 0.0f;
+                    drawIndoorPerson(wx + ww * 0.76f, fy - hop, STYLE_CHILD, 0.92f, false, -1.0f, opened ? 3 : 2, t, 0.96f);
                 } else {
-                    drawLineBlend(fb, W, H, cx - 1.2f * s, chY - 2.2f * s, bx + bw * 0.7f, fy - bh * 0.8f, childSil, 0.85f, fmaxf(1.1f, 1.3f * s));
+                    drawIndoorPerson(wx + ww * 0.34f, fy, STYLE_DAD, 0.90f, false, 0.0f, 5, t, 0.94f);
+                    drawIndoorPerson(wx + ww * 0.68f, fy, STYLE_MOM, 0.90f, false, 0.0f, 5, t, 0.94f);
                 }
-            } else {
-                uint16_t silCol = rgb565(48, 32, 26);
-                float nod = sinf(t * 2.4f) * 0.8f * s;
-                float p1x = wx + ww * 0.34f, p2x = wx + ww * 0.68f;
-                fillUpperSemiCircle(fb, W, H, p1x, fy, 4.6f * s, silCol, 0.78f);
-                fillCircleBlend(fb, W, H, p1x, fy - 6.6f * s + nod, 2.9f * s, silCol, 0.80f);
-                fillUpperSemiCircle(fb, W, H, p2x, fy, 4.3f * s, silCol, 0.78f);
-                fillCircleBlend(fb, W, H, p2x, fy - 6.0f * s - nod * 0.6f, 2.7f * s, silCol, 0.80f);
-                int g2x = (int)(wx + ww * 0.48f), g2s = max(3, (int)(3.8f * s));
-                fillRectBlend(fb, W, H, g2x, (int)(fy - g2s), g2s, g2s, rgb565(42, 162, 86), 235);
-                drawLineBlend(fb, W, H, g2x + g2s * 0.5f, fy - g2s, g2x + g2s * 0.5f, fy, rgb565(255, 224, 72), 0.9f, 1.0f);
+            } else if (curtainMoving && (glowOn || !isNight)) {
+                // Family member actively opening or closing the curtains!
+                drawIndoorPerson(wx + ww * 0.50f, fy, isLeftWin ? STYLE_MOM : STYLE_DAD, 0.94f, false, 0.0f, 0, windOffset, 0.92f);
+            } else if ((glowOn || !isNight) && (showSil || house.silhouetteTimer > 0.0f || rainyOrSnow)) {
+                // Real colored family members relaxing naturally inside the open-curtain home!
+                if (isLeftWin) {
+                    if (house.sil1FActivityL == 2) {
+                        // Family dining / chatting around wooden table
+                        fillRectBlend(fb, W, H, (int)(wx + ww * 0.34f), (int)(fy - 3.4f * s), max(4, (int)(6.6f * s)), max(2, (int)(3.4f * s)), rgb565(146, 98, 62), 230);
+                        drawIndoorPerson(wx + ww * 0.25f, fy, STYLE_DAD, 0.86f, false,  1.0f, 5, windOffset, 0.92f);
+                        drawIndoorPerson(wx + ww * 0.75f, fy, STYLE_MOM, 0.86f, false, -1.0f, 5, windOffset, 0.92f);
+                    } else {
+                        drawIndoorPerson(wx + ww * 0.46f, fy, STYLE_MOM, 0.92f, false, 1.0f, house.sil1FActivityL == 0 ? 1 : 2, windOffset, 0.92f);
+                    }
+                } else {
+                    uint8_t pR = (house.sil1FActivityR == 0) ? 4 : ((house.sil1FActivityR == 1) ? 3 : 1);
+                    drawIndoorPerson(wx + ww * 0.54f, fy, STYLE_DAD, 0.92f, false, -1.0f, pR, windOffset, 0.92f);
+                }
+            } else if (glowOn && house.christmasPresentsPlaced && isLeftWin) {
+                int gs = max(3, (int)(4.4f * s));
+                fillRectBlend(fb, W, H, (int)(wx + ww * 0.36f), (int)(fy - gs), gs, gs, rgb565(222, 44, 52), 240);
             }
-        } else if (glowOn && house.christmasPresentsPlaced && isLeftWin) {
-            float fy = wy + wh - 1.5f * s;
-            int gs = max(3, (int)(4.4f * s));
-            fillRectBlend(fb, W, H, (int)(wx + ww * 0.28f), (int)(fy - gs), gs, gs, rgb565(222, 44, 52), 235);
-            drawLineBlend(fb, W, H, wx + ww * 0.28f + gs * 0.5f, fy - gs, wx + ww * 0.28f + gs * 0.5f, fy, rgb565(255, 224, 72), 0.9f, 1.0f);
-            fillRectBlend(fb, W, H, (int)(wx + ww * 0.56f), (int)(fy - gs * 0.85f), gs, (int)(gs * 0.85f), rgb565(44, 158, 86), 235);
-        } else if (glowOn && showSil && house.silhouetteTimer > 0.0f) {
-            // Recognizable, realistic everyday indoor silhouette activities (NOT random swaying!)
-            uint16_t silCol = rgb565(44, 28, 22);
-            uint16_t steamCol = rgb565(255, 248, 218);
-            float fy = wy + wh - 1.0f * s;
-            float t = windOffset;
-            if (isLeftWin) {
-                uint8_t act = house.sil1FActivityL;
-                if (act == 0) {
-                    // Activity 1: Sitting calmly reading an open book, turning a page every ~4 seconds!
-                    float cx = wx + ww * 0.44f;
-                    float pageCycle = fmodf(t, 4.2f);
-                    float pageLift = (pageCycle > 3.5f) ? sinf(((pageCycle - 3.5f) / 0.7f) * 3.14159f) : 0.0f;
-                    // Chair back + seated person leaning gently over book
-                    fillRectBlend(fb, W, H, (int)(cx - 6.2f * s), (int)(fy - 7.5f * s), max(2, (int)(2.2f * s)), max(4, (int)(7.5f * s)), silCol, 160);
-                    fillUpperSemiCircle(fb, W, H, cx, fy, 5.2f * s, silCol, 0.80f);
-                    fillCircleBlend(fb, W, H, cx + 1.4f * s, fy - 7.2f * s, 3.2f * s, silCol, 0.82f); // slightly tilted down reading!
-                    // Open V-shaped book held in front!
-                    float bx = cx + 5.4f * s, by = fy - 4.0f * s;
-                    drawLineBlend(fb, W, H, cx + 2.0f * s, fy - 3.5f * s, bx, by, silCol, 0.82f, fmaxf(1.2f, 1.4f * s));
-                    drawLineBlend(fb, W, H, bx - 1.4f * s, by - 2.6f * s, bx, by, silCol, 0.90f, fmaxf(1.2f, 1.4f * s));
-                    drawLineBlend(fb, W, H, bx, by, bx + 2.4f * s, by - 2.4f * s - pageLift * 1.4f * s, silCol, 0.90f, fmaxf(1.2f, 1.4f * s));
-                } else if (act == 1) {
-                    // Activity 2: Relaxing at a table sipping from a warm steaming mug!
-                    float cx = wx + ww * 0.38f;
-                    float sipCycle = fmodf(t, 5.2f);
-                    float lift = (sipCycle > 1.8f && sipCycle < 3.6f) ? sinf(((sipCycle - 1.8f) / 1.8f) * 3.14159f) : 0.0f;
-                    // Small table + steaming mug
-                    fillRectBlend(fb, W, H, (int)(wx + ww * 0.56f), (int)(fy - 3.8f * s), max(4, (int)(7.5f * s)), max(2, (int)(3.8f * s)), silCol, 170);
-                    fillUpperSemiCircle(fb, W, H, cx, fy, 5.2f * s, silCol, 0.80f);
-                    fillCircleBlend(fb, W, H, cx + 0.4f * s, fy - 7.4f * s - lift * 0.4f * s, 3.2f * s, silCol, 0.82f);
-                    // Arm smoothly raises mug to mouth & sets it back on table!
-                    float mx = cx + (5.2f - lift * 2.2f) * s;
-                    float my = fy - (4.6f + lift * 2.4f) * s;
-                    drawLineBlend(fb, W, H, cx + 1.8f * s, fy - 3.4f * s, mx, my, silCol, 0.82f, fmaxf(1.2f, 1.4f * s));
-                    fillRectBlend(fb, W, H, (int)(mx - 1.0f * s), (int)(my - 1.4f * s), max(2, (int)(2.2f * s)), max(2, (int)(2.2f * s)), silCol, 220);
-                    // Tiny rising steam wisp from hot tea/coffee!
-                    float stOff = fmodf(t * 1.2f, 1.0f);
-                    fillCircleBlend(fb, W, H, mx + sinf(t * 3.5f) * 0.8f * s, my - 2.0f * s - stOff * 3.4f * s, fmaxf(0.7f, 0.9f * s), steamCol, (1.0f - stOff) * 0.65f);
-                } else {
-                    // Activity 3: Two family members seated across the dining table having a warm meal & chatting!
-                    float p1x = wx + ww * 0.25f, p2x = wx + ww * 0.76f;
-                    // Dining table in center
-                    fillRectBlend(fb, W, H, (int)(wx + ww * 0.34f), (int)(fy - 3.6f * s), max(5, (int)(6.8f * s)), max(2, (int)(3.6f * s)), silCol, 165);
-                    float talk1 = fmaxf(0.0f, sinf(t * 1.5f));
-                    float talk2 = fmaxf(0.0f, -sinf(t * 1.5f));
-                    fillUpperSemiCircle(fb, W, H, p1x, fy, 4.4f * s, silCol, 0.78f);
-                    fillCircleBlend(fb, W, H, p1x + 0.5f * s, fy - 6.4f * s + talk1 * 0.6f * s, 2.8f * s, silCol, 0.80f);
-                    drawLineBlend(fb, W, H, p1x + 1.5f * s, fy - 3.0f * s, p1x + 4.4f * s, fy - (3.8f + talk1 * 1.6f) * s, silCol, 0.78f, fmaxf(1.1f, 1.3f * s));
-                    fillUpperSemiCircle(fb, W, H, p2x, fy, 4.0f * s, silCol, 0.78f);
-                    fillCircleBlend(fb, W, H, p2x - 0.5f * s, fy - 5.8f * s + talk2 * 0.6f * s, 2.5f * s, silCol, 0.80f);
-                    drawLineBlend(fb, W, H, p2x - 1.5f * s, fy - 2.8f * s, p2x - 4.2f * s, fy - (3.5f + talk2 * 1.5f) * s, silCol, 0.78f, fmaxf(1.1f, 1.3f * s));
-                }
-            } else {
-                uint8_t act = house.sil1FActivityR;
-                if (act == 0) {
-                    // Kitchen Activity: Standing by counter stirring a steaming cooking pot with a ladle!
-                    float cx = wx + ww * 0.62f;
-                    float stir = sinf(t * 3.8f);
-                    // Kitchen counter + pot
-                    fillRectBlend(fb, W, H, (int)(wx + ww * 0.14f), (int)(fy - 4.2f * s), max(5, (int)(8.5f * s)), max(2, (int)(4.2f * s)), silCol, 175);
-                    fillRectBlend(fb, W, H, (int)(wx + ww * 0.22f), (int)(fy - 6.6f * s), max(3, (int)(4.8f * s)), max(2, (int)(2.6f * s)), silCol, 220);
-                    // Person standing & stirring!
-                    fillUpperSemiCircle(fb, W, H, cx, fy, 5.0f * s, silCol, 0.80f);
-                    fillCircleBlend(fb, W, H, cx - 0.8f * s, fy - 7.8f * s, 3.1f * s, silCol, 0.82f);
-                    drawLineBlend(fb, W, H, cx - 2.0f * s, fy - 4.2f * s, wx + ww * 0.34f + stir * 1.4f * s, fy - 6.5f * s, silCol, 0.82f, fmaxf(1.2f, 1.4f * s));
-                    // Rising cooking steam!
-                    float st1 = fmodf(t * 0.9f, 1.0f);
-                    fillCircleBlend(fb, W, H, wx + ww * 0.32f + sinf(t * 3.0f) * 1.2f * s, fy - 7.2f * s - st1 * 5.0f * s, fmaxf(0.8f, 1.1f * s), steamCol, (1.0f - st1) * 0.70f);
-                } else if (act == 1) {
-                    // Cozy Overhead Stretch ("うーん、伸び〜！")
-                    float cx = wx + ww * 0.50f;
-                    float stCyc = fmodf(t, 5.6f);
-                    float st = (stCyc > 1.5f && stCyc < 4.1f) ? sinf(((stCyc - 1.5f) / 2.6f) * 3.14159f) : 0.0f;
-                    fillUpperSemiCircle(fb, W, H, cx, fy, 5.2f * s, silCol, 0.80f);
-                    fillCircleBlend(fb, W, H, cx, fy - (7.6f + st * 0.8f) * s, 3.2f * s, silCol, 0.82f);
-                    drawLineBlend(fb, W, H, cx - 2.2f * s, fy - 4.2f * s, cx - (3.8f + st * 1.4f) * s, fy - (2.8f + st * 8.2f) * s, silCol, 0.82f, fmaxf(1.2f, 1.4f * s));
-                    drawLineBlend(fb, W, H, cx + 2.2f * s, fy - 4.2f * s, cx + (3.8f + st * 1.4f) * s, fy - (2.8f + st * 8.2f) * s, silCol, 0.82f, fmaxf(1.2f, 1.4f * s));
-                } else {
-                    // Calmly reading in armchair!
-                    float cx = wx + ww * 0.56f;
-                    fillUpperSemiCircle(fb, W, H, cx, fy, 5.2f * s, silCol, 0.80f);
-                    fillCircleBlend(fb, W, H, cx - 1.2f * s, fy - 7.2f * s, 3.1f * s, silCol, 0.82f);
-                    drawLineBlend(fb, W, H, cx - 2.2f * s, fy - 3.6f * s, cx - 5.2f * s, fy - 5.0f * s, silCol, 0.82f, fmaxf(1.2f, 1.4f * s));
+            // Draw gathered/gliding curtains in front of the open room!
+            drawWindowCurtains(wx, wy, ww, wh, curtainCol, glowOn);
+        } else {
+            // === CURTAINS CLOSED (Privacy mode!): ONLY warm backlit curtains + soft true-shape human silhouette! ===
+            drawWindowCurtains(wx, wy, ww, wh, curtainCol, glowOn);
+            if (glowOn) {
+                if (curtainMoving) {
+                    drawIndoorPerson(wx + ww * 0.50f, fy, isLeftWin ? STYLE_MOM : STYLE_DAD, 0.94f, true, 0.0f, 0, windOffset, 0.78f);
+                } else if (santa.santaInHouse && isLeftWin) {
+                    drawIndoorPerson(wx + ww * 0.46f, fy, STYLE_DAD, 0.96f, true, 1.0f, 5, santa.timer, 0.82f);
+                } else if (showSil && house.silhouetteTimer > 0.0f) {
+                    if (isLeftWin) {
+                        if (house.sil1FActivityL == 2) {
+                            drawIndoorPerson(wx + ww * 0.28f, fy, STYLE_DAD, 0.86f, true,  1.0f, 5, windOffset, 0.74f);
+                            drawIndoorPerson(wx + ww * 0.72f, fy, STYLE_MOM, 0.86f, true, -1.0f, 5, windOffset, 0.74f);
+                        } else {
+                            drawIndoorPerson(wx + ww * 0.48f, fy, STYLE_MOM, 0.92f, true, 1.0f, house.sil1FActivityL == 0 ? 1 : 2, windOffset, 0.76f);
+                        }
+                    } else {
+                        uint8_t pR = (house.sil1FActivityR == 0) ? 4 : ((house.sil1FActivityR == 1) ? 3 : 1);
+                        drawIndoorPerson(wx + ww * 0.52f, fy, STYLE_DAD, 0.92f, true, -1.0f, pR, windOffset, 0.76f);
+                    }
                 }
             }
         }
 
-        float c1x[3] = { wx, wx + 5.2f * s, wx };
-        float c1y[3] = { wy, wy, wy + 7.5f * s };
-        fillPolygonBlend(fb, W, H, c1x, c1y, 3, curtainCol, 0.72f);
-        float c2x[3] = { wx + ww, wx + ww - 5.2f * s, wx + ww };
-        float c2y[3] = { wy, wy, wy + 7.5f * s };
-        fillPolygonBlend(fb, W, H, c2x, c2y, 3, curtainCol, 0.72f);
+        // Crisp window muntin bars & wooden sill
         drawLineBlend(fb, W, H, wx + ww * 0.5f, wy, wx + ww * 0.5f, wy + wh - 1, frameCol, 0.75f, fmaxf(1.0f, 1.1f * S));
         drawLineBlend(fb, W, H, wx, wy + wh * 0.5f, wx + ww - 1, wy + wh * 0.5f, frameCol, 0.75f, fmaxf(1.0f, 1.1f * S));
         fillRectBlend(fb, W, H, (int)wx - 3, (int)wy + wh + 1, ww + 6, max(2, (int)(2.2f * s)), frameCol, 255);
@@ -4081,50 +4142,36 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
     auto draw2FWin = [&](float wx, float wy, bool isLeft, bool lit, bool showSil) {
         int ww = (int)(17.5f * s);
         int wh = (int)(16.5f * s);
-        uint16_t wCol = lit ? rgb565(255, 228, 124) : ((isNight || nightBlend > 0.5f) ? rgb565(26, 18, 16) : winDayCol);
+        uint16_t wCol = lit ? rgb565(255, 228, 124) : ((isNight || nightBlend > 0.5f) ? rgb565(26, 18, 16) : lerp565(winDayCol, rgb565(232, 220, 198), 0.30f));
         if (lit) {
             fillGlowAdd(fb, W, H, wx + ww * 0.5f, wy + wh * 0.5f, 20.0f * s, 255, 178, 52, (isNight || nightBlend > 0.4f) ? 0.46f : 0.24f);
         }
         fillRectBlend(fb, W, H, (int)wx - 2, (int)wy - 2, ww + 4, wh + 4, frameCol, 255);
         fillRectBlend(fb, W, H, (int)wx, (int)wy, ww, wh, wCol, lit ? 245 : 255);
-        if (lit && showSil) {
-            uint16_t silCol = rgb565(46, 30, 24);
-            float fy = wy + wh - 1.0f * s;
-            float t = windOffset;
-            if (isLeft) {
-                // Kids' room: Seated at a desk studying / writing in notebook under a tiny desk lamp!
-                float cx = wx + ww * 0.40f;
-                float write = sinf(t * 5.2f) * 0.8f * s;
-                // Desk & mini lamp on right side of window
-                fillRectBlend(fb, W, H, (int)(wx + ww * 0.54f), (int)(fy - 3.8f * s), max(4, (int)(6.8f * s)), max(2, (int)(3.8f * s)), silCol, 175);
-                drawLineBlend(fb, W, H, wx + ww * 0.80f, fy - 3.8f * s, wx + ww * 0.72f, fy - 7.6f * s, silCol, 0.85f, fmaxf(1.0f, 1.1f * s));
-                fillCircleBlend(fb, W, H, wx + ww * 0.68f, fy - 7.6f * s, 1.4f * s, rgb565(255, 250, 200), 0.90f);
-                // Child leaning gently over notebook writing!
-                fillUpperSemiCircle(fb, W, H, cx, fy, 4.2f * s, silCol, 0.80f);
-                fillCircleBlend(fb, W, H, cx + 1.2f * s, fy - 5.6f * s, 2.7f * s, silCol, 0.82f);
-                drawLineBlend(fb, W, H, cx + 1.5f * s, fy - 2.8f * s, wx + ww * 0.62f + write, fy - 4.0f * s, silCol, 0.82f, fmaxf(1.0f, 1.2f * s));
-            } else {
-                // Parents' bedroom: Relaxing stretch or reading calmly before sleep!
-                float cx = wx + ww * 0.50f;
-                float stCyc = fmodf(t + 1.2f, 5.8f);
-                float st = (house.sil2FActivityR == 1 && stCyc > 1.6f && stCyc < 4.0f) ? sinf(((stCyc - 1.6f) / 2.4f) * 3.14159f) : 0.0f;
-                fillUpperSemiCircle(fb, W, H, cx, fy, 4.8f * s, silCol, 0.78f);
-                fillCircleBlend(fb, W, H, cx, fy - (6.6f + st * 0.6f) * s, 3.0f * s, silCol, 0.80f);
-                if (house.sil2FActivityR == 1) {
-                    drawLineBlend(fb, W, H, cx - 1.8f * s, fy - 3.5f * s, cx - (3.4f + st * 1.2f) * s, fy - (2.6f + st * 6.8f) * s, silCol, 0.80f, fmaxf(1.1f, 1.3f * s));
-                    drawLineBlend(fb, W, H, cx + 1.8f * s, fy - 3.5f * s, cx + (3.4f + st * 1.2f) * s, fy - (2.6f + st * 6.8f) * s, silCol, 0.80f, fmaxf(1.1f, 1.3f * s));
-                } else {
-                    // Holding book / cup quietly
-                    drawLineBlend(fb, W, H, cx - 1.6f * s, fy - 3.2f * s, cx - 4.4f * s, fy - 4.6f * s, silCol, 0.80f, fmaxf(1.1f, 1.3f * s));
+        float fy = wy + wh - 1.2f * s;
+        bool curtainsAreClosed = (cClose >= 0.55f);
+
+        if (!curtainsAreClosed) {
+            // Open curtains: clearly see Child in left room or Mom/Dad in right room (clean home interior, no weird PC!)
+            if (curtainMoving && (lit || !isNight)) {
+                drawIndoorPerson(wx + ww * 0.50f, fy, isLeft ? STYLE_CHILD : STYLE_MOM, 0.88f, false, 0.0f, 0, windOffset, 0.90f);
+            } else if ((lit || !isNight) && (showSil || house.upstairsSilTimer > 0.0f)) {
+                drawIndoorPerson(wx + ww * 0.50f, fy, isLeft ? STYLE_CHILD : STYLE_MOM, 0.88f, false, isLeft ? 1.0f : -1.0f,
+                                 isLeft ? 1 : (house.sil2FActivityR == 1 ? 3 : 2), windOffset, 0.90f);
+            }
+            drawWindowCurtains(wx, wy, ww, wh, curtain2Col, lit);
+        } else {
+            // Closed curtains: warm glow + true-shape human silhouette ONLY!
+            drawWindowCurtains(wx, wy, ww, wh, curtain2Col, lit);
+            if (lit) {
+                if (curtainMoving) {
+                    drawIndoorPerson(wx + ww * 0.50f, fy, isLeft ? STYLE_CHILD : STYLE_MOM, 0.88f, true, 0.0f, 0, windOffset, 0.74f);
+                } else if (showSil && house.upstairsSilTimer > 0.0f) {
+                    drawIndoorPerson(wx + ww * 0.50f, fy, isLeft ? STYLE_CHILD : STYLE_MOM, 0.88f, true, isLeft ? 1.0f : -1.0f,
+                                     isLeft ? 1 : (house.sil2FActivityR == 1 ? 3 : 2), windOffset, 0.72f);
                 }
             }
         }
-        float c1x[3] = { wx, wx + 4.2f * s, wx };
-        float c1y[3] = { wy, wy, wy + 6.0f * s };
-        fillPolygonBlend(fb, W, H, c1x, c1y, 3, curtain2Col, 0.70f);
-        float c2x[3] = { wx + ww, wx + ww - 4.2f * s, wx + ww };
-        float c2y[3] = { wy, wy, wy + 6.0f * s };
-        fillPolygonBlend(fb, W, H, c2x, c2y, 3, curtain2Col, 0.70f);
         drawLineBlend(fb, W, H, wx + ww * 0.5f, wy, wx + ww * 0.5f, wy + wh - 1, frameCol, 0.72f, fmaxf(1.0f, 1.0f * S));
         drawLineBlend(fb, W, H, wx, wy + wh * 0.5f, wx + ww - 1, wy + wh * 0.5f, frameCol, 0.72f, fmaxf(1.0f, 1.0f * S));
     };
@@ -6426,7 +6473,8 @@ bool NatureScene::hasLivelyAnimations() const {
            !fireflies.empty() || !loveEffects.empty() || !seasonalParticles.empty() ||
            !insects.empty() || owl.active || ufo.active || aurora.active ||
            santa.active || house.christmasMorningActive || house.balconyActive ||
-           house.doorKnockFxTimer > 0.0f || activeFestival != FEST_NONE;
+           house.doorKnockFxTimer > 0.0f || fabsf(house.curtainCloseAmt - house.curtainTarget) > 0.01f ||
+           activeFestival != FEST_NONE;
 }
 
 int NatureScene::getTotalEntityCount() const {

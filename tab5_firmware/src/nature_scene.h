@@ -413,6 +413,10 @@ struct HouseState {
     uint8_t doorKnockCount = 0;
     float doorKnockWindow = 0.0f;
     float doorKnockFxTimer = 0.0f;
+    // Animated Window Curtains (auto-close at dusk for privacy, open in morning; open=room+people visible, closed=glow+true-shape silhouette only!)
+    float curtainCloseAmt = 0.0f;    // 0.0=fully open .. 1.0=fully closed
+    float curtainTarget = 0.0f;      // 0.0 or 1.0
+    int8_t curtainDebugMode = -1;    // -1:auto by daylight/dusk, 0:force open, 1:force closed
     bool christmasPresentsPlaced = false;
     bool christmasMorningActive = false;
     bool christmasMorningDebug = false;
@@ -508,6 +512,7 @@ public:
     void triggerWindowSilhouette();
     void spawnBalconyVisit();
     void triggerBalconyLaundry();
+    void toggleCurtainsDebug();
     bool isDoorHit1280(int tx, int ty) const;
     bool handleDoorKnockTap();
     void clearAllEvents();

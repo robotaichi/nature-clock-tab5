@@ -259,7 +259,7 @@ static const DebugEventDef DBG_SKY[10] = {
 };
 static const DebugEventDef DBG_FAMILY[10] = {
     {"夫婦 (散歩)",     0x2DD4BFU}, {"親子 (散歩)",     0x38BDF8U}, {"家族 (3人)",      0x4ADE80U}, {"夫婦 (キス)",     0xFB7185U}, {"雨の水たまり遊び",0x38BDF8U},
-    {"親子 (なわとび)", 0xF472B6U}, {"親子 (おにごっこ)",0xFB923CU},{"親子 (雪だるま)", 0xBAE6FDU}, {"2F布団・洗濯干し",0xFACC15U}, {"2Fベランダ・人影",0xF59E0BU}
+    {"親子 (なわとび)", 0xF472B6U}, {"親子 (おにごっこ)",0xFB923CU},{"親子 (雪だるま)", 0xBAE6FDU}, {"2F布団・洗濯干し",0xFACC15U}, {"カーテン開閉/ベランダ",0xF59E0BU}
 };
 static const DebugEventDef DBG_RARE[12] = {
     {"バレンタイン(2/14)",0xFB7185U},{"花見 (春)",        0xF472B6U}, {"こいのぼり (5月)",0x38BDF8U}, {"七夕・天の川",    0x818CF8U},
@@ -520,7 +520,7 @@ void UiManager::drawSceneClock(M5Canvas& canvas, const SystemTelemetry& tel) {
                 curLeftX -= (int)(14 * U);
             }
 
-            // Floating Graphical Wi-Fi Status Icon (directly over sky with subtle drop shadow!)
+            // Floating Graphical Wi-Fi Status Icon (aligned vertically on exact midline of battery icon!)
             WifiTaskState wst = timeWifi->getState();
             bool wifiOk = timeWifi->isWifiConnectedOk();
             bool hasSsid = settings->wifiSsid.length() > 0;
@@ -530,18 +530,18 @@ void UiManager::drawSceneClock(M5Canvas& canvas, const SystemTelemetry& tel) {
             else if (wifiOk)                                 wifiCol = 0x4ADE80U;
             else if (hasSsid)                                wifiCol = 0x38BDF8U;
 
-            int wx = curLeftX - (int)(10 * U);
-            int wy = by + (int)(16 * U);
+            int wx = curLeftX - (int)(11 * U);
+            int wy = by + (int)(13.5f * U); // Center of [by+3.5U .. by+14.5U] matches battery vertical center cleanly!
             // Subtle shadow
-            canvas.fillCircle(wx + 1, wy + 1, max(1, (int)(1.4f * U)), 0x101620U);
-            canvas.drawArc(wx + 1, wy + 1, (int)(4.0f * U), (int)(5.4f * U), 225, 315, 0x101620U);
-            canvas.drawArc(wx + 1, wy + 1, (int)(8.0f * U), (int)(9.6f * U), 225, 315, 0x101620U);
+            canvas.fillCircle(wx + 1, wy + 1, max(1, (int)(1.5f * U)), 0x101620U);
+            canvas.drawArc(wx + 1, wy + 1, (int)(4.4f * U), (int)(5.8f * U), 225, 315, 0x101620U);
+            canvas.drawArc(wx + 1, wy + 1, (int)(8.4f * U), (int)(10.0f * U), 225, 315, 0x101620U);
             // Foreground Wi-Fi arcs
-            canvas.fillCircle(wx, wy, max(1, (int)(1.4f * U)), wifiCol);
-            canvas.drawArc(wx, wy, (int)(4.0f * U), (int)(5.4f * U), 225, 315, wifiCol);
-            canvas.drawArc(wx, wy, (int)(8.0f * U), (int)(9.6f * U), 225, 315, wifiCol);
+            canvas.fillCircle(wx, wy, max(1, (int)(1.5f * U)), wifiCol);
+            canvas.drawArc(wx, wy, (int)(4.4f * U), (int)(5.8f * U), 225, 315, wifiCol);
+            canvas.drawArc(wx, wy, (int)(8.4f * U), (int)(10.0f * U), 225, 315, wifiCol);
             if (!hasSsid && wst != WIFI_SCANNING) {
-                canvas.drawWideLine(wx - (int)(7 * U), wy - (int)(8 * U), wx + (int)(7 * U), wy + (int)(1 * U), max(1.0f, U), 0xCBD5E1U);
+                canvas.drawWideLine(wx - (int)(7 * U), wy - (int)(9 * U), wx + (int)(7 * U), wy + (int)(1 * U), max(1.0f, U), 0xCBD5E1U);
             }
 
             if (leftStr.length() > 0) {
@@ -1654,7 +1654,17 @@ bool UiManager::handleDebugTouch(int tx, int ty) {
                         }
                         break;
                     }
-                    case 9: scene->triggerWindowSilhouette(); scene->spawnBalconyVisit(); break;
+                    case 9: {
+                        static uint8_t cTog = 0;
+                        if ((cTog++ & 1) == 0) {
+                            scene->toggleCurtainsDebug();
+                            showToast("カーテンを開閉 (閉じ=人影 / 開き=室内)!");
+                        } else {
+                            scene->spawnBalconyVisit();
+                            showToast("2Fベランダに出る!");
+                        }
+                        break;
+                    }
                 }
                 showToast(String("実行: ") + DBG_FAMILY[i].label);
                 if (!debugKeepOpen) modalMode = UI_NONE;
