@@ -1083,12 +1083,24 @@ void NatureScene::triggerWindowSilhouette() {
 }
 
 void NatureScene::spawnBalconyVisit() {
+    // Only pick a family member who is actually indoors (NEVER clone someone already outside!)
+    bool outBusy[3] = { false, false, false };
+    for (const auto& r : house.residents) {
+        if (r.alive) outBusy[(int)r.style % 3] = true;
+    }
+    ResidentStyle avail[3];
+    int nAvail = 0;
+    for (int m = 0; m < 3; ++m) {
+        if (!outBusy[m]) avail[nAvail++] = (ResidentStyle)m;
+    }
+    if (nAvail == 0) return;
+
     house.balconyActive = true;
     house.balconyPhase = 0;
     house.balconyDoorOpen = 0.0f;
     house.balconyX = 0.0f;
     house.balconyTargetX = (frand() < 0.5f) ? frand(-34.0f, -14.0f) : frand(14.0f, 34.0f);
-    house.balconyStyle = (ResidentStyle)(esp_random() % 3);
+    house.balconyStyle = avail[esp_random() % nAvail];
     if (currentHourFloat >= 5.5f && currentHourFloat <= 9.5f) {
         house.balconyActivity = (frand() < 0.6f) ? 1 : 2; // Morning stretch or warm coffee!
     } else if (currentHourFloat >= 18.0f || currentHourFloat < 5.5f) {
@@ -1103,7 +1115,15 @@ void NatureScene::spawnBalconyVisit() {
 
 void NatureScene::triggerBalconyLaundry() {
     if (isRainyWeather() || weather == WEATHER_SNOW || isSevereWeather()) return;
-    house.laundryState = 1; // Mom steps out to hang futon & laundry in the sun!
+    // Prefer Mom, fall back to Dad if Mom is outdoors; skip if both adults are currently outside!
+    bool momOut = false, dadOut = false;
+    for (const auto& r : house.residents) {
+        if (!r.alive) continue;
+        if (r.style == STYLE_MOM) momOut = true;
+        if (r.style == STYLE_DAD) dadOut = true;
+    }
+    if (momOut && dadOut) return;
+    house.laundryState = 1; // Adult steps out to hang futon & laundry in the sun!
     house.laundryType = (uint8_t)(esp_random() % 3); // 0:futon, 1:clothes, 2:both!
     house.laundryProgress = 0.0f;
     house.laundryDryTimer = frand(45.0f, 80.0f);
@@ -1112,7 +1132,7 @@ void NatureScene::triggerBalconyLaundry() {
     house.balconyDoorOpen = 0.0f;
     house.balconyX = 0.0f;
     house.balconyTargetX = -24.0f;
-    house.balconyStyle = STYLE_MOM;
+    house.balconyStyle = momOut ? STYLE_DAD : STYLE_MOM;
     house.balconyActivity = 4; // Hanging out futon / laundry!
     house.balconyTimer = 5.5f;
     house.balconyAnimT = 0.0f;
@@ -1160,8 +1180,14 @@ bool NatureScene::handleDoorKnockTap() {
         house.doorKnockWindow = 0.0f;
         house.isLightsOn = true;
         if (house.residents.empty() && !santa.active) {
-            // Someone answers the door, steps out, looks around & waves warmly to the viewer!
-            ResidentStyle st = (ResidentStyle)(esp_random() % 3);
+            // Pick strictly an indoor family member (NEVER clone whoever is currently out on the 2F balcony!)
+            ResidentStyle avail[3];
+            int nAvail = 0;
+            for (int m = 0; m < 3; ++m) {
+                if (house.balconyActive && (int)house.balconyStyle == m) continue;
+                avail[nAvail++] = (ResidentStyle)m;
+            }
+            ResidentStyle st = (nAvail > 0) ? avail[esp_random() % nAvail] : STYLE_DAD;
             ResidentEnt greeter = makeResident(house, st, RES_ACT_WALK_L, 0.0f, W);
             greeter.targetX = house.x - 42.0f * house.scale;
             greeter.wantsToWave = true;
@@ -1979,17 +2005,25 @@ void NatureScene::updateHouse(float dt, bool isNight) {
         bool needBringIn = (house.laundryDryTimer <= 0.0f) || isRainyWeather() || (weather == WEATHER_SNOW) ||
                            isSevereWeather() || (hF >= 15.6f) || isNight;
         if (needBringIn && !house.balconyActive) {
-            house.laundryState = 3; // Mom goes out to bring the dry futon & laundry inside!
-            house.laundryProgress = 1.0f;
-            house.balconyActive = true;
-            house.balconyPhase = 0;
-            house.balconyDoorOpen = 0.0f;
-            house.balconyX = 0.0f;
-            house.balconyTargetX = -24.0f;
-            house.balconyStyle = STYLE_MOM;
-            house.balconyActivity = 5; // Gathering dry futon & laundry inside!
-            house.balconyTimer = 4.2f;
-            house.balconyAnimT = 0.0f;
+            bool momOut = false, dadOut = false;
+            for (const auto& r : house.residents) {
+                if (!r.alive) continue;
+                if (r.style == STYLE_MOM) momOut = true;
+                if (r.style == STYLE_DAD) dadOut = true;
+            }
+            if (!(momOut && dadOut)) {
+                house.laundryState = 3; // Adult goes out to bring the dry futon & laundry inside!
+                house.laundryProgress = 1.0f;
+                house.balconyActive = true;
+                house.balconyPhase = 0;
+                house.balconyDoorOpen = 0.0f;
+                house.balconyX = 0.0f;
+                house.balconyTargetX = -24.0f;
+                house.balconyStyle = momOut ? STYLE_DAD : STYLE_MOM;
+                house.balconyActivity = 5; // Gathering dry futon & laundry inside!
+                house.balconyTimer = 4.2f;
+                house.balconyAnimT = 0.0f;
+            }
         }
     }
 
@@ -2689,12 +2723,18 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                 if (house.doorOpen >= 0.85f) r.state = 7;
                 break;
 
-            case 7: // Step smoothly back inside
+            case 7: // Step smoothly back inside and immediately reappear inside the house window!
                 r.facingLeft = false;
                 r.x += 24.0f * S * dt;
                 if (r.x >= r.insideX) {
                     r.isVisible = false;
                     r.alive = false;
+                    // Refresh indoor presence timer so returning residents visibly show back inside the house right away!
+                    if (currentHourFloat >= 5.5f && currentHourFloat < 22.0f) {
+                        house.silhouetteTimer = fmaxf(house.silhouetteTimer, 22.0f);
+                        house.silhouetteType = 3;
+                        house.upstairsSilTimer = fmaxf(house.upstairsSilTimer, 22.0f);
+                    }
                 }
                 break;
         }
