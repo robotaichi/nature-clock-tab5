@@ -2240,20 +2240,21 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
     };
     uint16_t shallowTurq = lerp565(rgb565(84, 174, 228), rgb565(26, 62, 110), nightBlend * 0.72f);
     uint16_t foamWhite   = lerp565(rgb565(228, 246, 255), rgb565(112, 148, 196), nightBlend * 0.68f);
-    // 1a. Seamless multi-layered river channel flaring organically into the pond basin (ZERO seam, ZERO abrupt pinch!)
-    for (int seg = 0; seg < 30; ++seg) {
-        float t = (float)seg / 29.0f;
+    // 1a. Fast seamless river channel flaring organically into the pond basin (16 segments, zero overdraw lag!)
+    for (int seg = 0; seg < 16; ++seg) {
+        float t = (float)seg / 15.0f;
         float bx, by, bw, bh, nx, ny, nbw, nbh;
         evalRiverPt(t, bx, by, bw, bh);
-        evalRiverPt(fminf(1.0f, t + 0.035f), nx, ny, nbw, nbh);
+        evalRiverPt(fminf(1.0f, t + 0.06f), nx, ny, nbw, nbh);
         float tang = atan2f(ny - by, nx - bx);
         uint16_t segCol = lerp565(deepWater, midWater, 0.34f + 0.54f * t);
-        // Soft translucent water edge melting cleanly into meadow/hills
-        fillEllipseRot(fb, W, H, bx, by, bw * 1.10f, bh * 1.10f, tang * 0.36f, shallowTurq, 0.26f);
-        // Main continuous river body
-        fillEllipseRot(fb, W, H, bx, by, bw, bh, tang * 0.36f, segCol, 0.86f);
-        // Deeper flowing centerline thalweg blending naturally into the pond center!
-        fillEllipseRot(fb, W, H, bx, by - bh * 0.06f, bw * 0.58f, bh * 0.48f, tang * 0.36f, deepWater, 0.40f * (1.0f - t * 0.45f));
+        // Main continuous river body + subtle deeper centerline thalweg (capped width so pond basin isn't overdrawn 10x!)
+        float capBw = fminf(bw, rx * 0.62f);
+        float capBh = fminf(bh, ry * 0.68f);
+        fillEllipseRot(fb, W, H, bx, by, capBw, capBh, tang * 0.36f, segCol, 0.88f);
+        if (t < 0.72f) {
+            fillEllipseRot(fb, W, H, bx, by - capBh * 0.06f, capBw * 0.52f, capBh * 0.44f, tang * 0.36f, deepWater, 0.38f);
+        }
     }
     // 1b. Smooth river boulders nestled inside the shallow stream bends + white water foam eddies wrapping downstream!
     {
