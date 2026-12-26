@@ -759,6 +759,63 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
         gl.y += gl.vy * dt;
         if (gl.age >= gl.maxAge) gl.active = false;
     }
+
+    // 2c. RAINING WATER-DROPLET SPLASH CROWNS & BOUNCING DROPLETS (pond, river, puddles, roof & meadow!)
+    if (rainy) {
+        float intensity = (weather == WEATHER_DRIZZLE) ? 0.62f
+                        : ((weather == WEATHER_THUNDERSTORM || weather == WEATHER_TYPHOON) ? 1.32f : 1.0f);
+        float interval = (weather == WEATHER_DRIZZLE) ? 0.095f
+                       : ((weather == WEATHER_THUNDERSTORM || weather == WEATHER_TYPHOON) ? 0.024f : 0.045f);
+        pond.rainSplashTimer -= dt;
+        int burst = 0;
+        while (pond.rainSplashTimer <= 0.0f && burst < 3) {
+            pond.rainSplashTimer += interval * frand(0.65f, 1.35f);
+            ++burst;
+            for (int i = 0; i < 24; ++i) {
+                if (pond.rainSplashes[i].active) continue;
+                auto& sp = pond.rainSplashes[i];
+                sp.active = true;
+                sp.age = 0.0f;
+                sp.maxAge = frand(0.24f, 0.42f);
+                sp.strength = intensity * frand(0.75f, 1.25f);
+                float roll = frand();
+                if (roll < 0.44f) {
+                    // Splash directly on the pond or meandering river surface!
+                    sp.onWater = true;
+                    if (frand() < 0.28f) {
+                        float rt = frand(0.08f, 0.88f);
+                        float ease = rt * rt * (3.0f - 2.0f * rt);
+                        sp.x = -24.0f * S + rt * (pond.cx + 24.0f * S) + frand(-10.0f, 10.0f) * S;
+                        sp.y = (H * 0.658f) + ease * (pond.cy - H * 0.658f) + sinf(rt * 4.2f) * 9.0f * S + frand(-4.0f, 4.0f) * S;
+                    } else {
+                        float ang = frand(0.0f, 6.283f);
+                        float rad = sqrtf(frand(0.02f, 0.86f));
+                        sp.x = pond.cx + cosf(ang) * pond.rx * rad;
+                        sp.y = pond.cy + sinf(ang) * pond.ry * rad;
+                    }
+                } else if (roll < 0.62f) {
+                    // Splash bouncing cleanly off the house roof slopes!
+                    sp.onWater = false;
+                    float side = (frand() < 0.5f) ? -1.0f : 1.0f;
+                    float u = frand(0.10f, 0.92f);
+                    sp.x = house.x + side * u * 54.0f * house.scale;
+                    sp.y = (house.y - 114.0f * house.scale) + u * 31.5f * house.scale;
+                } else {
+                    // Splash bouncing off meadow grass & rain puddles!
+                    sp.onWater = false;
+                    sp.x = frand(W * 0.05f, W * 0.95f);
+                    sp.y = frand(H * 0.70f, H * 0.92f);
+                }
+                break;
+            }
+        }
+    }
+    for (int i = 0; i < 24; ++i) {
+        auto& sp = pond.rainSplashes[i];
+        if (!sp.active) continue;
+        sp.age += dt;
+        if (sp.age >= sp.maxAge) sp.active = false;
+    }
     // Ducks swimming calmly across the pond — smoothly steering AROUND the central boulder (NEVER climbing onto the rock!)
     auto avoidCenterRock = [&](float& wx, float& wy, float prefY, float dtStep) {
         float rockRx = 25.0f * S, rockRy = 13.5f * S;
@@ -2205,9 +2262,16 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
     float cx = pond.cx, cy = pond.cy, rx = pond.rx, ry = pond.ry;
     uint16_t skyRef = skyLut[min(H - 1, (int)(H * 0.36f))];
     uint16_t skyHor = skyLut[min(H - 1, (int)(H * 0.60f))];
-    uint16_t deepWater = lerp565(lerp565(rgb565(24, 82, 144), skyRef, 0.22f), rgb565(10, 28, 60), nightBlend * 0.74f);
-    uint16_t midWater  = lerp565(lerp565(rgb565(54, 148, 222), skyHor, 0.32f), rgb565(20, 54, 108), nightBlend * 0.72f);
-    uint16_t sheenCol  = lerp565(rgb565(184, 232, 255), rgb565(88, 136, 194), nightBlend * 0.68f);
+    // Full smooth atmospheric night blending so the night pond melts harmoniously into the dark meadow & night sky!
+    float nb = constrain(nightBlend, 0.0f, 1.0f);
+    float nightMute = 1.0f - nb * 0.58f;
+    uint16_t dayDeep   = lerp565(rgb565(24, 82, 144), skyRef, 0.24f);
+    uint16_t dayMid    = lerp565(rgb565(54, 148, 222), skyHor, 0.34f);
+    uint16_t nightDeep = lerp565(rgb565(6, 13, 25), skyRef, 0.28f);
+    uint16_t nightMid  = lerp565(rgb565(11, 22, 40), skyHor, 0.30f);
+    uint16_t deepWater = lerp565(dayDeep, nightDeep, nb);
+    uint16_t midWater  = lerp565(dayMid,  nightMid,  nb);
+    uint16_t sheenCol  = lerp565(rgb565(184, 232, 255), rgb565(36, 54, 82), nb * 0.96f);
 
     // Compute exact Sun / Moon visibility & sky position for physically accurate water reflections!
     float cloudOccl = fmaxf(cloudyBlend * 1.15f, fmaxf(rainSkyBlend * 1.45f, fmaxf(snowSkyBlend * 1.35f, stormSkyBlend * 1.6f)));
@@ -2238,8 +2302,9 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
         obw = (22.0f + t * 34.0f + flare * (rx * 0.58f / S)) * S;
         obh = (8.2f  + t * 11.5f + flare * (ry * 0.58f / S)) * S;
     };
-    uint16_t shallowTurq = lerp565(rgb565(84, 174, 228), rgb565(26, 62, 110), nightBlend * 0.72f);
-    uint16_t foamWhite   = lerp565(rgb565(228, 246, 255), rgb565(112, 148, 196), nightBlend * 0.68f);
+    uint16_t shallowTurq = lerp565(rgb565(84, 174, 228), rgb565(12, 24, 42), nb * 0.96f);
+    uint16_t foamWhite   = lerp565(rgb565(228, 246, 255), rgb565(42, 62, 92), nb * 0.95f);
+    (void)shallowTurq;
     // 1a. Fast seamless river channel flaring organically into the pond basin (16 segments, zero overdraw lag!)
     for (int seg = 0; seg < 16; ++seg) {
         float t = (float)seg / 15.0f;
@@ -2251,15 +2316,15 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
         // Main continuous river body + subtle deeper centerline thalweg (capped width so pond basin isn't overdrawn 10x!)
         float capBw = fminf(bw, rx * 0.62f);
         float capBh = fminf(bh, ry * 0.68f);
-        fillEllipseRot(fb, W, H, bx, by, capBw, capBh, tang * 0.36f, segCol, 0.88f);
+        fillEllipseRot(fb, W, H, bx, by, capBw, capBh, tang * 0.36f, segCol, 0.84f - nb * 0.08f);
         if (t < 0.72f) {
             fillEllipseRot(fb, W, H, bx, by - capBh * 0.06f, capBw * 0.52f, capBh * 0.44f, tang * 0.36f, deepWater, 0.38f);
         }
     }
     // 1b. Smooth river boulders nestled inside the shallow stream bends + white water foam eddies wrapping downstream!
     {
-        uint16_t rStDark = lerp565(rgb565(96, 102, 110), rgb565(34, 38, 48), nightBlend * 0.72f);
-        uint16_t rStHi   = lerp565(rgb565(166, 172, 180), rgb565(64, 72, 84), nightBlend * 0.72f);
+        uint16_t rStDark = lerp565(rgb565(96, 102, 110), rgb565(16, 20, 28), nb * 0.92f);
+        uint16_t rStHi   = lerp565(rgb565(166, 172, 180), rgb565(30, 38, 50), nb * 0.92f);
         static const float RB_T[4]   = { 0.20f, 0.38f, 0.54f, 0.68f };
         static const float RB_OFF[4] = { 0.46f, -0.48f, 0.44f, -0.46f };
         static const float RB_SZ[4]  = { 3.6f,  4.2f,  3.9f,  4.6f };
@@ -2269,7 +2334,7 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
             float sx = bx + RB_OFF[i] * bw * 0.68f;
             float sy = by + RB_OFF[i] * bh * 0.52f;
             float rs = RB_SZ[i] * S;
-            float eddy = 0.65f + 0.35f * fastSin(wp * 2.2f + i * 1.9f);
+            float eddy = (0.65f + 0.35f * fastSin(wp * 2.2f + i * 1.9f)) * nightMute;
             drawGradLineBlend(fb, W, H, sx + rs * 0.6f, sy + rs * 0.1f, sx + rs * 2.8f, sy + rs * 0.9f, foamWhite, 0.52f * eddy, 0.04f, fmaxf(1.0f, 1.35f * S));
             drawGradLineBlend(fb, W, H, sx + rs * 0.4f, sy - rs * 0.3f, sx + rs * 2.4f, sy + rs * 0.1f, foamWhite, 0.42f * eddy, 0.04f, fmaxf(1.0f, 1.15f * S));
             fillEllipseRot(fb, W, H, sx, sy, rs, rs * 0.55f, 0.0f, rStDark, 0.94f);
@@ -2291,7 +2356,7 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
         float oxA = lane * bwA * 0.46f, oyA = lane * bhA * 0.34f;
         float oxB = lane * bwB * 0.46f, oyB = lane * bhB * 0.34f;
         drawGradLineBlend(fb, W, H, xA + oxA, yA + oyA, xB + oxB, yB + oyB,
-                          flowCol, 0.04f, env * 0.50f, fmaxf(1.0f, 1.35f * S));
+                          flowCol, 0.04f, env * 0.48f * nightMute, fmaxf(1.0f, 1.35f * S));
     }
 
     // 2. Tranquil, Glassy River-Pond Basin (fast 2px horizontal water shader + soft sky/sun/moon reflection!)
@@ -2399,6 +2464,35 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
         }
         float hw = gl.halfW * (0.65f + 0.35f * env);
         drawLineBlend(fb, W, H, gx - hw, gy, gx + hw, gy, gCol, gAlpha, fmaxf(1.0f, 1.25f * S));
+    }
+
+    // 2c-rain. RAINDROP SPLASH CROWNS & BOUNCING WATER DROPLETS ON THE POND & RIVER SURFACE!
+    {
+        uint16_t rDropCol = lerp565(rgb565(214, 240, 255), rgb565(96, 128, 168), nb * 0.85f);
+        for (int i = 0; i < 24; ++i) {
+            const auto& sp = pond.rainSplashes[i];
+            if (!sp.active || !sp.onWater) continue;
+            float t = sp.age / fmaxf(0.05f, sp.maxAge);
+            float fade = 1.0f - t;
+            float a = fade * fade * 0.78f;
+            if (a <= 0.04f) continue;
+            float str = sp.strength;
+            // Crisp expanding impact ring on water surface
+            float rrx = (1.6f + t * 7.2f * str) * S;
+            float rry = rrx * 0.34f;
+            drawLineBlend(fb, W, H, sp.x - rrx, sp.y, sp.x + rrx, sp.y, rDropCol, a * 0.50f, 1.0f);
+            drawLineBlend(fb, W, H, sp.x - rrx * 0.65f, sp.y - rry, sp.x + rrx * 0.65f, sp.y - rry, rDropCol, a * 0.38f, 1.0f);
+            drawLineBlend(fb, W, H, sp.x - rrx * 0.65f, sp.y + rry, sp.x + rrx * 0.65f, sp.y + rry, rDropCol, a * 0.38f, 1.0f);
+            // Bouncing upward V-crown droplets jumping out of the water & falling back under gravity!
+            float arcY = (t * (1.0f - t) * 4.0f) * (5.2f * str * S);
+            float spreadX = (1.4f + t * 4.2f * str) * S;
+            fillCircleBlend(fb, W, H, sp.x - spreadX, sp.y - arcY, fmaxf(0.85f, 1.15f * S), rDropCol, a);
+            fillCircleBlend(fb, W, H, sp.x + spreadX, sp.y - arcY * 0.92f, fmaxf(0.85f, 1.15f * S), rDropCol, a);
+            if (t < 0.65f) {
+                float midJet = sinf((t / 0.65f) * 3.14159f) * (6.2f * str * S);
+                drawLineBlend(fb, W, H, sp.x, sp.y, sp.x, sp.y - midJet, rDropCol, a * 0.75f, 1.0f);
+            }
+        }
     }
 
     // 2d. REALISTIC MIRRORED WATER REFLECTIONS OF OVERHEAD CLOUDS, BIRDS, AIRPLANES & HELICOPTERS!
@@ -2535,10 +2629,10 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
     }
 
     // 3. Bank stones & skipping pebbles first, then underwater Koi, then true Y-sorted Ducks <-> Central Pond Boulder!
-    uint16_t stoneCol  = lerp565(rgb565(128, 134, 140), rgb565(46, 52, 62), nightBlend * 0.72f);
-    uint16_t stoneDark = lerp565(rgb565(88, 94, 102),   rgb565(32, 36, 44), nightBlend * 0.72f);
-    uint16_t stoneHi   = lerp565(rgb565(172, 178, 184), rgb565(68, 76, 88), nightBlend * 0.72f);
-    uint16_t mossCol   = lerp565(rgb565(74, 126, 62),   rgb565(24, 46, 26), nightBlend * 0.72f);
+    uint16_t stoneCol  = lerp565(rgb565(128, 134, 140), rgb565(22, 28, 38), nb * 0.92f);
+    uint16_t stoneDark = lerp565(rgb565(88, 94, 102),   rgb565(14, 18, 26), nb * 0.92f);
+    uint16_t stoneHi   = lerp565(rgb565(172, 178, 184), rgb565(34, 42, 56), nb * 0.92f);
+    uint16_t mossCol   = lerp565(rgb565(74, 126, 62),   rgb565(12, 24, 18), nb * 0.92f);
     fillEllipseRot(fb, W, H, pond.rockX, pond.rockY, 10.5f * S, 4.4f * S, 0.0f, stoneCol, 0.95f);
     fillEllipseRot(fb, W, H, pond.rockX - 1.5f * S, pond.rockY - 1.0f * S, 6.2f * S, 2.2f * S, 0.0f, stoneHi, 0.70f);
     // Cute small shore stones & flat skipping pebbles along the right bank ("石切り用の小石")!
@@ -2576,10 +2670,10 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
         float ds = S * (dk.isDuckling ? 0.65f : 1.0f);
         float bob = sinf(dk.bobPhase) * 0.7f * ds;
         float dy = dk.y + bob;
-        uint16_t bodyC = lerp565(rgb565(132, 108, 86), rgb565(46, 40, 38), nightBlend * 0.72f);
-        uint16_t headC = (i == 0) ? lerp565(rgb565(28, 104, 68), rgb565(12, 42, 32), nightBlend * 0.72f) : bodyC;
-        uint16_t beakC = lerp565(rgb565(242, 178, 38), rgb565(112, 82, 24), nightBlend * 0.72f);
-        drawLineBlend(fb, W, H, dk.x - dk.dir * 12.0f * ds, dy + 1.5f * ds, dk.x + dk.dir * 6.0f * ds, dy + 1.5f * ds, sheenCol, 0.48f, 1.0f);
+        uint16_t bodyC = lerp565(rgb565(132, 108, 86), rgb565(20, 20, 26), nb * 0.90f);
+        uint16_t headC = (i == 0) ? lerp565(rgb565(28, 104, 68), rgb565(8, 22, 22), nb * 0.90f) : bodyC;
+        uint16_t beakC = lerp565(rgb565(242, 178, 38), rgb565(56, 44, 18), nb * 0.90f);
+        drawLineBlend(fb, W, H, dk.x - dk.dir * 12.0f * ds, dy + 1.5f * ds, dk.x + dk.dir * 6.0f * ds, dy + 1.5f * ds, sheenCol, 0.48f * nightMute, 1.0f);
         if (dk.dipProgress > 0.15f && dk.dipProgress < 0.85f) {
             fillEllipseRot(fb, W, H, dk.x, dy - 2.0f * ds, 4.4f * ds, 3.6f * ds, dk.dir * 0.6f, bodyC, 0.96f);
         } else {

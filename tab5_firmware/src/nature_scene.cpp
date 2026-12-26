@@ -7598,6 +7598,28 @@ void NatureScene::drawPrecipitations(uint16_t* fb) {
             drawFastGradLine(fb, W, H, p.x, p.y, p.x + p.speedX * 0.085f, p.y + p.size, rainCol, 0.06f, tipAlpha, false);
         }
     }
+    // Bouncing Raindrop Splash Droplets on Ground, Puddles & House Roof!
+    if (isRainyWeather()) {
+        uint16_t spCol = lerp565(rgb565(214, 236, 255), rgb565(102, 130, 168), nightBlend * 0.82f);
+        for (int i = 0; i < 24; ++i) {
+            const auto& sp = pond.rainSplashes[i];
+            if (!sp.active || sp.onWater) continue;
+            float t = sp.age / fmaxf(0.05f, sp.maxAge);
+            float fade = 1.0f - t;
+            float a = fade * fade * 0.76f;
+            if (a <= 0.04f) continue;
+            float str = sp.strength;
+            float arcY = (t * (1.0f - t) * 4.0f) * (5.4f * str * S);
+            float dx = (1.3f + t * 4.6f * str) * S;
+            // Twin crisp upward-bouncing splash droplets + subtle impact flash!
+            fillCircleBlend(fb, W, H, sp.x - dx, sp.y - arcY, fmaxf(0.85f, 1.15f * S), spCol, a);
+            fillCircleBlend(fb, W, H, sp.x + dx, sp.y - arcY * 0.90f, fmaxf(0.85f, 1.15f * S), spCol, a);
+            if (t < 0.45f) {
+                drawLineBlend(fb, W, H, sp.x - dx * 0.6f, sp.y - arcY * 0.7f, sp.x, sp.y, spCol, a * 0.55f, 1.0f);
+                drawLineBlend(fb, W, H, sp.x + dx * 0.6f, sp.y - arcY * 0.7f, sp.x, sp.y, spCol, a * 0.55f, 1.0f);
+            }
+        }
+    }
     // Dynamic horizontal wind-gust ribbons during Typhoon or Strong Wind!
     if (weather == WEATHER_TYPHOON || weather == WEATHER_WINDY || windGustBoost > 0.6f) {
         uint16_t gustCol = rgb565(220, 236, 250);

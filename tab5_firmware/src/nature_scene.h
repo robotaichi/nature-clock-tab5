@@ -540,6 +540,12 @@ struct WaterGlint {
     float x = 0, y = 0, vx = 0, vy = 0, age = 0, maxAge = 3.6f, halfW = 6.0f;
 };
 
+struct RainSplash {
+    bool active = false;
+    bool onWater = false;
+    float x = 0, y = 0, age = 0, maxAge = 0.34f, strength = 1.0f;
+};
+
 struct PondState {
     float cx = 0, cy = 0, rx = 0, ry = 0;
     float rockX = 0, rockY = 0;
@@ -548,8 +554,10 @@ struct PondState {
     float streamFlowPhase = 0;
     float rippleSpawnTimer = 0.8f;
     float glintSpawnTimer = 0.3f;
+    float rainSplashTimer = 0.05f;
     WaterRipple ripples[6];
     WaterGlint glints[12];
+    RainSplash rainSplashes[24];
     DuckEnt ducks[3];
     int duckCount = 2;
     KoiEnt kois[4];
