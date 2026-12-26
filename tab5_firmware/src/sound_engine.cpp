@@ -119,9 +119,9 @@ bool SoundEngine::begin(AppSettings* s) {
     volumeAtom.store(prevVolume, std::memory_order_relaxed);
 
     float norm = (float)prevVolume / 100.0f;
-    uint8_t hwVol = prevEnabled ? (uint8_t)constrain((int)roundf(powf(norm, 1.2f) * 200.0f), 0, 200) : 0;
+    uint8_t hwVol = prevEnabled ? (uint8_t)constrain((int)roundf(powf(norm, 1.05f) * 232.0f), 0, 232) : 0;
     M5.Speaker.setVolume(hwVol);
-    M5.Speaker.setChannelVolume(0, 220);
+    M5.Speaker.setChannelVolume(0, 240);
 
     xTaskCreatePinnedToCore(audioTaskEntry, "nat_audio", 6144, this, 3, &taskHandle, 1);
     Serial.printf("[Sound] Nature Soundscape READY! 16kHz mag=1 enabled=%d vol=%u%% hwVol=%u\n",
@@ -140,9 +140,9 @@ void SoundEngine::updateOnMainCore(const AmbientAudioState& state) {
         prevVolume = vol;
         enabledAtom.store(en, std::memory_order_relaxed);
         volumeAtom.store(vol, std::memory_order_relaxed);
-        // Clean perceptual volume curve (max 200/255 with magnification=1 -> zero speaker buzz/clipping!)
+        // Rich clean perceptual volume curve (noticeably fuller at the same % while staying distortion-free!)
         float norm = (float)vol / 100.0f;
-        uint8_t hwVol = en ? (uint8_t)constrain((int)roundf(powf(norm, 1.2f) * 200.0f), 0, 200) : 0;
+        uint8_t hwVol = en ? (uint8_t)constrain((int)roundf(powf(norm, 1.05f) * 232.0f), 0, 232) : 0;
         M5.Speaker.setVolume(hwVol);
     }
 
@@ -1144,7 +1144,8 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
     const float dt = 1.0f / (float)SAMPLE_RATE;
     const float chunkDt = (float)nSamples * dt;
     bool en = enabledAtom.load(std::memory_order_relaxed) && (volumeAtom.load(std::memory_order_relaxed) > 0);
-    float targetMaster = en ? 1.0f : 0.0f;
+    // Slightly fuller overall output + extra warm nighttime boost for deeply soothing sleep/healing ambience at the same %!
+    float targetMaster = en ? (st.isNight ? 1.38f : 1.12f) : 0.0f;
 
     // Autonomous seasonal / time-of-day natural ambience calls (Owl at night, Higurashi on summer dusk, occasional daytime birds!)
     if (en) {
@@ -1480,11 +1481,11 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
         dcX1 = warmLp;
         dcY1 = y;
         y *= smMaster;
-        // Smooth saturation with generous headroom so Tab5's built-in speaker NEVER clips or buzzes!
-        float sat = y / (1.0f + fabsf(y) * 0.85f);
-        int32_t s16 = (int32_t)(sat * 15500.0f);
-        if (s16 > 24000) s16 = 24000;
-        else if (s16 < -24000) s16 = -24000;
+        // Smooth saturation with generous clean headroom so Tab5's built-in speaker stays warm & distortion-free!
+        float sat = y / (1.0f + fabsf(y) * 0.72f);
+        int32_t s16 = (int32_t)(sat * 19500.0f);
+        if (s16 > 28000) s16 = 28000;
+        else if (s16 < -28000) s16 = -28000;
         out[i] = (int16_t)s16;
     }
 }
