@@ -1639,15 +1639,17 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                         if (sound) sound->triggerSfx(SFX_DOG_BARK, 0.78f);
                     }
                 } else if (d.trickStage == 2) {
-                    // Stage 2: 「おまわり！」 (Joyful 2x 360-degree spin-around with cute bouncy hops!)
+                    // Stage 2: 「おまわり！」 (Smooth readable 3D-perspective 360-degree paw-stepping spin — ZERO instant flip!)
                     d.posture = 0;
-                    d.spinPhase += dt * 7.8f;
+                    d.spinPhase += dt * 4.2f; // ~1.5s per full 360° turn -> ~2 crisp full turns over 3.0s!
                     d.faceDir = -cosf(d.spinPhase);
-                    d.dogJumpY = fabsf(sinf(d.spinPhase)) * 5.5f * S;
-                    d.x = spotX + sinf(d.spinPhase) * 4.5f * S;
-                    d.animTime += dt * 7.0f;
-                    if (d.trickTimer >= 3.2f) {
+                    d.dogJumpY = fabsf(sinf(d.spinPhase * 2.0f)) * 2.8f * S;
+                    d.x = spotX + sinf(d.spinPhase) * 7.0f * S;
+                    d.y = spotY + (1.0f - cosf(d.spinPhase)) * 2.2f * S;
+                    d.animTime += dt * 7.5f;
+                    if (d.spinPhase >= 12.56637f) { // Exactly 2 full 360° turns -> lands cleanly facing trainer!
                         d.x = spotX;
+                        d.y = spotY;
                         d.faceDir = -1.0f;
                         d.dogJumpY = 0.0f;
                         d.posture = 1; // Sits proudly after spinning!
@@ -3338,25 +3340,55 @@ void NatureScene::drawDoghouseOnly(uint16_t* fb) {
 }
 
 void NatureScene::drawPetDogOnly(uint16_t* fb) {
-    // 2. Family Pet Dog (Clear, expressive Golden Shiba Inu with BRIGHT RED COLLAR + Sit / Lie / Walk / Trick postures!)
+    // 2. Family Pet Dog (Smooth 3D-perspective continuous rotation — ZERO instant left/right flip during spins or turns!)
     const auto& d = petDog;
     if (d.state == 0) return;
     float ds = 1.50f * S;
-    float dir = (d.faceDir >= 0.0f) ? 1.0f : -1.0f;
+    float dir = constrain(d.faceDir, -1.0f, 1.0f); // Continuous -1..0..+1 perspective rotation!
+    float absD = fabsf(dir);
+    bool isSpinning = (d.state == 7 && d.trickStage == 2);
+    bool facingBack = isSpinning && (sinf(d.spinPhase) < 0.0f);
     uint16_t furC   = lerp565(rgb565(224, 158, 72), rgb565(94, 68, 38), nightBlend * 0.70f);
+    uint16_t shadeC = lerp565(rgb565(188, 126, 52), rgb565(72, 50, 28), nightBlend * 0.70f);
     uint16_t creamC = lerp565(rgb565(248, 234, 206), rgb565(112, 104, 94), nightBlend * 0.70f);
     uint16_t colrC  = lerp565(rgb565(232, 42, 48), rgb565(112, 24, 28), nightBlend * 0.65f);
 
     float by = d.y - d.dogJumpY;
-    bool isSitting = ((d.state == 1 || d.state == 7) && d.posture == 1 && d.walkBlend < 0.2f);
-    bool isLying   = (d.state == 1 && d.posture == 2 && d.walkBlend < 0.2f);
+    bool isSitting = ((d.state == 1 || d.state == 7) && d.posture == 1 && d.walkBlend < 0.2f && !isSpinning);
+    bool isLying   = (d.state == 1 && d.posture == 2 && d.walkBlend < 0.2f && !isSpinning);
     float wag = sinf(d.tailPhase) * 2.4f * ds;
 
     // Sun/Moon directional ground cast shadow (vanishes completely when overcast/rainy!)
-    drawGroundCastShadow(fb, d.x, d.y, (isSitting ? 6.5f : 8.5f) * ds, 2.0f * ds, 14.0f * ds, 0.88f);
+    drawGroundCastShadow(fb, d.x, d.y, (isSitting ? 6.5f : (5.0f + 3.5f * absD)) * ds, 2.0f * ds, 14.0f * ds, 0.88f);
 
     float headX = d.x + dir * 8.2f * ds;
     float headY = by - 13.0f * ds;
+
+    auto drawDogHead = [&](float hx, float hy, bool backView) {
+        // Pointed Shiba ears: both visible when turning toward front/back!
+        float earSpread = (1.0f - absD) * 2.6f * ds;
+        float eLx[3] = { hx - dir * 2.2f * ds - earSpread - 1.2f * ds, hx - dir * 1.0f * ds - earSpread - 0.6f * ds, hx + dir * 1.0f * ds - earSpread };
+        float eLy[3] = { hy - 3.0f * ds, hy - 7.5f * ds, hy - 3.2f * ds };
+        fillPolygonBlend(fb, W, H, eLx, eLy, 3, furC, 1.0f);
+        if (absD < 0.78f) {
+            float eRx[3] = { hx + earSpread - 0.6f * ds, hx + earSpread + 1.2f * ds, hx + earSpread + 2.4f * ds };
+            float eRy[3] = { hy - 3.2f * ds, hy - 7.4f * ds, hy - 3.0f * ds };
+            fillPolygonBlend(fb, W, H, eRx, eRy, 3, shadeC, 1.0f);
+        }
+        fillCircleBlend(fb, W, H, hx, hy, 4.4f * ds, furC, 1.0f);
+        if (!backView) {
+            // Front/side face: cream muzzle, dark nose & eyes (shows BOTH eyes smoothly when facing front!)
+            fillCircleBlend(fb, W, H, hx + dir * 2.3f * ds, hy + 0.8f * ds, (1.8f + 0.4f * absD) * ds, creamC, 0.96f);
+            fillCircleBlend(fb, W, H, hx + dir * 3.8f * ds, hy + 0.4f * ds, fmaxf(0.85f, 1.0f * ds), rgb565(24, 20, 20), 1.0f);
+            if (absD < 0.55f) {
+                // Cute twin front-facing Shiba eyes!
+                fillCircleBlend(fb, W, H, hx - 1.5f * ds + dir * 0.8f * ds, hy - 0.8f * ds, fmaxf(0.8f, 0.9f * ds), rgb565(24, 20, 20), 1.0f);
+                fillCircleBlend(fb, W, H, hx + 1.5f * ds + dir * 0.8f * ds, hy - 0.8f * ds, fmaxf(0.8f, 0.9f * ds), rgb565(24, 20, 20), 1.0f);
+            } else {
+                fillCircleBlend(fb, W, H, hx + dir * 1.3f * ds, hy - 0.8f * ds, fmaxf(0.80f, 0.9f * ds), rgb565(24, 20, 20), 1.0f);
+            }
+        }
+    };
 
     if (isSitting) {
         // Authentic upright "おすわり" sitting posture!
@@ -3369,34 +3401,48 @@ void NatureScene::drawPetDogOnly(uint16_t* fb) {
         drawLineBlend(fb, W, H, d.x + dir * 1.2f * ds, by - 11.4f * ds, d.x + dir * 5.2f * ds, by - 10.0f * ds, colrC, 1.0f, fmaxf(1.7f, 2.3f * ds));
         headX = d.x + dir * 4.0f * ds;
         headY = by - 14.2f * ds;
+        drawDogHead(headX, headY, false);
     } else if (isLying) {
-        // Relaxed lying-down / sphinx nap posture on the sunny lawn!
+        // Relaxed lying-down / sphinx nap posture
         drawLineBlend(fb, W, H, d.x - dir * 7.5f * ds, by - 3.6f * ds, d.x - dir * 10.8f * ds + wag * 0.5f, by - 7.2f * ds, furC, 1.0f, fmaxf(1.7f, 2.3f * ds));
-        fillEllipseRot(fb, W, H, d.x, by - 4.0f * ds, 9.0f * ds, 4.0f * ds, 0.0f, furC, 1.0f);
-        fillEllipseRot(fb, W, H, d.x + dir * 1.2f * ds, by - 2.6f * ds, 5.2f * ds, 1.8f * ds, 0.0f, creamC, 0.90f);
+        fillEllipseRot(fb, W, H, d.x, by - 4.0f * ds, (4.8f + 4.2f * absD) * ds, 4.0f * ds, 0.0f, furC, 1.0f);
+        fillEllipseRot(fb, W, H, d.x + dir * 1.2f * ds, by - 2.6f * ds, (3.0f + 2.2f * absD) * ds, 1.8f * ds, 0.0f, creamC, 0.90f);
         drawLineBlend(fb, W, H, d.x + dir * 5.2f * ds, by - 2.2f * ds, d.x + dir * 11.2f * ds, by - 0.6f * ds, furC, 1.0f, fmaxf(1.6f, 2.1f * ds));
         drawLineBlend(fb, W, H, d.x + dir * 4.6f * ds, by - 6.8f * ds, d.x + dir * 7.4f * ds, by - 3.8f * ds, colrC, 1.0f, fmaxf(1.7f, 2.2f * ds));
         headX = d.x + dir * 8.2f * ds;
         headY = by - 7.6f * ds;
+        drawDogHead(headX, headY, false);
     } else {
-        // Normal standing / walking / running Shiba Inu!
-        float stride = sinf(d.animTime * 4.5f) * 3.2f * ds * d.walkBlend;
-        drawLineBlend(fb, W, H, d.x - dir * 7.0f * ds, by - 8.5f * ds, d.x - dir * 10.5f * ds + wag, by - 14.5f * ds, furC, 1.0f, fmaxf(1.7f, 2.4f * ds));
-        drawLineBlend(fb, W, H, d.x - 4.8f * ds, by - 5.5f * ds, d.x - 4.8f * ds - stride, by, furC, 1.0f, fmaxf(1.6f, 2.2f * ds));
-        drawLineBlend(fb, W, H, d.x + 4.8f * ds, by - 5.5f * ds, d.x + 4.8f * ds + stride, by, furC, 1.0f, fmaxf(1.6f, 2.2f * ds));
-        fillEllipseRot(fb, W, H, d.x, by - 8.5f * ds, 8.5f * ds, 4.6f * ds, 0.0f, furC, 1.0f);
-        fillEllipseRot(fb, W, H, d.x + dir * 1.2f * ds, by - 6.8f * ds, 5.2f * ds, 2.4f * ds, 0.0f, creamC, 0.92f);
-        drawLineBlend(fb, W, H, d.x + dir * 4.8f * ds, by - 12.2f * ds, d.x + dir * 7.8f * ds, by - 8.6f * ds, colrC, 1.0f, fmaxf(1.7f, 2.2f * ds));
-    }
+        // Standing / walking / running / 360-degree spinning Shiba Inu with smooth 3D foreshortening!
+        float stride = sinf(d.animTime * 4.5f) * 3.2f * ds * (isSpinning ? 1.0f : d.walkBlend);
+        float bodyRx = (4.6f + 3.9f * absD) * ds;
+        float legOff = (2.1f + 2.7f * absD) * ds;
+        headX = d.x + dir * 7.8f * ds;
+        headY = by - 13.0f * ds;
+        float tailBaseX = d.x - dir * 6.8f * ds;
+        float tailTipX  = d.x - dir * 10.2f * ds + wag;
 
-    // Head + pointed Shiba ears + cute muzzle, nose & eye
-    fillCircleBlend(fb, W, H, headX, headY, 4.4f * ds, furC, 1.0f);
-    fillCircleBlend(fb, W, H, headX + dir * 2.3f * ds, headY + 0.8f * ds, 2.2f * ds, creamC, 0.95f);
-    fillCircleBlend(fb, W, H, headX + dir * 4.0f * ds, headY + 0.4f * ds, fmaxf(0.85f, 1.0f * ds), rgb565(24, 20, 20), 1.0f);
-    fillCircleBlend(fb, W, H, headX + dir * 1.3f * ds, headY - 0.8f * ds, fmaxf(0.80f, 0.9f * ds), rgb565(24, 20, 20), 1.0f);
-    float ex[3] = { headX - dir * 2.2f * ds, headX - dir * 1.0f * ds, headX + dir * 1.2f * ds };
-    float ey[3] = { headY - 3.0f * ds, headY - 7.5f * ds, headY - 3.2f * ds };
-    fillPolygonBlend(fb, W, H, ex, ey, 3, furC, 1.0f);
+        if (facingBack) {
+            // Back half of 360° spin: head drawn behind shoulders, curled wagging tail prominently in front of rump!
+            drawDogHead(headX, headY, true);
+            drawLineBlend(fb, W, H, d.x - legOff, by - 5.5f * ds, d.x - legOff - stride * absD, by, shadeC, 1.0f, fmaxf(1.6f, 2.2f * ds));
+            drawLineBlend(fb, W, H, d.x + legOff, by - 5.5f * ds, d.x + legOff + stride * absD, by, furC,   1.0f, fmaxf(1.6f, 2.2f * ds));
+            fillEllipseRot(fb, W, H, d.x, by - 8.5f * ds, bodyRx, 4.6f * ds, 0.0f, furC, 1.0f);
+            drawLineBlend(fb, W, H, d.x + dir * 4.2f * ds, by - 11.8f * ds, d.x + dir * 6.8f * ds, by - 8.8f * ds, colrC, 1.0f, fmaxf(1.6f, 2.1f * ds));
+            drawLineBlend(fb, W, H, tailBaseX, by - 8.5f * ds, tailTipX, by - 14.5f * ds, furC, 1.0f, fmaxf(1.9f, 2.6f * ds));
+            fillCircleBlend(fb, W, H, tailTipX, by - 14.5f * ds, 1.8f * ds, creamC, 0.92f);
+        } else {
+            // Front / side half: tail behind, torso + cream chest + vivid red collar, head in front!
+            drawLineBlend(fb, W, H, tailBaseX, by - 8.5f * ds, tailTipX, by - 14.5f * ds, furC, 1.0f, fmaxf(1.7f, 2.4f * ds));
+            drawLineBlend(fb, W, H, d.x - legOff, by - 5.5f * ds, d.x - legOff - stride * absD, by, shadeC, 1.0f, fmaxf(1.6f, 2.2f * ds));
+            drawLineBlend(fb, W, H, d.x + legOff, by - 5.5f * ds, d.x + legOff + stride * absD, by, furC,   1.0f, fmaxf(1.6f, 2.2f * ds));
+            fillEllipseRot(fb, W, H, d.x, by - 8.5f * ds, bodyRx, 4.6f * ds, 0.0f, furC, 1.0f);
+            fillEllipseRot(fb, W, H, d.x + dir * 1.2f * ds, by - 6.8f * ds, (2.8f + 2.4f * absD) * ds, 2.4f * ds, 0.0f, creamC, 0.92f);
+            drawLineBlend(fb, W, H, d.x + dir * 4.5f * ds - (1.0f - absD) * 2.2f * ds, by - 11.6f * ds,
+                          d.x + dir * 7.2f * ds + (1.0f - absD) * 2.2f * ds, by - 8.8f * ds, colrC, 1.0f, fmaxf(1.7f, 2.2f * ds));
+            drawDogHead(headX, headY, false);
+        }
+    }
 
     // Leash line connecting walker's hand to dog's red collar during dog walks!
     if (d.state == 5) {
