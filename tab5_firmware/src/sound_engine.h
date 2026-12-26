@@ -168,6 +168,9 @@ private:
     float smWind = 0.0f, smRain = 0.0f, smDrizzle = 0.0f, smStorm = 0.0f;
     float smUmbRain = 0.0f, smInsect = 0.0f, smPlane = 0.0f, smUfoBeam = 0.0f, smMaster = 0.0f;
     float smStream = 0.0f, smCar = 0.0f, smHeli = 0.0f;
+    uint32_t brookPos = 0;
+    int32_t  brookPred = 0;
+    int8_t   brookIdx = 0;
     float streamLp = 0.0f, streamBp = 0.0f, streamLp2 = 0.0f, streamBp2 = 0.0f;
     float streamBubEnv = 0.0f, streamBubPhase = 0.0f, streamBubFreq = 720.0f;
     float carLp = 0.0f, carPhase = 0.0f;

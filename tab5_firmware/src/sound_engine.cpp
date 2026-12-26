@@ -1160,6 +1160,7 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
                                        cmd.id == SFX_CHICKEN_CLUCK || cmd.id == SFX_SQUIRREL_CHIRP);
             if (isFoxOrTanuki)           g *= 0.22f;
             else if (isNonHealingAnimal) g *= 0.36f;
+            else if (cmd.id == SFX_WIND_GUST && st.weather != WEATHER_WINDY && st.weather != WEATHER_TYPHOON) g *= 0.20f;
         }
         spawnVoice(cmd.id, g);
     }
@@ -1275,11 +1276,11 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
     }
 
     // Compute target continuous ambience gains from current world state
-    // At night, keep calm air SILENT (ZERO artificial wind hiss!) — wind plays ONLY when real wind actually blows!
+    // At night, keep calm/breezy air 100% SILENT (ZERO wind noise!) — play wind ONLY when genuinely windy (>= ~28 km/h, Windy, or Typhoon)!
     float tWind = st.isNight
-        ? constrain((st.windSpeed - 0.72f) * 0.48f, 0.0f, 0.85f)
+        ? constrain((st.windSpeed - 1.35f) * 0.45f, 0.0f, 0.72f)
         : constrain((st.windSpeed - 0.12f) * 0.42f, 0.05f, 1.0f);
-    if (st.weather == WEATHER_WINDY)   tWind = fmaxf(tWind, st.isNight ? 0.52f : 0.78f);
+    if (st.weather == WEATHER_WINDY)   tWind = fmaxf(tWind, st.isNight ? 0.34f : 0.78f);
     if (st.weather == WEATHER_TYPHOON) tWind = 1.0f;
 
     float tDrizzle = (st.weather == WEATHER_DRIZZLE) ? 0.55f : 0.0f;
@@ -1434,28 +1435,16 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
             mix += beamSig * smUfoBeam * 0.22f;
         }
 
-        // 5c. LUSH SOOTHING BABBLING BROOK / STREAM ("川のせせらぎ音" — dual-band rippling water + soft pebble burbles!)
+        // 5c. AUTHENTIC REAL BABBLING BROOK FIELD RECORDING ("川のせせらぎ音" — ZERO wind-like pink noise!)
         if (smStream > 0.01f) {
-            float flowMod1 = 0.68f + 0.32f * fastSinA(lfoPhase * 0.92f) * fastSinA(lfoPhase * 0.41f + 1.1f);
-            float flowMod2 = 0.62f + 0.38f * fastSinA(lfoPhase * 1.37f + 2.2f);
-            // Warm flowing water body + delicate sparkling surface ripple band
-            float streamLow  = svfFormant(pNoise, 470.0f + 185.0f * flowMod1, 1.05f, streamLp, streamBp);
-            float streamHigh = svfFormant(wNoise, 1180.0f + 360.0f * flowMod2, 1.35f, streamLp2, streamBp2);
-            uint32_t rndS = nextRandU32();
-            if (streamBubEnv < 0.006f && (rndS & 1023) < 34) {
-                streamBubEnv = 0.14f + 0.20f * ((float)((rndS >> 10) & 255) / 255.0f);
-                streamBubFreq = 460.0f + (float)((rndS >> 18) % 720);
-                streamBubPhase = 0.0f;
+            if (brookPos >= REAL_CLIPS[PCM_BROOK].sampleCount) {
+                brookPos = 0;
+                brookPred = 0;
+                brookIdx = 0;
             }
-            float bub = 0.0f;
-            if (streamBubEnv > 0.002f) {
-                streamBubFreq *= 1.00048f; // delicate upward pebble water-droplet chirp ("コポッ・チョロッ")
-                streamBubPhase += TWO_PI_F * streamBubFreq * dt;
-                bub = fastSinA(streamBubPhase) * streamBubEnv * 0.28f;
-                streamBubEnv *= 0.985f;
-            }
-            float nightStreamBoost = st.isNight ? 1.48f : 1.0f;
-            mix += (streamLow * 0.28f * flowMod1 + streamHigh * 0.105f * flowMod2 + bub) * smStream * nightStreamBoost;
+            float brookSample = decodeNextAdpcmSample(REAL_CLIPS[PCM_BROOK].offset, brookPos++, brookPred, brookIdx);
+            float streamGain = st.isNight ? 0.44f : 0.24f;
+            mix += brookSample * smStream * streamGain;
         }
 
         // 5d. GENTLE PASSING/PARKING CAR ENGINE PURR
