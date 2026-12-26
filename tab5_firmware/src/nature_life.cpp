@@ -100,7 +100,19 @@ void NatureScene::initCountrysideLife() {
     witch = WitchEnt{};
 }
 
+bool NatureScene::isPointOnWoodenBridge(float wx, float wy) const {
+    float yTop = house.y + 19.0f * S;
+    float yBot = house.y + 39.0f * S;
+    if (wy < yTop || wy > yBot) return false;
+    float f = (wy - yTop) / fmaxf(1.0f, yBot - yTop);
+    float xL = (-6.0f + f * 24.0f) * S;
+    float xR = (88.0f + f * 32.0f) * S;
+    return (wx >= xL && wx <= xR);
+}
+
 bool NatureScene::isPointInPondWater(float wx, float wy) const {
+    // Solid wooden bridge deck sits DRY above the stream — NEVER treat bridge crossings as water!
+    if (isPointOnWoodenBridge(wx, wy)) return false;
     float nx = (wx - pond.cx) / fmaxf(4.0f, pond.rx * 0.96f);
     float ny = (wy - pond.cy) / fmaxf(3.0f, pond.ry * 0.94f);
     if (nx * nx + ny * ny < 0.95f) return true;
@@ -156,16 +168,22 @@ void NatureScene::steerAroundGroundObstacles(float x, float& y, float& targetY, 
         if (targetY < minFrontY) targetY = minFrontY + 2.5f * S;
         if (y < minFrontY) y = fminf(minFrontY, y + pushStep);
     }
-    // 6. Pond & River Water (walk across the wooden bridge on the left lane, NEVER walk on open water!)
-    float brFrac = constrain((y - (house.y + 20.5f * S)) / fmaxf(1.0f, 17.0f * S), 0.0f, 1.0f);
-    float brMinX = (-4.0f + brFrac * 20.0f) * S;
-    float brMaxX = (86.0f + brFrac * 30.0f) * S;
-    bool onWoodenBridge = (x >= brMinX && x <= brMaxX && y >= house.y + 17.5f * S && y <= house.y + 39.5f * S);
-    if (!onWoodenBridge && !allowShallowEdge && isPointInPondWater(x, y)) {
-        // Steer cleanly north onto the dry meadow bank above the pond/river!
-        float dryY = fmaxf(H * 0.682f, fminf(pond.cy - pond.ry * 1.06f, house.y + 22.0f * S));
+    // 6. Pond & River Water (walk straight & level across the wooden bridge on the left, NEVER bobbing up/down!)
+    if (x < 126.0f * S && !allowShallowEdge) {
+        // Approaching or crossing the left river bridge: keep targetY smoothly inside the level center lane of the deck!
+        float brMinY = house.y + 24.5f * S;
+        float brMaxY = house.y + 34.5f * S;
+        if (targetY < brMinY) targetY = brMinY;
+        else if (targetY > brMaxY) targetY = brMaxY;
+        if (isPointInPondWater(x, y)) {
+            float laneGoal = constrain(y, brMinY, brMaxY);
+            y += constrain(laneGoal - y, -pushStep, pushStep);
+        }
+    } else if (!allowShallowEdge && isPointInPondWater(x, y)) {
+        // Steer cleanly north onto the dry meadow bank above the wide pond!
+        float dryY = fmaxf(H * 0.682f, pond.cy - pond.ry * 1.08f);
         targetY = fminf(targetY, dryY);
-        if (y > dryY) y = fmaxf(dryY, y - pushStep * 1.35f);
+        if (y > dryY) y = fmaxf(dryY, y - pushStep);
     }
 }
 

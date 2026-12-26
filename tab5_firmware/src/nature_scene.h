@@ -1057,6 +1057,7 @@ private:
     void drawFishingPropsOnly(uint16_t* fb);
     void drawStoneSkipPropsOnly(uint16_t* fb);
     void drawDuckPrankPropsOnly(uint16_t* fb);
+    bool isPointOnWoodenBridge(float wx, float wy) const;
     bool isPointInPondWater(float wx, float wy) const;
     void steerAroundGroundObstacles(float x, float& y, float& targetY, float dt, bool dogGoingHome = false, bool allowShallowEdge = false) const;
     void drawShallowWaterOverlay(uint16_t* fb, float wx, float wy, float halfW);
