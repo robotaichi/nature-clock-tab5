@@ -51,6 +51,7 @@ static inline RealSampleId mapSfxToRealSample(SoundEffectId id) {
         case SFX_CICADA_DAY:    return PCM_CICADA;
         case SFX_SUZUMUSHI:     return PCM_SUZUMUSHI;
         case SFX_CRICKET:       return PCM_CRICKET;
+        case SFX_FROG_CROAK:    return PCM_FROG;
         default:                return PCM_NONE;
     }
 }
@@ -409,7 +410,7 @@ float SoundEngine::renderVoiceSample(SynthVoice& v, float dt, float wNoise) {
                     float s1 = svfFormant(rasp, 780.0f - 220.0f * sp, 2.5f, v.f1Lp, v.f1Bp);
                     float s2 = svfFormant(rasp, 1680.0f - 480.0f * sp, 3.1f, v.f2Lp, v.f2Bp);
                     float s3 = svfFormant(rasp, 2750.0f - 420.0f * sp, 3.6f, v.f3Lp, v.f3Bp);
-                    out = (s1 * 0.58f + s2 * 0.36f + s3 * 0.14f) * env * 0.72f;
+                    out = (s1 * 0.58f + s2 * 0.36f + s3 * 0.14f) * env * 0.52f;
                 }
             }
             break;
@@ -1152,12 +1153,13 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
         sfxTail.store((uint8_t)((tail + 1) % SFX_QUEUE_CAP), std::memory_order_release);
         float g = cmd.gain;
         if (st.isNight) {
+            bool isFoxOrTanuki = (cmd.id == SFX_FOX_YIP || cmd.id == SFX_TANUKI);
             bool isNonHealingAnimal = (cmd.id == SFX_CAT_MEOW || cmd.id == SFX_DOG_BARK ||
-                                       cmd.id == SFX_FOX_YIP  || cmd.id == SFX_TANUKI   ||
                                        cmd.id == SFX_BEAR_GROWL || cmd.id == SFX_ANIMAL_STARTLE ||
                                        cmd.id == SFX_SHEEP_BAA || cmd.id == SFX_HORSE_NEIGH ||
                                        cmd.id == SFX_CHICKEN_CLUCK || cmd.id == SFX_SQUIRREL_CHIRP);
-            if (isNonHealingAnimal) g *= 0.52f;
+            if (isFoxOrTanuki)           g *= 0.22f;
+            else if (isNonHealingAnimal) g *= 0.36f;
         }
         spawnVoice(cmd.id, g);
     }
@@ -1222,18 +1224,19 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
                 }
             }
         }
-        // 4. Rural Countryside Frog Chorus (clearly audible on ALL calm soothing nights & rain!)
+        // 4. Authentic Japanese Countryside Rice-Paddy Frog Chorus (PCM_FROG — real field recording!)
         bool frogRain  = (st.weather == WEATHER_DRIZZLE || st.weather == WEATHER_RAIN);
         bool frogNight = st.isNight && !heavyWeather;
         if (frogRain || frogNight) {
             autoCallTimerFrog -= chunkDt;
             if (autoCallTimerFrog <= 0.0f) {
                 bool isWinter = (st.season == SEASON_WINTER);
+                // 4.6s real paddy frog chorus swells gently in & out like a serene Japanese countryside night!
                 autoCallTimerFrog = frogRain
-                    ? (3.6f + (float)(esp_random() % 42) * 0.1f)
-                    : (isWinter ? (4.4f + (float)(esp_random() % 48) * 0.1f)
-                                : (3.8f + (float)(esp_random() % 44) * 0.1f));
-                float fg = frogRain ? 0.88f : (isWinter ? 0.86f : 0.94f);
+                    ? (5.0f + (float)(esp_random() % 45) * 0.1f)
+                    : (isWinter ? (6.2f + (float)(esp_random() % 55) * 0.1f)
+                                : (5.2f + (float)(esp_random() % 48) * 0.1f));
+                float fg = frogRain ? 0.80f : (isWinter ? 0.72f : 0.84f);
                 spawnVoice(SFX_FROG_CROAK, fg);
             }
         }
