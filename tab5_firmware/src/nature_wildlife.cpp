@@ -900,7 +900,17 @@ void NatureScene::drawNewGroundAnimal(uint16_t* fb, const GroundAnimalEnt& a) {
     bool isNuzzling = (a.actionState == 3 && a.nuzzleTimer > 0.0f);
     float nuzzleRub = isNuzzling ? sinf(a.tailPhase * 2.2f) * 1.8f * s : 0.0f;
 
-    float bounce = fabsf(sinf(a.animTime)) * ((a.type == ANIMAL_RABBIT) ? 4.8f : ((a.type == ANIMAL_SQUIRREL || a.type == ANIMAL_CHICK) ? 3.2f : 1.8f)) * s * wb;
+    float rabHopArc = 0.0f;
+    float rabHopU = 1.0f;
+    if (a.type == ANIMAL_RABBIT && wb > 0.05f) {
+        rabHopU = fmodf(a.animTime * 0.42f, 1.0f);
+        if (rabHopU < 0.44f) {
+            rabHopArc = sinf((rabHopU / 0.44f) * 3.1415926f);
+        }
+    }
+    float bounce = (a.type == ANIMAL_RABBIT)
+        ? (rabHopArc * 6.4f * s * wb)
+        : (fabsf(sinf(a.animTime)) * ((a.type == ANIMAL_SQUIRREL || a.type == ANIMAL_CHICK) ? 3.2f : 1.8f) * s * wb);
     bool inWater = isPointInPondWater(a.x, a.y);
     float waterSink = inWater ? (3.2f * s) : 0.0f;
     float drinkDip = (a.actionState == 7) ? (3.6f * s * (0.65f + 0.35f * sinf(a.drinkTimer * 4.5f))) : 0.0f;
@@ -931,38 +941,43 @@ void NatureScene::drawNewGroundAnimal(uint16_t* fb, const GroundAnimalEnt& a) {
 
     switch (a.type) {
         case ANIMAL_DOG: {
-            // 5 charming coat colors: Shiba tan, White, Black-tan, Rich Chocolate Brown, Spotted!
+            // 5 friendly countryside dog coats (Shiba tan, White, Golden Retriever, Chocolate Lab, Spotted — NO dark wolf-like coat!)
             static const uint16_t DOG_FUR[5] = {
-                rgb565(222, 162, 86), rgb565(246, 242, 234), rgb565(56, 50, 48),
-                rgb565(132, 82, 48),  rgb565(242, 236, 226)
+                rgb565(222, 162, 86), rgb565(246, 242, 234), rgb565(234, 188, 108),
+                rgb565(146, 94, 56),  rgb565(244, 238, 228)
             };
             uint8_t dv = a.variant % 5;
             uint16_t fur   = DOG_FUR[dv];
-            uint16_t shade = lerp565(fur, rgb565(34, 24, 18), 0.34f);
-            uint16_t cream = (dv == 2) ? rgb565(208, 154, 96) : rgb565(250, 242, 224);
-            uint16_t collar= (dv == 3) ? rgb565(56, 152, 224) : rgb565(225, 58, 58);
+            uint16_t shade = lerp565(fur, rgb565(68, 46, 30), 0.30f);
+            uint16_t cream = rgb565(250, 242, 224);
+            uint16_t collar= (dv == 3 || dv == 2) ? rgb565(56, 152, 224) : rgb565(225, 58, 58);
             float legLen = 8.4f * s, legT = fmaxf(1.6f, 2.5f * s);
             drawLeg(-6.8f * s, -8.0f * s, legLen, 3.14159f, false, shade, legT);
             drawLeg( 6.4f * s, -8.0f * s, legLen, 0.0f,     true,  shade, legT);
-            // Curled wagging Shiba tail!
+            // Happy wagging tail!
             float wag = sinf(a.tailPhase * 1.8f) * 2.8f * s;
             drawLineBlend(fb, W, H, tx(-11.0f * s), ty(-12.5f * s), tx(-15.5f * s + wag * 0.5f), ty(-20.0f * s), fur, 1.0f, fmaxf(1.8f, 3.2f * s));
             fillCircleBlend(fb, W, H, tx(-13.5f * s + wag), ty(-21.0f * s), 2.8f * s, fur, 1.0f);
-            // Body, cream belly, spotted patch for dv==4, collar, head, muzzle, perky ears
+            // Body, cream belly, spotted patch for dv==4, collar, friendly round head & soft floppy/rounded ears!
             fillEllipseRot(fb, W, H, tx(0), ty(-11.5f * s), 12.2f * s, 6.4f * s, 0, fur);
             if (dv == 4) {
-                fillCircleBlend(fb, W, H, tx(-2.5f * s), ty(-13.5f * s), 4.2f * s, rgb565(116, 74, 46), 1.0f);
-                fillCircleBlend(fb, W, H, tx( 3.2f * s), ty(-10.8f * s), 2.8f * s, rgb565(116, 74, 46), 1.0f);
+                fillCircleBlend(fb, W, H, tx(-2.5f * s), ty(-13.5f * s), 4.2f * s, rgb565(132, 84, 52), 1.0f);
+                fillCircleBlend(fb, W, H, tx( 3.2f * s), ty(-10.8f * s), 2.8f * s, rgb565(132, 84, 52), 1.0f);
             }
             fillEllipseRot(fb, W, H, tx(1.0f * s), ty(-9.2f * s), 8.0f * s, 3.2f * s, 0, cream);
             drawLineBlend(fb, W, H, tx(6.0f * s), ty(-13.5f * s), tx(10.5f * s), ty(-12.2f * s), collar, 1.0f, fmaxf(1.5f, 2.2f * s));
-            fillCircleBlend(fb, W, H, tx(10.5f * s + nuzzleRub), ty(-17.8f * s), 6.2f * s, fur, 1.0f);
-            fillEllipseRot(fb, W, H, tx(15.5f * s + nuzzleRub), ty(-16.2f * s), 3.6f * s, 2.4f * s, 0, cream);
-            fillCircleBlend(fb, W, H, tx(18.2f * s + nuzzleRub), ty(-16.8f * s), 1.3f * s, rgb565(24, 20, 20), 1.0f);
-            fillCircleBlend(fb, W, H, tx(12.6f * s + nuzzleRub), ty(-18.8f * s), fmaxf(0.9f, 1.1f * s), (dv == 2) ? rgb565(240, 224, 180) : rgb565(26, 22, 22), 1.0f);
-            float e1x[3] = { tx(7.5f * s + nuzzleRub), tx(6.2f * s + nuzzleRub), tx(11.0f * s + nuzzleRub) };
-            float e1y[3] = { ty(-21.8f * s), ty(-27.2f * s), ty(-23.0f * s) };
-            fillPolygonBlend(fb, W, H, e1x, e1y, 3, fur);
+            fillCircleBlend(fb, W, H, tx(10.5f * s + nuzzleRub), ty(-17.6f * s), 6.2f * s, fur, 1.0f);
+            fillEllipseRot(fb, W, H, tx(15.2f * s + nuzzleRub), ty(-16.2f * s), 3.4f * s, 2.5f * s, 0, cream);
+            fillCircleBlend(fb, W, H, tx(17.8f * s + nuzzleRub), ty(-16.8f * s), 1.3f * s, rgb565(28, 22, 20), 1.0f);
+            fillCircleBlend(fb, W, H, tx(12.6f * s + nuzzleRub), ty(-18.6f * s), fmaxf(0.95f, 1.15f * s), rgb565(28, 22, 20), 1.0f);
+            // Soft cute floppy dog ear (Golden/Lab/Spotted) or soft short Shiba ear (NEVER wolf-like!)
+            if (dv >= 2) {
+                fillEllipseRot(fb, W, H, tx(7.6f * s + nuzzleRub), ty(-16.8f * s), 2.4f * s, 4.4f * s, 0.25f * dir, shade, 1.0f);
+            } else {
+                float e1x[3] = { tx(7.8f * s + nuzzleRub), tx(7.2f * s + nuzzleRub), tx(11.0f * s + nuzzleRub) };
+                float e1y[3] = { ty(-21.6f * s), ty(-25.4f * s), ty(-22.6f * s) };
+                fillPolygonBlend(fb, W, H, e1x, e1y, 3, fur);
+            }
             drawLeg(-6.0f * s, -8.0f * s, legLen, 0.0f,     false, fur, legT);
             drawLeg( 7.0f * s, -8.0f * s, legLen, 3.14159f, true,  fur, legT);
             break;
@@ -1134,25 +1149,30 @@ void NatureScene::drawNewGroundAnimal(uint16_t* fb, const GroundAnimalEnt& a) {
             break;
         }
         case ANIMAL_RABBIT: {
-            // Adorable hopping Japanese meadow Rabbit (うさぎ — snow-white, warm cream, or soft brown!)
+            // Lifelike Japanese meadow Rabbit: crisp discrete parabolic hop -> calm grounded pause on all fours!
             uint8_t rv = a.variant % 3;
             uint16_t fur   = (rv == 0) ? rgb565(250, 248, 244) : ((rv == 1) ? rgb565(238, 218, 186) : rgb565(178, 138, 102));
             uint16_t shade = (rv == 0) ? rgb565(214, 212, 216) : ((rv == 1) ? rgb565(198, 174, 142) : rgb565(136, 102, 72));
             uint16_t earIn = rgb565(246, 174, 184);
             uint16_t eyeC  = (rv == 0) ? rgb565(188, 48, 56) : rgb565(28, 22, 22);
+            bool inAir = (rabHopArc > 0.06f);
+            // Natural takeoff/landing body pitch: noses gently up on launch, levels out & stretches midair, settles softly on landing!
+            float leapPitch = inAir ? ((rabHopU < 0.22f ? -0.26f : 0.14f) * rabHopArc * dir) : (-0.12f * dir);
+            float hindReach = inAir ? (5.2f * s * rabHopArc) : 0.0f;
+            float frontReach = inAir ? (3.8f * s * rabHopArc) : 0.0f;
             // Fluffy cotton puff tail!
-            fillCircleBlend(fb, W, H, tx(-8.8f * s), ty(-8.8f * s), 3.4f * s, rgb565(252, 252, 252), 1.0f);
-            // Strong springy hind leg + dainty front paw
-            float hopKick = sinf(a.animTime) * 2.8f * s * wb;
-            drawLineBlend(fb, W, H, tx(-4.2f * s), ty(-5.8f * s), tx(-6.4f * s - hopKick), groundY, shade, 1.0f, fmaxf(1.5f, 2.3f * s));
-            drawLineBlend(fb, W, H, tx( 4.6f * s), ty(-5.5f * s), tx( 5.8f * s + hopKick * 0.7f), groundY, fur, 1.0f, fmaxf(1.3f, 1.8f * s));
-            // Plump rounded rabbit body
-            fillEllipseRot(fb, W, H, tx(0), ty(-8.4f * s), 8.2f * s, 5.6f * s, -0.14f * dir, fur, 1.0f);
-            // Long expressive rabbit ears (gently bouncing with hops!)
-            float earTilt = (-0.28f - 0.14f * wb) * dir;
-            fillEllipseRot(fb, W, H, tx(4.2f * s + nuzzleRub), ty(-20.5f * s), 2.0f * s, 6.4f * s, earTilt, shade, 1.0f);
-            fillEllipseRot(fb, W, H, tx(6.8f * s + nuzzleRub), ty(-21.2f * s), 2.1f * s, 6.8f * s, earTilt * 0.65f, fur, 1.0f);
-            fillEllipseRot(fb, W, H, tx(6.9f * s + nuzzleRub), ty(-21.0f * s), 1.0f * s, 4.6f * s, earTilt * 0.65f, earIn, 0.85f);
+            fillCircleBlend(fb, W, H, tx(-8.8f * s), ty(-8.6f * s), 3.3f * s, rgb565(252, 252, 252), 1.0f);
+            // Strong springy hind leg (tucked when seated, extended smoothly back during leap!) + dainty front paw
+            float footY = inAir ? (ty(-0.8f * s) + 2.2f * s * rabHopArc) : groundY;
+            drawLineBlend(fb, W, H, tx(-4.2f * s), ty(-5.8f * s), tx(-6.6f * s - hindReach), footY, shade, 1.0f, fmaxf(1.5f, 2.3f * s));
+            drawLineBlend(fb, W, H, tx( 4.6f * s), ty(-5.5f * s), tx( 5.8f * s + frontReach), footY, fur, 1.0f, fmaxf(1.3f, 1.8f * s));
+            // Plump rounded rabbit body (stretches subtly along leap trajectory)
+            fillEllipseRot(fb, W, H, tx(0), ty(-8.4f * s), (8.2f + rabHopArc * 1.4f) * s, (5.6f - rabHopArc * 0.5f) * s, leapPitch, fur, 1.0f);
+            // Long expressive rabbit ears (sweep slightly back during hop, gently upright & alert when paused!)
+            float earTilt = (-0.22f - 0.34f * rabHopArc) * dir;
+            fillEllipseRot(fb, W, H, tx(4.2f * s + nuzzleRub), ty(-20.4f * s), 2.0f * s, 6.4f * s, earTilt, shade, 1.0f);
+            fillEllipseRot(fb, W, H, tx(6.8f * s + nuzzleRub), ty(-21.0f * s), 2.1f * s, 6.8f * s, earTilt * 0.72f, fur, 1.0f);
+            fillEllipseRot(fb, W, H, tx(6.9f * s + nuzzleRub), ty(-20.8f * s), 1.0f * s, 4.6f * s, earTilt * 0.72f, earIn, 0.85f);
             // Round cute head + twitching pink nose + bright eye
             fillCircleBlend(fb, W, H, tx(7.5f * s + nuzzleRub), ty(-13.4f * s), 4.8f * s, fur, 1.0f);
             fillCircleBlend(fb, W, H, tx(11.6f * s + nuzzleRub), ty(-12.8f * s), fmaxf(0.8f, 1.1f * s), rgb565(246, 152, 166), 0.98f);

@@ -2068,7 +2068,6 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
     float cx = pond.cx, cy = pond.cy, rx = pond.rx, ry = pond.ry;
     uint16_t skyRef = skyLut[min(H - 1, (int)(H * 0.36f))];
     uint16_t skyHor = skyLut[min(H - 1, (int)(H * 0.60f))];
-    uint16_t bankGrass = lerp565(rgb565(46, 86, 36), rgb565(10, 22, 16), nightBlend * 0.78f);
     uint16_t deepWater = lerp565(lerp565(rgb565(24, 82, 144), skyRef, 0.22f), rgb565(10, 28, 60), nightBlend * 0.74f);
     uint16_t midWater  = lerp565(lerp565(rgb565(54, 148, 222), skyHor, 0.32f), rgb565(20, 54, 108), nightBlend * 0.72f);
     uint16_t sheenCol  = lerp565(rgb565(184, 232, 255), rgb565(88, 136, 194), nightBlend * 0.68f);
@@ -2091,26 +2090,14 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
     // Calm, steady incremental phase (NEVER multiplied by changing wind speed!)
     float wp = pond.ripplePhase;
 
-    // 1. Naturally Winding S-Curve Countryside River ("自然な蛇行の川" with pebbly banks & graceful bends!)
+    // 1. Naturally Winding S-Curve Countryside River — seamless soft water edge directly into meadow (ZERO dark floating border!)
     auto evalRiverPt = [&](float t, float& ox, float& oy, float& obw, float& obh) {
-        // S-shaped winding meander from upper-left foothills into the wide pond basin
         ox = -14.0f * S + t * (cx - rx * 0.16f + 14.0f * S) + sinf(t * 3.14159f) * 16.0f * S;
         oy = (H * 0.688f) + t * (cy - H * 0.688f) + sinf(t * 5.6f) * 12.5f * S - cosf(t * 2.8f) * 4.5f * S;
         obw = (14.0f + t * 44.0f) * S;
         obh = (5.5f + t * 14.0f) * S;
     };
-    uint16_t gravelCol = lerp565(rgb565(138, 134, 122), rgb565(42, 46, 52), nightBlend * 0.74f);
-    // Soft organic riverbank gravel & shaded grassy shore along both curves of the meandering river!
-    for (int seg = 0; seg < 22; ++seg) {
-        float t = (float)seg / 21.0f;
-        float bx, by, bw, bh;
-        evalRiverPt(t, bx, by, bw, bh);
-        fillEllipseRot(fb, W, H, bx, by + 1.5f * S, bw * 1.18f, bh * 1.24f, 0.12f, bankGrass, 0.42f);
-        if ((seg % 3) == 1) {
-            fillEllipseRot(fb, W, H, bx - bw * 0.45f, by + bh * 0.85f, 5.0f * S, 2.2f * S, 0.0f, gravelCol, 0.75f);
-            fillEllipseRot(fb, W, H, bx + bw * 0.42f, by - bh * 0.80f, 4.2f * S, 1.9f * S, 0.0f, gravelCol, 0.72f);
-        }
-    }
+    // Soft translucent shallow-water outer feather (melts water smoothly into grass/snow without ANY dark outline!)
     for (int seg = 0; seg < 22; ++seg) {
         float t = (float)seg / 21.0f;
         float bx, by, bw, bh;
@@ -2119,7 +2106,8 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
         evalRiverPt(fminf(1.0f, t + 0.05f), nx, ny, nbw, nbh);
         float tang = atan2f(ny - by, nx - bx);
         uint16_t segCol = lerp565(deepWater, midWater, 0.30f + 0.62f * t);
-        fillEllipseRot(fb, W, H, bx, by, bw, bh, tang * 0.45f, segCol, 0.90f);
+        fillEllipseRot(fb, W, H, bx, by, bw * 1.07f, bh * 1.08f, tang * 0.45f, midWater, 0.32f);
+        fillEllipseRot(fb, W, H, bx, by, bw, bh, tang * 0.45f, segCol, 0.88f);
     }
     // 1b. Continuous gentle downstream-flowing current streaks ("川のせせらぎの流れ") gliding smoothly into the pond!
     uint16_t flowCol = (sunRefStr > 0.25f) ? lerp565(sheenCol, rgb565(255, 248, 214), 0.45f) : sheenCol;
@@ -2171,36 +2159,27 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
             float nx = ((px + 0.5f) - cx) * invRx;
             float warp = 0.10f * fastSin(nx * 3.4f + 0.7f) + 0.05f * fastSin(nx * 6.2f - ny * 2.2f);
             float d2 = nx * nx + ny2 + warp;
-            if (d2 >= 1.24f) continue;
-            if (d2 >= 0.96f) {
-                float f = (1.24f - d2) * (1.0f / 0.28f);
-                uint8_t da = (uint8_t)(f * f * 12.0f);
-                if (da > 0) {
-                    row[px] = blend565_32(row[px], bankGrass, da);
-                    if (px + 1 <= x1) row[px + 1] = blend565_32(row[px + 1], bankGrass, da);
-                }
-            } else {
-                float edge = constrain((0.96f - d2) * 4.2f, 0.0f, 1.0f);
-                uint16_t wc = rowWater;
-                // Calm organic counter-drifting surface luster
-                float luster = 0.5f + 0.25f * fastSin(nx * 4.2f + wp * 0.42f + breatheA)
-                                    + 0.25f * fastSin(nx * 5.8f - wp * 0.31f + breatheB);
-                if (luster > 0.58f) {
-                    wc = lerp565(wc, sheenCol, (luster - 0.58f) * 0.45f);
-                }
-                // Soft, diffused Sun / Moon light glow across the calm water surface
-                if (celRefStr > 0.08f) {
-                    float dxRef = ((float)px - pondRefX) * invRefW;
-                    float colMask = 1.0f - dxRef * dxRef;
-                    if (colMask > 0.0f) {
-                        float softGlow = colMask * colMask * celRefStr * (0.26f + 0.22f * luster);
-                        wc = lerp565(wc, celRefCol, constrain(softGlow, 0.0f, 0.52f));
-                    }
-                }
-                uint8_t a32 = (uint8_t)constrain((int)((0.52f + 0.42f * edge) * 32.0f), 4, 30);
-                row[px] = blend565_32(row[px], wc, a32);
-                if (px + 1 <= x1) row[px + 1] = blend565_32(row[px + 1], wc, a32);
+            if (d2 >= 1.04f) continue;
+            float edge = constrain((1.04f - d2) * 3.8f, 0.0f, 1.0f);
+            uint16_t wc = rowWater;
+            // Calm organic counter-drifting surface luster
+            float luster = 0.5f + 0.25f * fastSin(nx * 4.2f + wp * 0.42f + breatheA)
+                                + 0.25f * fastSin(nx * 5.8f - wp * 0.31f + breatheB);
+            if (luster > 0.58f) {
+                wc = lerp565(wc, sheenCol, (luster - 0.58f) * 0.45f);
             }
+            // Soft, diffused Sun / Moon light glow across the calm water surface
+            if (celRefStr > 0.08f) {
+                float dxRef = ((float)px - pondRefX) * invRefW;
+                float colMask = 1.0f - dxRef * dxRef;
+                if (colMask > 0.0f) {
+                    float softGlow = colMask * colMask * celRefStr * (0.26f + 0.22f * luster);
+                    wc = lerp565(wc, celRefCol, constrain(softGlow, 0.0f, 0.52f));
+                }
+            }
+            uint8_t a32 = (uint8_t)constrain((int)(edge * 30.0f), 1, 30);
+            row[px] = blend565_32(row[px], wc, a32);
+            if (px + 1 <= x1) row[px + 1] = blend565_32(row[px + 1], wc, a32);
         }
     }
 

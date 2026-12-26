@@ -466,8 +466,15 @@ void NatureScene::updateSkyLut(float hF) {
     };
 
     float dayF = 1.0f - nightBlend * 0.76f;
-    blendAllBands(114.0f * dayF, 122.0f * dayF, 134.0f * (1.0f - nightBlend * 0.72f),
-                  162.0f * dayF, 168.0f * dayF, 178.0f * (1.0f - nightBlend * 0.70f), cloudyBlend);
+    // Partly Cloudy (薄曇): luminous bright milky-white thin overcast veil (NO vivid blue sky!) vs heavier Cloudy!
+    bool isThinOvercast = (weather == WEATHER_PARTLY_CLOUDY);
+    float clTopR = (isThinOvercast ? 154.0f : 114.0f) * dayF;
+    float clTopG = (isThinOvercast ? 162.0f : 122.0f) * dayF;
+    float clTopB = (isThinOvercast ? 172.0f : 134.0f) * (1.0f - nightBlend * 0.72f);
+    float clBotR = (isThinOvercast ? 200.0f : 162.0f) * dayF;
+    float clBotG = (isThinOvercast ? 206.0f : 168.0f) * dayF;
+    float clBotB = (isThinOvercast ? 214.0f : 178.0f) * (1.0f - nightBlend * 0.70f);
+    blendAllBands(clTopR, clTopG, clTopB, clBotR, clBotG, clBotB, cloudyBlend);
     blendAllBands(134.0f * dayF, 144.0f * dayF, 158.0f * (1.0f - nightBlend * 0.70f),
                   186.0f * dayF, 194.0f * dayF, 204.0f * (1.0f - nightBlend * 0.68f), snowSkyBlend);
     blendAllBands(155.0f * (1.0f - nightBlend * 0.65f), 166.0f * (1.0f - nightBlend * 0.65f), 175.0f * (1.0f - nightBlend * 0.62f),
@@ -3087,13 +3094,13 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
     else if (hourFloat >= 17.5f && hourFloat <= 18.75f) targetNight = (hourFloat - 17.5f) / 1.25f;
     nightBlend += (targetNight - nightBlend) * fminf(1.0f, dt * 4.0f);
 
-    // Smooth atmospheric blends for all weather types (Partly Cloudy keeps subtle blue sky behind abundant bright clouds!)
-    float tCloudy = (weather == WEATHER_CLOUDY) ? 0.92f
+    // Smooth atmospheric blends for all weather types (Partly Cloudy = 薄曇: soft bright milky thin overcast, NO vivid blue sky!)
+    float tCloudy = (weather == WEATHER_CLOUDY) ? 0.94f
                   : (weather == WEATHER_DRIZZLE ? 0.88f
                   : (weather == WEATHER_RAIN ? 0.96f
                   : (weather == WEATHER_SNOW ? 0.72f
                   : (weather == WEATHER_THUNDERSTORM || weather == WEATHER_TYPHOON ? 0.98f
-                  : (weather == WEATHER_PARTLY_CLOUDY ? 0.36f : 0.0f)))));
+                  : (weather == WEATHER_PARTLY_CLOUDY ? 0.88f : 0.0f)))));
     float tSnowSky = (weather == WEATHER_SNOW) ? 0.78f : 0.0f;
     float tFog    = (weather == WEATHER_FOG) ? 0.85f : (weather == WEATHER_TYPHOON ? 0.35f : 0.0f);
     float tRain   = (weather == WEATHER_RAIN) ? 0.95f
@@ -3830,14 +3837,30 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
         a.tailPhase += dt * ((a.actionState == 3 || a.actionState == 5) ? 9.0f : (walking ? 5.5f : 2.6f));
         if (a.walkBlend > 0.02f) {
             float spdMul = fleeing ? 2.25f : 1.0f;
-            a.x += a.baseSpeed * spdMul * a.walkBlend * a.direction * dt;
-            // Smooth diagonal 2.5D depth walk!
-            float dy = a.targetY - a.y;
-            if (fabsf(dy) > 1.0f * S) {
-                float yStep = constrain(dy, -16.0f * S, 16.0f * S) * dt * (fleeing ? 1.8f : 0.85f);
-                a.y = constrain(a.y + yStep, H * 0.68f, H * 0.88f);
+            if (a.type == ANIMAL_RABBIT) {
+                // Realistic discrete rabbit hops: forward motion happens ONLY during the airborne leap arc (u < 0.44), pausing calmly on all fours between hops!
+                a.animTime += dt * (fleeing ? 7.8f : 3.6f) * a.walkBlend;
+                float rabU = fmodf(a.animTime * 0.42f, 1.0f);
+                if (rabU < 0.44f) {
+                    float leapEnv = sinf((rabU / 0.44f) * 3.1415926f);
+                    float hopMove = (0.35f + 1.85f * leapEnv);
+                    a.x += a.baseSpeed * spdMul * hopMove * a.walkBlend * a.direction * dt;
+                    float dy = a.targetY - a.y;
+                    if (fabsf(dy) > 1.0f * S) {
+                        float yStep = constrain(dy, -16.0f * S, 16.0f * S) * dt * (fleeing ? 1.8f : 0.95f) * hopMove;
+                        a.y = constrain(a.y + yStep, H * 0.68f, H * 0.88f);
+                    }
+                }
+            } else {
+                a.x += a.baseSpeed * spdMul * a.walkBlend * a.direction * dt;
+                // Smooth diagonal 2.5D depth walk!
+                float dy = a.targetY - a.y;
+                if (fabsf(dy) > 1.0f * S) {
+                    float yStep = constrain(dy, -16.0f * S, 16.0f * S) * dt * (fleeing ? 1.8f : 0.85f);
+                    a.y = constrain(a.y + yStep, H * 0.68f, H * 0.88f);
+                }
+                a.animTime += dt * (fleeing ? 16.5f : 9.0f) * a.walkBlend;
             }
-            a.animTime += dt * (fleeing ? 16.5f : 9.0f) * a.walkBlend;
         }
         // Perspective depth scaling: farther animals look naturally smaller, closer animals slightly larger!
         float depthFrac = constrain((a.y - H * 0.68f) / fmaxf(1.0f, H * 0.20f), 0.0f, 1.0f);
