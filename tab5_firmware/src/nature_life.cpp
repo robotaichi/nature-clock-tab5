@@ -2851,28 +2851,109 @@ void NatureScene::drawHouseDecorations(uint16_t* fb, bool isNight) {
             }
         }
     } else if (houseDecor.activeDecor == DECOR_CHRISTMAS) {
-        // 🎄 1. Sparkling 2F Balcony Fairy-Light Illumination (twinkles warmly at dusk & night!)
+        // 🎄 1. Sparkling 2F Balcony, Roof-Eave & Side-Wall Illumination (Horizontal + Vertical Hanging Curtain / Icicle Strands!)
         float railY = y - 61.5f * s;
+        float eaveY = y - 82.0f * s;
         float xStart = x - 44.0f * s, xEnd = x + 44.0f * s;
         float spanEnd = xStart + (xEnd - xStart) * p;
-        // Draping dark wire cord
-        drawLineBlend(fb, W, H, xStart, railY + 1.0f * s, spanEnd, railY + 1.0f * s, rgb565(36, 44, 52), 0.72f, 1.0f);
         static const uint16_t LED_C[4] = { rgb565(255, 224, 96), rgb565(255, 96, 112), rgb565(112, 224, 255), rgb565(128, 246, 148) };
         static const uint8_t  LED_R[4] = { 255, 255, 110, 128 };
         static const uint8_t  LED_G[4] = { 215,  90, 215, 245 };
         static const uint8_t  LED_B[4] = {  85, 105, 255, 145 };
         bool lightsLit = (isNight || nightBlend > 0.25f || cloudyBlend > 0.6f);
+        float litBoost = 0.35f + 0.48f * nightBlend;
+        float windPush = -tanhf(currentWindSpeed * 0.35f) * 2.2f * s;
+        uint16_t wireC = rgb565(36, 44, 52);
+
+        // 1A. Horizontal draped fairy-light string along 2F balcony handrail
+        drawLineBlend(fb, W, H, xStart, railY + 1.0f * s, spanEnd, railY + 1.0f * s, wireC, 0.72f, 1.0f);
         int nBulbs = (int)(12.0f * p);
         for (int i = 0; i <= nBulbs; ++i) {
             float t = (float)i / 12.0f;
             float bx = xStart + t * (xEnd - xStart);
-            float sag = fabsf(sinf(t * 3.14159f * 4.0f)) * 4.2f * s;
-            float by = railY + 1.5f * s + sag;
+            float sag = fabsf(sinf(t * 3.14159f * 4.0f)) * 3.6f * s;
+            float by = railY + 1.4f * s + sag;
             float tw = 0.55f + 0.45f * fastSin(houseDecor.twinklePhase + i * 1.45f);
             if (lightsLit) {
-                fillGlowAdd(fb, W, H, bx, by, 6.2f * s, LED_R[i & 3], LED_G[i & 3], LED_B[i & 3], tw * (0.35f + 0.45f * nightBlend));
+                fillGlowAdd(fb, W, H, bx, by, 5.4f * s, LED_R[i & 3], LED_G[i & 3], LED_B[i & 3], tw * litBoost);
             }
-            fillCircleBlend(fb, W, H, bx, by, fmaxf(1.0f, 1.45f * s), lightsLit ? LED_C[i & 3] : rgb565(168, 174, 182), 0.95f);
+            fillCircleBlend(fb, W, H, bx, by, fmaxf(1.0f, 1.35f * s), lightsLit ? LED_C[i & 3] : rgb565(168, 174, 182), 0.95f);
+        }
+
+        // 1B. Vertical hanging curtain / icicle strands draping down from the 2F balcony railing!
+        static const uint8_t BALC_DROPS[9] = { 3, 4, 2, 4, 3, 4, 2, 4, 3 };
+        for (int d = 0; d < 9; ++d) {
+            float fracX = (float)d / 8.0f;
+            if (fracX > p) continue;
+            float dropP = constrain((p - fracX * 0.65f) / 0.35f, 0.0f, 1.0f);
+            float ax = (x - 40.0f * s) + fracX * (80.0f * s);
+            float ay = railY + 1.2f * s;
+            int nNodes = BALC_DROPS[d];
+            float len = (float)nNodes * 3.8f * s * dropP;
+            float sway = (windPush + fastSin(windOffset * 1.85f + d * 0.95f) * (0.45f + currentWindSpeed * 0.65f) * s) * (len / (14.0f * s));
+            drawLineBlend(fb, W, H, ax, ay, ax + sway, ay + len, wireC, 0.62f * dropP, 1.0f);
+            for (int k = 1; k <= nNodes; ++k) {
+                float u = (float)k / (float)nNodes;
+                float bx = ax + sway * u * u;
+                float by = ay + len * u;
+                int ci = (d + k) & 3;
+                // Gentle downward cascading twinkle along each hanging vertical strand!
+                float tw = 0.50f + 0.50f * fastSin(houseDecor.twinklePhase * 1.15f - k * 0.85f + d * 1.2f);
+                if (lightsLit) {
+                    fillGlowAdd(fb, W, H, bx, by, 4.4f * s, LED_R[ci], LED_G[ci], LED_B[ci], tw * litBoost * 0.90f * dropP);
+                }
+                fillCircleBlend(fb, W, H, bx, by, fmaxf(0.9f, 1.22f * s), lightsLit ? LED_C[ci] : rgb565(168, 174, 182), 0.95f * dropP);
+            }
+        }
+
+        // 1C. Vertical icicle fairy-light strands hanging down from the 2F roof eaves!
+        static const uint8_t EAVE_DROPS[11] = { 2, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2 };
+        float eaveSpanEnd = (x - 50.0f * s) + (100.0f * s) * p;
+        drawLineBlend(fb, W, H, x - 50.0f * s, eaveY, eaveSpanEnd, eaveY, wireC, 0.65f, 1.0f);
+        for (int d = 0; d < 11; ++d) {
+            float fracX = (float)d / 10.0f;
+            if (fracX > p) continue;
+            float dropP = constrain((p - fracX * 0.60f) / 0.40f, 0.0f, 1.0f);
+            float ax = (x - 49.0f * s) + fracX * (98.0f * s);
+            int nNodes = EAVE_DROPS[d];
+            float len = (float)nNodes * 3.4f * s * dropP;
+            float sway = (windPush * 0.7f + fastSin(windOffset * 2.1f + d * 1.1f) * (0.35f + currentWindSpeed * 0.55f) * s) * (len / (10.0f * s));
+            drawLineBlend(fb, W, H, ax, eaveY, ax + sway, eaveY + len, wireC, 0.58f * dropP, 1.0f);
+            for (int k = 1; k <= nNodes; ++k) {
+                float u = (float)k / (float)nNodes;
+                float bx = ax + sway * u * u;
+                float by = eaveY + len * u;
+                // Alternating warm champagne-gold & crisp winter ice-blue icicle sparkle
+                bool ice = ((d + k) & 1) != 0;
+                uint16_t icCol = ice ? rgb565(198, 236, 255) : rgb565(255, 234, 152);
+                uint8_t ir = ice ? 185 : 255, ig = ice ? 232 : 224, ib = ice ? 255 : 132;
+                float tw = 0.48f + 0.52f * fastSin(houseDecor.twinklePhase * 1.3f - k * 0.95f + d * 1.35f);
+                if (lightsLit) {
+                    fillGlowAdd(fb, W, H, bx, by, 4.0f * s, ir, ig, ib, tw * litBoost * 0.85f * dropP);
+                }
+                fillCircleBlend(fb, W, H, bx, by, fmaxf(0.85f, 1.12f * s), lightsLit ? icCol : rgb565(174, 182, 192), 0.94f * dropP);
+            }
+        }
+
+        // 1D. Tall vertical hanging garlands cascading straight down BOTH left & right outer corners of the house!
+        for (int side = -1; side <= 1; side += 2) {
+            float sx = x + (float)side * 47.4f * s;
+            float topY = eaveY + 1.0f * s;
+            float fullLen = 70.0f * s * p;
+            float swayBot = windPush * 0.45f + fastSin(windOffset * 1.5f + side) * (0.35f + currentWindSpeed * 0.45f) * s;
+            drawLineBlend(fb, W, H, sx, topY, sx + swayBot * 0.5f, topY + fullLen, wireC, 0.65f * p, 1.0f);
+            const int V_BULBS = 7;
+            for (int k = 0; k < V_BULBS; ++k) {
+                float u = (float)(k + 1) / (float)V_BULBS;
+                float bx = sx + swayBot * 0.5f * sinf(u * 3.14159f);
+                float by = topY + fullLen * u;
+                int ci = (k + (side > 0 ? 2 : 0)) & 3;
+                float tw = 0.52f + 0.48f * fastSin(houseDecor.twinklePhase * 1.1f - k * 0.75f + side * 1.4f);
+                if (lightsLit) {
+                    fillGlowAdd(fb, W, H, bx, by, 4.6f * s, LED_R[ci], LED_G[ci], LED_B[ci], tw * litBoost * 0.92f * p);
+                }
+                fillCircleBlend(fb, W, H, bx, by, fmaxf(0.95f, 1.25f * s), lightsLit ? LED_C[ci] : rgb565(168, 174, 182), 0.95f * p);
+            }
         }
 
         // 🎄 2. Decorated Outdoor Christmas Tree right beside the front porch!
