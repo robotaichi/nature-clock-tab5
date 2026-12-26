@@ -119,8 +119,9 @@ void NatureScene::spawnGroundAnimal(int typeOverride) {
     // 2.5D depth wandering + personality (shy wildlife flees humans; friendly pets enjoy petting!)
     a.baseScale = baseScaleForAnimal(at);
     a.x = (a.direction == 1) ? -55.0f * S : (float)W + 55.0f * S;
-    a.y = frand(H * 0.678f, H * 0.858f);
-    a.targetY = frand(H * 0.678f, H * 0.858f);
+    // Left-entering animals cross cleanly over the wooden river bridge (dry lane), NEVER spawning underwater in the pond!
+    a.y = (a.direction == 1) ? frand(H * 0.695f, H * 0.728f) : frand(H * 0.682f, H * 0.858f);
+    a.targetY = frand(H * 0.682f, H * 0.848f);
     a.depthTimer = frand(1.5f, 4.0f);
     float depthFrac = constrain((a.y - H * 0.68f) / fmaxf(1.0f, H * 0.20f), 0.0f, 1.0f);
     a.scale = a.baseScale * (0.78f + 0.38f * depthFrac) * S;
@@ -175,7 +176,7 @@ void NatureScene::spawnAnimalFamily(int typeOverride) {
 
     int8_t dir = (frand() < 0.5f) ? 1 : -1;
     float startX = (dir == 1) ? -55.0f * S : (float)W + 55.0f * S;
-    float baseY = frand(H * 0.680f, H * 0.845f);
+    float baseY = (dir == 1) ? frand(H * 0.695f, H * 0.728f) : frand(H * 0.682f, H * 0.845f);
     uint8_t var = (uint8_t)(esp_random() % 6);
     float spd = ((at == ANIMAL_HORSE) ? 54.0f : (at == ANIMAL_BEAR ? 28.0f : 36.0f)) * S;
 
@@ -266,7 +267,7 @@ void NatureScene::spawnAnimalPair(int typeOverride) {
     }
 
     int8_t dir = (frand() < 0.5f) ? 1 : -1;
-    float y = frand(H * 0.74f, H * 0.85f);
+    float y = (dir == 1) ? frand(H * 0.695f, H * 0.728f) : frand(H * 0.74f, H * 0.85f);
     float spd = ((at == ANIMAL_HORSE) ? 48.0f : 36.0f) * S;
 
     GroundAnimalEnt m;

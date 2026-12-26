@@ -1032,9 +1032,13 @@ void NatureScene::spawnBirdSpecies(uint8_t species, int countOverride) {
                 b.landY = pond.cy + frand(-pond.ry * 0.30f, pond.ry * 0.35f);
                 b.forageTimer = frand(9.0f, 16.0f);
             } else {
-                b.landMode = 0; // Meadow foraging
-                b.landX = constrain(clusterLandX + (i - cnt * 0.5f) * 20.0f * S + frand(-8.0f, 8.0f) * S, W * 0.34f, W * 0.68f);
-                b.landY = constrain(clusterLandY + frand(-10.0f, 12.0f) * S, H * 0.71f, H * 0.85f);
+                b.landMode = 0; // Meadow foraging — strictly on open dry grass (NEVER inside parked cars or pond water!)
+                b.landX = constrain(clusterLandX + (i - cnt * 0.5f) * 20.0f * S + frand(-8.0f, 8.0f) * S, W * 0.36f, W * 0.68f);
+                b.landY = constrain(clusterLandY + frand(-10.0f, 12.0f) * S, H * 0.74f, H * 0.86f);
+                // Nudge away from parked family car & visitor car footprint so birds never land inside car bodies!
+                float famX = W * 0.568f, famY = house.y + 20.0f * S;
+                if (fabsf(b.landX - famX) < 54.0f * S && fabsf(b.landY - famY) < 12.0f * S) b.landY = famY + 14.0f * S;
+                if (carEvent.mode >= 1 && carEvent.mode <= 3 && fabsf(b.landX - carEvent.carX) < 54.0f * S && fabsf(b.landY - carEvent.carY) < 12.0f * S) b.landY = carEvent.carY + 13.0f * S;
                 b.forageTimer = isPigeon ? frand(12.0f, 22.0f) : frand(8.0f, 16.0f);
             }
         } else {
@@ -3776,21 +3780,10 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
         a.depthTimer -= dt;
         if (a.depthTimer <= 0.0f && a.actionState == 0 && a.followId == 0) {
             a.depthTimer = frand(2.2f, 4.8f);
-            a.targetY = frand(H * 0.678f, H * 0.858f);
+            a.targetY = frand(H * 0.682f, H * 0.858f);
         }
-        // Physically steer wild animals cleanly in front of or behind parked cars (never clipping through car chassis!)
-        auto avoidCarAnimal = [&](float obsX, float obsY) {
-            if (fabsf(a.x - obsX) < 56.0f * S && fabsf(a.targetY - obsY) < 8.5f * S) {
-                a.targetY = (a.y >= obsY) ? fminf(H * 0.875f, obsY + 10.0f * S)
-                                          : fmaxf(H * 0.675f, obsY - 10.0f * S);
-            }
-        };
-        if (carEvent.familyCarParked && carEvent.mode != 4 && carEvent.mode != 5 && carEvent.mode != 6) {
-            avoidCarAnimal(W * 0.568f, house.y + 20.0f * S);
-        }
-        if (carEvent.mode >= 1 && carEvent.mode <= 3) {
-            avoidCarAnimal(carEvent.carX, carEvent.carY);
-        }
+        // Unified physical obstacle avoidance: parked cars, doghouse, snowman, house walls & deep pond water!
+        steerAroundGroundObstacles(a.x, a.y, a.targetY, dt, false, (a.actionState == 7));
         // Check if animal is strolling right beside the pond shore -> pause to drink cool pond water!
         float pondEdgeX = pond.cx + pond.rx * 1.02f;
         if (a.actionState == 0 && a.drinkCooldown <= 0.0f && a.followId == 0 &&

@@ -116,6 +116,56 @@ bool NatureScene::isPointInPondWater(float wx, float wy) const {
     return false;
 }
 
+void NatureScene::steerAroundGroundObstacles(float x, float& y, float& targetY, float dt, bool dogGoingHome, bool allowShallowEdge) const {
+    float pushStep = 42.0f * S * dt;
+    auto pushOutBox = [&](float ox, float oy, float halfW, float halfH, float clearPad) {
+        if (fabsf(x - ox) < halfW) {
+            if (fabsf(targetY - oy) < halfH) {
+                targetY = (y >= oy) ? fminf(H * 0.875f, oy + clearPad) : fmaxf(H * 0.678f, oy - clearPad);
+            }
+            if (fabsf(y - oy) < halfH) {
+                float goal = (y >= oy) ? fminf(H * 0.875f, oy + clearPad) : fmaxf(H * 0.678f, oy - clearPad);
+                float dy = goal - y;
+                y += constrain(dy, -pushStep, pushStep);
+            }
+        }
+    };
+
+    // 1. Parked Family Car & Visitor Car (solid steel chassis!)
+    if (carEvent.familyCarParked && carEvent.mode != 4 && carEvent.mode != 5 && carEvent.mode != 6) {
+        pushOutBox(W * 0.568f, house.y + 20.0f * S, 52.0f * S, 8.2f * S, 10.2f * S);
+    }
+    if (carEvent.mode >= 1 && carEvent.mode <= 3) {
+        pushOutBox(carEvent.carX, carEvent.carY, 52.0f * S, 8.2f * S, 10.2f * S);
+    }
+    // 2. Landed Helicopter on meadow
+    if (heliLanding.active && heliLanding.y >= H * 0.62f) {
+        pushOutBox(heliLanding.padX, heliLanding.padY, 44.0f * S, 9.0f * S, 11.5f * S);
+    }
+    // 3. Doghouse (solid wooden house — avoided by everyone except the dog entering its own doorway!)
+    if (!dogGoingHome) {
+        pushOutBox(petDog.homeX, petDog.homeY, 22.0f * S, 7.2f * S, 9.5f * S);
+    }
+    // 4. Snowman
+    if (snowman.active) {
+        pushOutBox(snowman.x, snowman.y, 14.0f * S, 6.2f * S, 8.5f * S);
+    }
+    // 5. House Front Wall (NEVER clip inside the 1F wall behind house.y!)
+    if (fabsf(x - house.x) < 50.0f * house.scale) {
+        float minFrontY = house.y + 2.8f * S;
+        if (targetY < minFrontY) targetY = minFrontY + 2.5f * S;
+        if (y < minFrontY) y = fminf(minFrontY, y + pushStep);
+    }
+    // 6. Pond & River Water (walk across the wooden bridge on the left lane, NEVER walk on open water!)
+    bool onWoodenBridge = (x >= -10.0f * S && x <= W * 0.135f && y >= house.y + 13.0f * S && y <= house.y + 30.0f * S);
+    if (!onWoodenBridge && !allowShallowEdge && isPointInPondWater(x, y)) {
+        // Steer cleanly north onto the dry meadow bank above the pond/river!
+        float dryY = fmaxf(H * 0.682f, fminf(pond.cy - pond.ry * 1.06f, house.y + 22.0f * S));
+        targetY = fminf(targetY, dryY);
+        if (y > dryY) y = fmaxf(dryY, y - pushStep * 1.35f);
+    }
+}
+
 void NatureScene::drawShallowWaterOverlay(uint16_t* fb, float wx, float wy, float halfW) {
     uint16_t waterC = lerp565(rgb565(56, 148, 218), rgb565(22, 54, 102), nightBlend * 0.72f);
     uint16_t ringC  = lerp565(rgb565(196, 238, 255), rgb565(96, 142, 198), nightBlend * 0.68f);
@@ -1530,8 +1580,11 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
         if (d.heartTimer > 0.0f) d.heartTimer -= dt;
         float prevX = d.x, prevY = d.y;
 
-        auto moveDogSmooth = [&](float gx, float gy, float maxSpd) -> bool {
-            float dx = gx - d.x, dy = gy - d.y;
+        auto moveDogSmooth = [&](float gx, float gy, float maxSpd, bool goingHome = false) -> bool {
+            // Physically avoid parked cars, snowman, house walls & deep pond water while trotting!
+            float steerY = gy;
+            steerAroundGroundObstacles(d.x, d.y, steerY, dt, goingHome, false);
+            float dx = gx - d.x, dy = steerY - d.y;
             float dist = sqrtf(dx * dx + dy * dy);
             if (dist < 1.5f * S) return true;
             if (fabsf(dx) > 1.2f * S) {
@@ -1605,7 +1658,9 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                         d.frisPhase = 2;
                         d.stateTimer = 0.55f;
                         if (sound) sound->triggerSfx(SFX_DOG_BARK, 0.72f);
-                    } else if (d.frisY >= d.frisGroundY || d.frisX < W * 0.28f) {
+                    } else if (d.frisY >= d.frisGroundY || d.frisX < W * 0.365f) {
+                        // Keep frisbee cleanly on dry meadow grass (NEVER landing underwater in the pond!)
+                        d.frisX = fmaxf(d.frisX, W * 0.365f);
                         d.frisY = d.frisGroundY - 2.0f * S;
                         d.frisPhase = 2;
                         d.stateTimer = 0.45f;
@@ -1722,7 +1777,7 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
             // Walk smoothly INTO the doghouse doorway, then curl up sleeping cozily inside!
             d.zzzPhase += dt * 1.8f;
             d.posture = 0;
-            if (!moveDogSmooth(d.homeX, d.homeY, 34.0f * S)) {
+            if (!moveDogSmooth(d.homeX, d.homeY, 34.0f * S, true)) {
                 d.state = 2;
             } else {
                 d.x = d.homeX;
@@ -1929,6 +1984,10 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                     if (frand() < 0.22f) c.hopPhase = 0.01f;
                 }
             } else if (c.state == 1 || c.state == 2 || c.state == 6) {
+                // Pet cat physically steers around parked cars, doghouse, snowman & house front wall!
+                if (c.state != 6 || fabsf(c.x - house.x) > 16.0f * S) {
+                    steerAroundGroundObstacles(c.x, c.y, c.targetY, dt, false, true);
+                }
                 float dx = c.targetX - c.x, dy = c.targetY - c.y;
                 float dist = sqrtf(dx * dx + dy * dy);
                 if (dist > 3.2f * S) {
@@ -3215,7 +3274,39 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
         if (pond.ducks[i].y >= pond.centerRockY + 2.0f * S) drawSingleDuck(i);
     }
 
-    // 7. Gentle pond bank grass/reeds along front edge so pond is grounded naturally!
+    // 7. Cozy Wooden Countryside Bridge ("木の橋") spanning the upper-left river along the car & meadow lane!
+    // Cars & animals entering from the left physically cross OVER this real timber bridge instead of water!
+    {
+        float brX = W * 0.056f;
+        float brY = house.y + 22.0f * S;
+        float brW = 58.0f * S;
+        float brH = 15.0f * S;
+        uint16_t woodMain  = lerp565(rgb565(146, 102, 62), rgb565(42, 30, 22), nb * 0.85f);
+        uint16_t woodDark  = lerp565(rgb565(98, 66, 38),  rgb565(24, 18, 14), nb * 0.85f);
+        uint16_t woodLight = lerp565(rgb565(178, 134, 86), rgb565(56, 42, 30), nb * 0.85f);
+        // Dark bridge shadow cast on river water directly below planks
+        fillRectBlend(fb, W, H, (int)(brX - brW * 0.48f), (int)(brY + brH * 0.30f), (int)(brW * 0.96f), max(3, (int)(5.0f * S)), rgb565(12, 22, 34), 120);
+        // Solid wooden bridge deck + individual transverse planks
+        fillRectBlend(fb, W, H, (int)(brX - brW * 0.5f), (int)(brY - brH * 0.5f), (int)brW, (int)brH, woodMain, 250);
+        for (int p = 0; p <= 8; ++p) {
+            float px = (brX - brW * 0.46f) + ((float)p / 8.0f) * (brW * 0.92f);
+            drawLineBlend(fb, W, H, px, brY - brH * 0.46f, px, brY + brH * 0.46f, woodDark, 0.72f, 1.0f);
+        }
+        // Upper (far-side) & lower (near-side) wooden guardrails + timber posts
+        drawLineBlend(fb, W, H, brX - brW * 0.50f, brY - brH * 0.58f, brX + brW * 0.50f, brY - brH * 0.58f, woodLight, 0.95f, fmaxf(1.4f, 1.8f * S));
+        drawLineBlend(fb, W, H, brX - brW * 0.50f, brY + brH * 0.46f, brX + brW * 0.50f, brY + brH * 0.46f, woodDark, 0.95f, fmaxf(1.4f, 1.8f * S));
+        for (int p = 0; p < 4; ++p) {
+            float px = (brX - brW * 0.44f) + ((float)p / 3.0f) * (brW * 0.88f);
+            drawLineBlend(fb, W, H, px, brY - brH * 0.78f, px, brY - brH * 0.36f, woodDark, 0.96f, fmaxf(1.5f, 2.0f * S));
+            drawLineBlend(fb, W, H, px, brY + brH * 0.25f, px, brY + brH * 0.62f, woodDark, 0.96f, fmaxf(1.5f, 2.0f * S));
+        }
+        if (snowLevel > 0.25f) {
+            uint16_t snC = lerp565(rgb565(242, 248, 255), rgb565(120, 138, 162), nb * 0.75f);
+            drawLineBlend(fb, W, H, brX - brW * 0.48f, brY - brH * 0.66f, brX + brW * 0.48f, brY - brH * 0.66f, snC, 0.85f, fmaxf(1.2f, 1.5f * S));
+        }
+    }
+
+    // 7b. Gentle pond bank grass/reeds along front edge so pond is grounded naturally!
     uint16_t reedC = lerp565(rgb565(56, 114, 48), rgb565(14, 34, 20), nightBlend * 0.76f);
     for (int t = 0; t < 7; ++t) {
         float ang = 0.25f + t * 0.44f;

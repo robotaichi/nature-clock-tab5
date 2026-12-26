@@ -1058,6 +1058,7 @@ private:
     void drawStoneSkipPropsOnly(uint16_t* fb);
     void drawDuckPrankPropsOnly(uint16_t* fb);
     bool isPointInPondWater(float wx, float wy) const;
+    void steerAroundGroundObstacles(float x, float& y, float& targetY, float dt, bool dogGoingHome = false, bool allowShallowEdge = false) const;
     void drawShallowWaterOverlay(uint16_t* fb, float wx, float wy, float halfW);
     void getCastShadowParams(float& outAlpha, float& outDxPerH, float& outDyPerH) const;
     void drawGroundCastShadow(uint16_t* fb, float baseX, float baseY, float baseRx, float baseRy, float heightPx, float alphaMul = 1.0f);
