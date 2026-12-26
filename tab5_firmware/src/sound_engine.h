@@ -178,7 +178,7 @@ private:
     float autoCallTimerHigurashi = 4.0f;
     float autoCallTimerBird = 11.0f;
     float autoCallTimerInsect = 0.8f;
-    float autoCallTimerFrog = 3.5f;
+    float autoCallTimerFrog = 2.0f;
     float autoCallTimerChime = 9.0f;
     float planeTurbineLp = 0.0f;
     float planeTurbineBp = 0.0f;

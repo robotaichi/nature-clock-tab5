@@ -236,7 +236,7 @@ void SoundEngine::spawnVoice(SoundEffectId id, float gain) {
         case SFX_ANIMAL_STARTLE:v.duration = 0.36f; break;
         case SFX_PIGEON_COO:    v.duration = 1.45f; break;
         case SFX_DOOR_KNOCK:    v.duration = 0.22f; break;
-        case SFX_FROG_CROAK:    v.duration = 0.88f; break;
+        case SFX_FROG_CROAK:    v.duration = 1.32f; break;
         case SFX_WIND_CHIME:    v.duration = 1.85f; break;
         case SFX_BOBBER_PLOP:   v.duration = 0.28f; break;
         case SFX_CAR_DOOR:      v.duration = 0.24f; break;
@@ -1059,22 +1059,34 @@ float SoundEngine::renderVoiceSample(SynthVoice& v, float dt, float wNoise) {
             break;
         }
         case SFX_FROG_CROAK: {
-            // Authentic Japanese tree frog / pond frog ("ケロケロッ / ゲロゲロ") rhythmic pulse-train through vocal-sac resonator!
-            int nCalls = (v.variant == 0) ? 2 : 3;
-            float slotDur = 0.26f;
+            // Authentic clearly audible Japanese countryside frog chorus ("クワッ・クワッ・クワッ" / "ケロケロッ")
+            // Ribbed vocal-cord pulse train exciting warm inflated vocal-sac formants + resonant body tone!
+            int nCalls = (v.variant == 0) ? 4 : 3;
+            float slotDur = (v.variant == 0) ? 0.27f : 0.34f;
+            float actDur  = (v.variant == 0) ? 0.165f : 0.21f;
             int idx = (int)(t / slotDur);
             if (idx < nCalls) {
                 float lt = t - idx * slotDur;
-                if (lt < 0.16f) {
-                    float env = sinf((lt / 0.16f) * 3.1415926f);
-                    float pulseRate = (v.variant == 2) ? 38.0f : 52.0f;
+                if (lt < actDur) {
+                    float u = lt / actDur;
+                    float env = powf(sinf(u * 3.1415926f), 0.72f);
+                    float pulseRate = (v.variant == 1) ? 34.0f : ((v.variant == 2) ? 48.0f : 42.0f);
                     v.phase1 += TWO_PI_F * pulseRate * dt;
-                    float glot = glottalWave(v.phase1, 0.45f);
-                    float fBase = (v.variant == 2) ? 620.0f : (880.0f + v.seed * 240.0f);
-                    float fSweep = fBase * (0.88f + 0.26f * (lt / 0.16f));
-                    float form1 = svfFormant(glot, fSweep, 4.8f, v.f1Lp, v.f1Bp);
-                    float form2 = svfFormant(glot, fSweep * 2.15f, 4.2f, v.f2Lp, v.f2Bp);
-                    out = (form1 * 0.72f + form2 * 0.36f) * env * 0.58f;
+                    float glot = glottalWave(v.phase1, 0.38f);
+                    // Crisp rhythmic vocal-sac rib modulation (gives the unmistakable "grrrk / kwak" frog texture)
+                    float pulseMod = 0.22f + 0.78f * powf(0.5f + 0.5f * fastSinA(v.phase1), 2.2f);
+                    float fBase = (v.variant == 1) ? (540.0f + v.seed * 80.0f)
+                                : ((v.variant == 2) ? (880.0f + v.seed * 120.0f)
+                                                    : (720.0f + v.seed * 110.0f));
+                    // Natural upward vocal-sac pitch inflection on each croak
+                    float fSweep = fBase * (0.86f + 0.28f * sinf(u * 2.5f));
+                    v.phase2 += TWO_PI_F * fSweep * dt;
+                    v.phase3 += TWO_PI_F * (fSweep * 1.98f) * dt;
+                    float form1 = svfFormant(glot, fSweep, 2.5f, v.f1Lp, v.f1Bp);
+                    float form2 = svfFormant(glot, fSweep * 2.05f, 3.0f, v.f2Lp, v.f2Bp);
+                    float sacTone = (fastSinA(v.phase2) * 0.58f + fastSinA(v.phase3) * 0.28f) * pulseMod;
+                    float raw = (form1 * 0.95f + form2 * 0.52f + sacTone * 0.42f) * env * 1.32f;
+                    out = (raw > 1.0f) ? 1.0f : ((raw < -1.0f) ? -1.0f : raw);
                 }
             }
             break;
@@ -1162,12 +1174,12 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
         bool heavyWeather = (st.weather == WEATHER_THUNDERSTORM || st.weather == WEATHER_TYPHOON);
         bool wetOrRainy   = (st.weather == WEATHER_DRIZZLE || st.weather == WEATHER_RAIN ||
                              st.weather == WEATHER_SNOW || heavyWeather);
-        // 1. Deeply Soothing Forest Owl on calm non-rainy nights (frequent healing lullaby calls!)
+        // 1. Deeply Soothing Forest Owl on calm non-rainy nights (clear healing lullaby calls!)
         if (st.isNight && !wetOrRainy) {
             autoCallTimerOwl -= chunkDt;
             if (autoCallTimerOwl <= 0.0f) {
-                autoCallTimerOwl = 5.5f + (float)(esp_random() % 7);
-                spawnVoice(SFX_OWL_HOOT, 0.84f);
+                autoCallTimerOwl = 5.2f + (float)(esp_random() % 6);
+                spawnVoice(SFX_OWL_HOOT, 0.94f);
             }
         }
         // 2. Higurashi evening cicada ("カナカナカナ…") on Summer dusk/dawn, OR Daytime Min-min cicada in Summer midday (NEVER in rain/drizzle!)
@@ -1210,17 +1222,19 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
                 }
             }
         }
-        // 4. Rural Countryside Frog Chorus (warm seasons during rain OR soothing rural nights!)
-        bool frogSeason = (st.season == SEASON_SPRING || st.season == SEASON_SUMMER ||
-                           (st.season == SEASON_AUTUMN && st.snowLevel < 0.05f));
-        bool frogRain  = frogSeason && (st.weather == WEATHER_DRIZZLE || st.weather == WEATHER_RAIN);
-        bool frogNight = frogSeason && st.isNight && !heavyWeather;
+        // 4. Rural Countryside Frog Chorus (clearly audible on ALL calm soothing nights & rain!)
+        bool frogRain  = (st.weather == WEATHER_DRIZZLE || st.weather == WEATHER_RAIN);
+        bool frogNight = st.isNight && !heavyWeather;
         if (frogRain || frogNight) {
             autoCallTimerFrog -= chunkDt;
             if (autoCallTimerFrog <= 0.0f) {
-                autoCallTimerFrog = frogRain ? (3.5f + (float)(esp_random() % 5))
-                                             : (3.6f + (float)(esp_random() % 5));
-                spawnVoice(SFX_FROG_CROAK, frogRain ? 0.62f : 0.68f);
+                bool isWinter = (st.season == SEASON_WINTER);
+                autoCallTimerFrog = frogRain
+                    ? (3.6f + (float)(esp_random() % 42) * 0.1f)
+                    : (isWinter ? (4.4f + (float)(esp_random() % 48) * 0.1f)
+                                : (3.8f + (float)(esp_random() % 44) * 0.1f));
+                float fg = frogRain ? 0.88f : (isWinter ? 0.86f : 0.94f);
+                spawnVoice(SFX_FROG_CROAK, fg);
             }
         }
         // 5. Summer Furin Wind Chime ("チリーン…") gently swaying in summer breeze!
@@ -1240,17 +1254,17 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
                 if (st.season == SEASON_AUTUMN) {
                     autoCallTimerInsect = 1.7f + (float)(r % 220) * 0.01f;
                     SoundEffectId insId = ((r >> 8) % 100 < 58) ? SFX_SUZUMUSHI : SFX_CRICKET;
-                    spawnVoice(insId, 0.96f);
+                    spawnVoice(insId, 1.00f);
                 } else if (st.season == SEASON_WINTER && !st.hasNightCrickets) {
-                    // Gentle serene distant crickets even on winter nights so the healing soundscape stays continuous!
-                    autoCallTimerInsect = 2.6f + (float)(r % 240) * 0.01f;
-                    SoundEffectId insId = ((r >> 8) % 100 < 40) ? SFX_SUZUMUSHI : SFX_CRICKET;
-                    spawnVoice(insId, 0.74f);
-                } else {
-                    autoCallTimerInsect = 1.9f + (float)(r % 230) * 0.01f;
+                    // Clear, soothing healing insects all-season on calm nights!
+                    autoCallTimerInsect = 2.1f + (float)(r % 210) * 0.01f;
                     SoundEffectId insId = ((r >> 8) % 100 < 45) ? SFX_SUZUMUSHI : SFX_CRICKET;
-                    float g = (st.season == SEASON_SUMMER) ? 0.90f : 0.82f;
-                    if (st.hasFireflies || st.hasNightCrickets) g = fminf(1.02f, g + 0.12f);
+                    spawnVoice(insId, 0.88f);
+                } else {
+                    autoCallTimerInsect = 1.9f + (float)(r % 220) * 0.01f;
+                    SoundEffectId insId = ((r >> 8) % 100 < 48) ? SFX_SUZUMUSHI : SFX_CRICKET;
+                    float g = (st.season == SEASON_SUMMER) ? 0.94f : 0.88f;
+                    if (st.hasFireflies || st.hasNightCrickets) g = fminf(1.04f, g + 0.12f);
                     spawnVoice(insId, g);
                 }
             }
@@ -1258,9 +1272,11 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
     }
 
     // Compute target continuous ambience gains from current world state
-    // At calm night, keep a rich continuous healing nature blanket (breeze, grass rustle & babbling brook)!
-    float tWind = constrain((st.windSpeed - 0.10f) * 0.44f, st.isNight ? 0.38f : 0.08f, 1.0f);
-    if (st.weather == WEATHER_WINDY)   tWind = fmaxf(tWind, 0.78f);
+    // At night, keep calm air SILENT (ZERO artificial wind hiss!) — wind plays ONLY when real wind actually blows!
+    float tWind = st.isNight
+        ? constrain((st.windSpeed - 0.72f) * 0.48f, 0.0f, 0.85f)
+        : constrain((st.windSpeed - 0.12f) * 0.42f, 0.05f, 1.0f);
+    if (st.weather == WEATHER_WINDY)   tWind = fmaxf(tWind, st.isNight ? 0.52f : 0.78f);
     if (st.weather == WEATHER_TYPHOON) tWind = 1.0f;
 
     float tDrizzle = (st.weather == WEATHER_DRIZZLE) ? 0.55f : 0.0f;
@@ -1332,16 +1348,16 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
             // Keep eerie whistling howl ONLY for real strong wind / typhoon (>0.72); calm nights stay silky & soothing!
             float howl = (windLp2 - windBp2) * fmaxf(0.0f, smWind - 0.72f) * 0.52f;
 
-            // Silky swaying grass rustle (gentle mid-high shimmer modulated by passing meadow wind waves!)
+            // Silky swaying grass rustle (scales strictly with real smWind — zero hiss on calm nights!)
             float hp = wNoise - grassPrev + 0.88f * grassHp;
             grassPrev = wNoise;
             grassHp = hp;
             grassBp += 0.24f * (hp - grassBp);
             float grassWave = 0.38f + 0.62f * (0.5f + 0.5f * fastSinA(lfoPhase * (0.75f + smWind * 1.35f)));
-            float grassGain = st.isNight ? 0.225f : 0.080f;
-            float grassSound = grassBp * grassWave * fmaxf(0.34f, smWind) * grassGain;
+            float grassGain = st.isNight ? 0.055f : 0.075f;
+            float grassSound = grassBp * grassWave * smWind * grassGain;
 
-            mix += (breeze + howl) * smWind * (st.isNight ? 0.54f : 0.34f) + grassSound;
+            mix += (breeze + howl) * smWind * (st.isNight ? 0.22f : 0.34f) + grassSound;
         }
 
         // 2. RAIN & DRIZZLE ("雨・小雨・雷雨・台風の音")
@@ -1423,8 +1439,8 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
             float streamLow  = svfFormant(pNoise, 470.0f + 185.0f * flowMod1, 1.05f, streamLp, streamBp);
             float streamHigh = svfFormant(wNoise, 1180.0f + 360.0f * flowMod2, 1.35f, streamLp2, streamBp2);
             uint32_t rndS = nextRandU32();
-            if (streamBubEnv < 0.006f && (rndS & 1023) < 28) {
-                streamBubEnv = 0.12f + 0.18f * ((float)((rndS >> 10) & 255) / 255.0f);
+            if (streamBubEnv < 0.006f && (rndS & 1023) < 34) {
+                streamBubEnv = 0.14f + 0.20f * ((float)((rndS >> 10) & 255) / 255.0f);
                 streamBubFreq = 460.0f + (float)((rndS >> 18) % 720);
                 streamBubPhase = 0.0f;
             }
@@ -1432,11 +1448,11 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
             if (streamBubEnv > 0.002f) {
                 streamBubFreq *= 1.00048f; // delicate upward pebble water-droplet chirp ("コポッ・チョロッ")
                 streamBubPhase += TWO_PI_F * streamBubFreq * dt;
-                bub = fastSinA(streamBubPhase) * streamBubEnv * 0.22f;
+                bub = fastSinA(streamBubPhase) * streamBubEnv * 0.28f;
                 streamBubEnv *= 0.985f;
             }
-            float nightStreamBoost = st.isNight ? 1.34f : 1.0f;
-            mix += (streamLow * 0.26f * flowMod1 + streamHigh * 0.085f * flowMod2 + bub) * smStream * nightStreamBoost;
+            float nightStreamBoost = st.isNight ? 1.48f : 1.0f;
+            mix += (streamLow * 0.28f * flowMod1 + streamHigh * 0.105f * flowMod2 + bub) * smStream * nightStreamBoost;
         }
 
         // 5d. GENTLE PASSING/PARKING CAR ENGINE PURR
