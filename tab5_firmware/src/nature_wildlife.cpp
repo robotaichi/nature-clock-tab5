@@ -27,25 +27,43 @@ void NatureScene::playAnimalVoice(AnimalType type, float gain) {
 }
 
 AnimalType NatureScene::pickSeasonalAnimal(bool isNight) const {
-    if (isNight) {
-        // Nocturnal-friendly wildlife: cat, tanuki, fox, occasional dog/bear (no bear in deep winter!)
-        static const AnimalType NIGHT_POOL[5] = { ANIMAL_CAT, ANIMAL_TANUKI, ANIMAL_FOX, ANIMAL_DOG, ANIMAL_BEAR };
-        int n = (activeSeason == SEASON_WINTER) ? 4 : 5;
+    float h = currentHourFloat;
+    bool nocturnal   = isNight || (h >= 19.0f || h < 5.0f);
+    bool morning     = (!nocturnal && h >= 5.0f && h < 10.5f);
+    bool dusk        = (!nocturnal && h >= 16.5f && h < 19.0f);
+    bool isWinter    = (activeSeason == SEASON_WINTER);
+
+    if (nocturnal) {
+        // Strictly nocturnal wildlife (タヌキ・キツネ・夜猫、冬以外は稀にクマ) — ZERO roosters/sheep/horses/squirrels at night!
+        static const AnimalType NIGHT_POOL[6] = {
+            ANIMAL_TANUKI, ANIMAL_TANUKI, ANIMAL_FOX, ANIMAL_FOX, ANIMAL_CAT, ANIMAL_BEAR
+        };
+        int n = isWinter ? 5 : 6;
         return NIGHT_POOL[esp_random() % n];
     }
-    // Daytime seasonal pool
-    if (activeSeason == SEASON_WINTER) {
-        // Bears hibernate in winter; foxes, rabbits, cats, dogs, sheep, goats, horses & squirrels visit!
-        static const AnimalType WIN_POOL[8] = {
-            ANIMAL_FOX, ANIMAL_RABBIT, ANIMAL_CAT, ANIMAL_DOG, ANIMAL_SHEEP, ANIMAL_GOAT, ANIMAL_HORSE, ANIMAL_SQUIRREL
+    if (morning) {
+        // Morning-focused countryside wildlife (鶏の朝イメージ + リス・うさぎ・犬・猫・羊・ヤギ・馬、早朝のみキツネ!)
+        static const AnimalType MORN_POOL[10] = {
+            ANIMAL_CHICKEN, ANIMAL_CHICKEN, ANIMAL_SQUIRREL, ANIMAL_RABBIT,
+            ANIMAL_CAT, ANIMAL_DOG, ANIMAL_SHEEP, ANIMAL_GOAT, ANIMAL_HORSE, ANIMAL_FOX
         };
-        return WIN_POOL[esp_random() % 8];
+        int n = (h < 7.2f) ? 10 : 9; // Fox only at early dawn before 7:12!
+        return MORN_POOL[esp_random() % n];
     }
-    static const AnimalType DAY_POOL[11] = {
-        ANIMAL_CAT, ANIMAL_TANUKI, ANIMAL_FOX, ANIMAL_DOG, ANIMAL_SHEEP,
-        ANIMAL_GOAT, ANIMAL_HORSE, ANIMAL_CHICKEN, ANIMAL_BEAR, ANIMAL_SQUIRREL, ANIMAL_RABBIT
+    if (dusk) {
+        // Crepuscular / evening wildlife (薄暮に活動し始めるキツネ・タヌキ・うさぎ・猫・犬、冬以外はクマ)
+        static const AnimalType DUSK_POOL[7] = {
+            ANIMAL_FOX, ANIMAL_TANUKI, ANIMAL_RABBIT, ANIMAL_CAT, ANIMAL_DOG, ANIMAL_RABBIT, ANIMAL_BEAR
+        };
+        int n = isWinter ? 6 : 7;
+        return DUSK_POOL[esp_random() % n];
+    }
+    // Bright Daytime (10:30 - 16:30): strictly diurnal animals (NO roosters in afternoon, NO nocturnal tanuki/fox!)
+    static const AnimalType DAY_POOL[8] = {
+        ANIMAL_DOG, ANIMAL_CAT, ANIMAL_SHEEP, ANIMAL_GOAT, ANIMAL_HORSE, ANIMAL_SQUIRREL, ANIMAL_RABBIT, ANIMAL_BEAR
     };
-    return DAY_POOL[esp_random() % 11];
+    int n = isWinter ? 7 : 8;
+    return DAY_POOL[esp_random() % n];
 }
 
 static float baseScaleForAnimal(AnimalType t) {
@@ -69,7 +87,7 @@ static float baseScaleForAnimal(AnimalType t) {
 
 void NatureScene::spawnGroundAnimal(int typeOverride) {
     if (animals.size() >= 18) return;
-    bool isN = (currentHourFloat < 6.0f || currentHourFloat >= 18.0f);
+    bool isN = (currentHourFloat < 5.0f || currentHourFloat >= 19.0f);
     AnimalType at = (typeOverride >= 0 && typeOverride < ANIMAL_TYPE_COUNT)
                         ? (AnimalType)typeOverride
                         : pickSeasonalAnimal(isN);
@@ -115,17 +133,33 @@ void NatureScene::spawnGroundAnimal(int typeOverride) {
 // Spawn a Parent + Babies family OR a cozy herd/flock!
 void NatureScene::spawnAnimalFamily(int typeOverride) {
     if (animals.size() >= 15) return;
-    bool isN = (currentHourFloat < 6.0f || currentHourFloat >= 18.0f);
+    float h = currentHourFloat;
+    bool nocturnal = (h < 5.0f || h >= 19.0f);
+    bool morning   = (!nocturnal && h >= 5.0f && h < 10.5f);
+    bool dusk      = (!nocturnal && h >= 16.5f && h < 19.0f);
+    bool isWinter  = (activeSeason == SEASON_WINTER);
     AnimalType at;
     if (typeOverride >= 0 && typeOverride < ANIMAL_TYPE_COUNT) {
         at = (AnimalType)typeOverride;
-    } else {
-        static const AnimalType FAM_POOL[7] = {
-            ANIMAL_CHICKEN, ANIMAL_SHEEP, ANIMAL_DOG, ANIMAL_CAT, ANIMAL_FOX, ANIMAL_HORSE, ANIMAL_BEAR
+    } else if (nocturnal) {
+        // Strictly nocturnal wildlife families at night (ZERO roosters/sheep/horses/dogs at night!)
+        static const AnimalType NIGHT_FAM[4] = { ANIMAL_TANUKI, ANIMAL_FOX, ANIMAL_CAT, ANIMAL_BEAR };
+        at = NIGHT_FAM[esp_random() % (isWinter ? 3 : 4)];
+    } else if (morning) {
+        // Morning families: iconic hen+chicks rooster morning feel + sheep/dog/cat/horse/rabbit
+        static const AnimalType MORN_FAM[7] = {
+            ANIMAL_CHICKEN, ANIMAL_CHICKEN, ANIMAL_SHEEP, ANIMAL_DOG, ANIMAL_CAT, ANIMAL_HORSE, ANIMAL_RABBIT
         };
-        int idx = (int)(esp_random() % (activeSeason == SEASON_WINTER ? 6 : 7));
-        at = FAM_POOL[idx];
-        (void)isN;
+        at = MORN_FAM[esp_random() % 7];
+    } else if (dusk) {
+        static const AnimalType DUSK_FAM[5] = { ANIMAL_FOX, ANIMAL_TANUKI, ANIMAL_CAT, ANIMAL_RABBIT, ANIMAL_BEAR };
+        at = DUSK_FAM[esp_random() % (isWinter ? 4 : 5)];
+    } else {
+        // Midday diurnal families (NO roosters in afternoon!)
+        static const AnimalType DAY_FAM[6] = {
+            ANIMAL_SHEEP, ANIMAL_DOG, ANIMAL_CAT, ANIMAL_HORSE, ANIMAL_RABBIT, ANIMAL_BEAR
+        };
+        at = DAY_FAM[esp_random() % (isWinter ? 5 : 6)];
     }
     if (at == ANIMAL_CHICK) at = ANIMAL_CHICKEN;
 
@@ -201,14 +235,24 @@ void NatureScene::spawnAnimalFamily(int typeOverride) {
 // Spawn an affectionate Male+Female animal pair that walk together, nuzzle cheeks & float hearts!
 void NatureScene::spawnAnimalPair(int typeOverride) {
     if (animals.size() >= 16) return;
+    float h = currentHourFloat;
+    bool nocturnal = (h < 5.0f || h >= 19.0f);
+    bool dusk      = (!nocturnal && h >= 16.5f && h < 19.0f);
     AnimalType at;
     if (typeOverride >= 0 && typeOverride < ANIMAL_TYPE_COUNT && typeOverride != ANIMAL_CHICK) {
         at = (AnimalType)typeOverride;
+    } else if (nocturnal) {
+        // Strictly nocturnal pairs at night!
+        static const AnimalType NIGHT_PAIR[3] = { ANIMAL_TANUKI, ANIMAL_FOX, ANIMAL_CAT };
+        at = NIGHT_PAIR[esp_random() % 3];
+    } else if (dusk) {
+        static const AnimalType DUSK_PAIR[4] = { ANIMAL_FOX, ANIMAL_TANUKI, ANIMAL_CAT, ANIMAL_RABBIT };
+        at = DUSK_PAIR[esp_random() % 4];
     } else {
-        static const AnimalType PAIR_POOL[8] = {
-            ANIMAL_CAT, ANIMAL_DOG, ANIMAL_FOX, ANIMAL_TANUKI, ANIMAL_SHEEP, ANIMAL_GOAT, ANIMAL_HORSE, ANIMAL_SQUIRREL
+        static const AnimalType DAY_PAIR[7] = {
+            ANIMAL_CAT, ANIMAL_DOG, ANIMAL_SHEEP, ANIMAL_GOAT, ANIMAL_HORSE, ANIMAL_SQUIRREL, ANIMAL_RABBIT
         };
-        at = PAIR_POOL[esp_random() % 8];
+        at = DAY_PAIR[esp_random() % 7];
     }
 
     int8_t dir = (frand() < 0.5f) ? 1 : -1;

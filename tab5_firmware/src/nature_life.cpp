@@ -3979,19 +3979,64 @@ void NatureScene::drawSingleCarVisitor(uint16_t* fb, int v) {
 
     bool isKid = ce.visitorIsChild[v];
     float vs = (isKid ? 1.22f : 1.62f) * S;
-    float st = sinf(ce.visitorWalk[v]) * 3.0f * vs;
+    float dir = ce.visitorFacingLeft[v] ? -1.0f : 1.0f;
+    bool knocking = (ce.mode == 1 && ce.subPhase == 3 && v == 0);
+    bool walking = !knocking && ((ce.mode == 1 && ce.subPhase == 2) ||
+                                 (ce.mode == 3 && ce.subPhase == 1) ||
+                                 (ce.mode == 4 && ce.subPhase == 1) ||
+                                 (ce.mode == 6 && ce.subPhase == 2));
+    float walkPhase = ce.visitorWalk[v];
+    float st = walking ? (sinf(walkPhase) * 3.0f * vs) : 0.0f;
+    float armSwing = walking ? (-sinf(walkPhase) * 3.1f * vs) : 0.0f;
+    float bob = walking ? fabsf(sinf(walkPhase)) * 0.7f * vs : 0.0f;
+
     uint16_t coatC = isKid
         ? lerp565(rgb565(242, 186, 62), rgb565(104, 82, 34), nightBlend * 0.65f)
         : ((v == 0) ? lerp565(rgb565(72, 124, 158), rgb565(32, 52, 68), nightBlend * 0.65f)
                     : lerp565(rgb565(214, 118, 146), rgb565(84, 48, 62), nightBlend * 0.65f));
+    uint16_t backArmC = lerp565(coatC, rgb565(14, 18, 26), 0.24f);
     uint16_t skinC = lerp565(rgb565(250, 212, 182), rgb565(128, 108, 98), nightBlend * 0.65f);
-    uint16_t pantC = rgb565(46, 52, 66);
+    uint16_t pantC = lerp565(rgb565(46, 52, 66), rgb565(22, 26, 36), nightBlend * 0.55f);
+    uint16_t shoeC = rgb565(34, 30, 32);
+    uint16_t hairC = (!isKid && v == 1) ? rgb565(92, 54, 36) : rgb565(48, 36, 30);
+    float armW = fmaxf(1.4f, 1.85f * vs);
+    float handR = fmaxf(0.95f, 1.15f * vs);
+    float shY = vy - 14.8f * vs - bob;
+
     drawGroundCastShadow(fb, vx, vy, 3.8f * vs, 1.1f * vs, 20.0f * vs, 0.85f);
-    drawLineBlend(fb, W, H, vx - 1.0f * vs, vy - 8.0f * vs, vx - 1.0f * vs - st, vy, pantC, 1.0f, fmaxf(1.5f, 2.0f * vs));
-    drawLineBlend(fb, W, H, vx + 1.0f * vs, vy - 8.0f * vs, vx + 1.0f * vs + st, vy, pantC, 1.0f, fmaxf(1.5f, 2.0f * vs));
-    fillRectBlend(fb, W, H, (int)(vx - 2.8f * vs), (int)(vy - 16.0f * vs), max(4, (int)(5.6f * vs)), max(6, (int)(8.5f * vs)), coatC, 255);
-    fillCircleBlend(fb, W, H, vx, vy - 19.5f * vs, 3.0f * vs, skinC, 1.0f);
-    fillUpperSemiCircle(fb, W, H, vx, vy - 20.5f * vs, 3.2f * vs, rgb565(48, 36, 30), 1.0f);
+
+    // 1. Back arm & hand (swings smoothly behind torso!)
+    float bHandX = vx + dir * 0.6f * vs + armSwing;
+    float bHandY = vy - 8.6f * vs - bob - fabsf(armSwing) * 0.20f;
+    drawLineBlend(fb, W, H, vx + dir * 0.8f * vs, shY, bHandX, bHandY, backArmC, 1.0f, armW);
+    fillCircleBlend(fb, W, H, bHandX, bHandY, handR, skinC, 0.96f);
+
+    // 2. Legs & shoes
+    float lFootX = vx - 1.0f * vs - st;
+    float rFootX = vx + 1.0f * vs + st;
+    drawLineBlend(fb, W, H, vx - 1.0f * vs, vy - 8.0f * vs - bob, lFootX, vy, pantC, 1.0f, fmaxf(1.5f, 2.0f * vs));
+    drawLineBlend(fb, W, H, vx + 1.0f * vs, vy - 8.0f * vs - bob, rFootX, vy, pantC, 1.0f, fmaxf(1.5f, 2.0f * vs));
+    fillCircleBlend(fb, W, H, lFootX + dir * 0.4f * vs, vy - 0.3f * vs, fmaxf(0.9f, 1.15f * vs), shoeC, 0.98f);
+    fillCircleBlend(fb, W, H, rFootX + dir * 0.4f * vs, vy - 0.3f * vs, fmaxf(0.9f, 1.15f * vs), shoeC, 0.98f);
+
+    // 3. Torso coat & Head + Hair + Eye
+    fillRectBlend(fb, W, H, (int)(vx - 2.8f * vs), (int)(vy - 16.0f * vs - bob), max(4, (int)(5.6f * vs)), max(6, (int)(8.5f * vs)), coatC, 255);
+    fillCircleBlend(fb, W, H, vx, vy - 19.5f * vs - bob, 3.0f * vs, skinC, 1.0f);
+    fillUpperSemiCircle(fb, W, H, vx, vy - 20.5f * vs - bob, 3.2f * vs, hairC, 1.0f);
+    fillCircleBlend(fb, W, H, vx + dir * 1.4f * vs, vy - 19.3f * vs - bob, fmaxf(0.55f, 0.52f * vs), rgb565(32, 26, 24), 0.95f);
+
+    // 4. Front arm & hand (swings naturally while walking, OR raises politely to knock at the front door!)
+    float fHandX, fHandY;
+    if (knocking) {
+        float knock = sinf(ce.subTimer * 18.0f) * 1.1f * vs;
+        fHandX = vx + dir * (4.2f * vs + knock);
+        fHandY = vy - 14.5f * vs - bob;
+    } else {
+        fHandX = vx - dir * 0.6f * vs - armSwing;
+        fHandY = vy - 8.5f * vs - bob - fabsf(armSwing) * 0.20f;
+    }
+    drawLineBlend(fb, W, H, vx - dir * 0.9f * vs, shY, fHandX, fHandY, coatC, 1.0f, armW);
+    fillCircleBlend(fb, W, H, fHandX, fHandY, handR, skinC, 1.0f);
 }
 
 void NatureScene::drawCarAndVisitors(uint16_t* fb, bool isNight) {

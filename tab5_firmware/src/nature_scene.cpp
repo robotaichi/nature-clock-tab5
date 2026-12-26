@@ -3828,7 +3828,9 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
                 if (a.actionState == 0) {
                     if (r < 0.36f) {
                         a.actionState = 1; a.actionTimer = frand(1.2f, 3.0f);
-                        if (frand() < 0.38f) playAnimalVoice(a.type, 0.56f);
+                        bool roosterAllowed = (a.type != ANIMAL_CHICKEN && a.type != ANIMAL_CHICK) ||
+                                              (currentHourFloat >= 4.5f && currentHourFloat <= 11.5f);
+                        if (roosterAllowed && frand() < 0.38f) playAnimalVoice(a.type, 0.56f);
                     } else if (r < 0.52f) {
                         a.actionState = 2; a.actionTimer = 0.55f; a.direction = -a.direction;
                     } else {
