@@ -579,6 +579,11 @@ struct FishingState {
     uint8_t fishInBucket = 0;
     uint8_t castsLeft = 2;
     uint8_t caughtColorIdx = 0;
+    // Independent Child fishing state (Child baits, swings & casts separately from Dad!)
+    uint8_t childStage = 0; // 0:not arrived, 1:baiting, 2:casting swing, 3:bobber floating, 4:reeled in
+    float childTimer = 0.0f;
+    float childBobberX = 0, childBobberY = 0;
+    bool childLineInWater = false;
 };
 
 // Realistic Pond Stone Skipping Event ("水切り / 石切り" — multi-bounce physics + final splash!)

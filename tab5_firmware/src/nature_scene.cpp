@@ -2643,7 +2643,9 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                         loveEffects.push_back(lv);
                     }
                 } else if (r.action == RES_ACT_JUMP) {
-                    r.y = r.baseY - fabsf(sinf(r.animCycle * 0.85f)) * 12.0f * r.scale;
+                    // Purposeful playful hop: jumping up to catch/tap floating sparkling soap bubbles ("シャボン玉追いかけジャンプ")!
+                    float hop = fmaxf(0.0f, sinf(r.animCycle * 0.85f));
+                    r.y = r.baseY - powf(hop, 1.15f) * 11.0f * r.scale;
                 } else if (r.action == RES_ACT_EXERCISE) {
                     r.y = r.baseY + fmaxf(0.0f, sinf(r.animCycle * 0.5f)) * 4.0f * r.scale;
                 }
@@ -5618,7 +5620,8 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
 
         ResPose& p = poses[i];
         p.valid = true;
-        p.walkBob = fabsf(sinf(r.animCycle)) * (isTagRunning ? 1.45f : 1.05f) * sc * wb;
+        bool isHappySkipHome = (r.isChild && r.action == RES_ACT_JUMP && r.state == 5);
+        p.walkBob = fabsf(sinf(r.animCycle)) * (isHappySkipHome ? 3.8f : (isTagRunning ? 1.45f : 1.05f)) * sc * wb;
         if (isKissing) {
             // Genuine lip-to-lip lean! Mom rises gently on tiptoe, Dad tilts softly down to meet her at exact same height!
             p.leanX = fdir * 2.75f * sc * r.kissLean;
@@ -5921,9 +5924,15 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
                 }
             } else if (isActing && fishing.stage >= 1 && fishing.stage <= 8) {
                 if (r.style == STYLE_CHILD) {
-                    // Child holding miniature fishing rod beside Dad (or cheering on catch!)
+                    // Child's OWN independent baiting, casting swing, rod-holding & celebration arm poses!
                     if (fishing.stage == 6) {
                         drawArm(shoulderX, shoulderY, shoulderX - 3.4f * sc, shoulderY - 4.6f * sc, o.top, false);
+                    } else if (fishing.childStage == 1) {
+                        drawArm(shoulderX - 0.8f * sc, shoulderY, shoulderX - 5.2f * sc, shoulderY + 1.2f * sc, o.topShade, true);
+                        drawArm(shoulderX + 0.4f * sc, shoulderY, shoulderX - 4.0f * sc, shoulderY + 1.6f * sc, o.top, false);
+                    } else if (fishing.childStage == 2) {
+                        float csP = constrain(fishing.childTimer / 0.80f, 0.0f, 1.0f);
+                        drawArm(shoulderX, shoulderY, shoulderX - (2.4f + 2.0f * csP) * sc, shoulderY - (2.4f - 3.8f * csP) * sc, o.top, false);
                     } else {
                         drawArm(shoulderX, shoulderY, shoulderX - 4.2f * sc, shoulderY + 1.4f * sc, o.top, false);
                     }
@@ -5942,9 +5951,9 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
                     // Firmly gripping brown fishing rod handle overlooking the pond!
                     drawArm(shoulderX, shoulderY, shoulderX - 4.6f * sc, shoulderY + 1.4f * sc, o.top, false);
                 }
-            } else if (r.style == STYLE_DAD) {
-                // Walking to/from pond: front hand grips shouldered rod!
-                drawArm(shoulderX, shoulderY, shoulderX + dirSign * 2.6f * sc, shoulderY + 1.4f * sc, o.top, false);
+            } else if (r.style == STYLE_DAD || (r.style == STYLE_CHILD && fishing.withChild)) {
+                // Walking to/from pond: front hand grips shouldered rod (both Dad & Child!)
+                drawArm(shoulderX, shoulderY, shoulderX + dirSign * (r.style == STYLE_CHILD ? 2.4f : 2.6f) * sc, shoulderY + 1.4f * sc, o.top, false);
             } else {
                 drawArm(shoulderX, shoulderY, shoulderX + armSwing, shoulderY + 6.2f * sc, o.top, false);
             }
@@ -5977,6 +5986,23 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
             // Pointing warmly toward ducks, koi, turtle & swimming swans in the pond!
             float g = sinf(r.animCycle * 0.8f) * 1.2f * sc;
             drawArm(shoulderX, shoulderY, shoulderX - 5.4f * sc, shoulderY + 0.8f * sc + g, o.top, false);
+        } else if (isActing && r.action == RES_ACT_JUMP) {
+            // Reaching joyfully upward to catch & pop floating iridescent soap bubbles ("シャボン玉")!
+            float reach = fmaxf(0.0f, sinf(r.animCycle * 0.85f));
+            drawArm(shoulderX, shoulderY, shoulderX + dirSign * (3.6f + reach * 1.4f) * sc, shoulderY - (2.8f + reach * 4.4f) * sc, o.top, false);
+            // Draw 3 floating shimmering soap bubbles right above/ahead of the jumping Child!
+            static const uint16_t BUB_C[3] = { rgb565(186, 236, 255), rgb565(255, 206, 242), rgb565(214, 252, 224) };
+            for (int bk = 0; bk < 3; ++bk) {
+                float cyc = fmodf(r.animCycle * 0.18f + bk * 0.333f, 1.0f);
+                float bx = r.x + dirSign * (6.5f + bk * 4.5f) * sc + sinf(r.animCycle * 0.9f + bk * 2.1f) * 3.5f * sc;
+                float by = r.baseY - (26.0f + cyc * 24.0f) * sc;
+                float br = (2.1f + (bk & 1) * 0.7f) * S;
+                float ba = sinf(cyc * 3.14159f) * 0.72f;
+                if (ba > 0.08f) {
+                    fillCircleBlend(fb, W, H, bx, by, br, BUB_C[bk], ba * 0.55f);
+                    fillCircleBlend(fb, W, H, bx - br * 0.35f, by - br * 0.35f, fmaxf(0.6f, br * 0.35f), rgb565(255, 255, 255), ba);
+                }
+            }
         } else if (isActing && r.gazeUpTimer > 0.0f) {
             // Context-aware sky reaction: raising hand & pointing up at planes, helicopters, rainbows, meteors, or eclipse!
             drawArm(shoulderX, shoulderY, shoulderX + dirSign * 4.4f * sc, shoulderY - 6.8f * sc, o.top, false);
@@ -6456,9 +6482,15 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
                 }
             } else if (isActing && fishing.stage >= 1 && fishing.stage <= 8) {
                 if (r.style == STYLE_CHILD) {
-                    // Child holding miniature fishing rod beside Dad (or cheering on catch!)
+                    // Child's OWN independent baiting, casting swing, rod-holding & celebration arm poses!
                     if (fishing.stage == 6) {
                         drawArm(shoulderX, shoulderY, shoulderX - 3.4f * sc, shoulderY - 4.6f * sc, o.top, false);
+                    } else if (fishing.childStage == 1) {
+                        drawArm(shoulderX - 0.8f * sc, shoulderY, shoulderX - 5.2f * sc, shoulderY + 1.2f * sc, o.topShade, true);
+                        drawArm(shoulderX + 0.4f * sc, shoulderY, shoulderX - 4.0f * sc, shoulderY + 1.6f * sc, o.top, false);
+                    } else if (fishing.childStage == 2) {
+                        float csP = constrain(fishing.childTimer / 0.80f, 0.0f, 1.0f);
+                        drawArm(shoulderX, shoulderY, shoulderX - (2.4f + 2.0f * csP) * sc, shoulderY - (2.4f - 3.8f * csP) * sc, o.top, false);
                     } else {
                         drawArm(shoulderX, shoulderY, shoulderX - 4.2f * sc, shoulderY + 1.4f * sc, o.top, false);
                     }
@@ -6477,9 +6509,9 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
                     // Firmly gripping brown fishing rod handle overlooking the pond!
                     drawArm(shoulderX, shoulderY, shoulderX - 4.6f * sc, shoulderY + 1.4f * sc, o.top, false);
                 }
-            } else if (r.style == STYLE_DAD) {
-                // Walking to/from pond: front hand grips shouldered rod!
-                drawArm(shoulderX, shoulderY, shoulderX + dirSign * 2.6f * sc, shoulderY + 1.4f * sc, o.top, false);
+            } else if (r.style == STYLE_DAD || (r.style == STYLE_CHILD && fishing.withChild)) {
+                // Walking to/from pond: front hand grips shouldered rod (both Dad & Child!)
+                drawArm(shoulderX, shoulderY, shoulderX + dirSign * (r.style == STYLE_CHILD ? 2.4f : 2.6f) * sc, shoulderY + 1.4f * sc, o.top, false);
             } else {
                 drawArm(shoulderX, shoulderY, shoulderX + armSwing, shoulderY + 6.2f * sc, o.top, false);
             }
@@ -6512,6 +6544,23 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
             // Pointing warmly toward ducks, koi, turtle & swimming swans in the pond!
             float g = sinf(r.animCycle * 0.8f) * 1.2f * sc;
             drawArm(shoulderX, shoulderY, shoulderX - 5.4f * sc, shoulderY + 0.8f * sc + g, o.top, false);
+        } else if (isActing && r.action == RES_ACT_JUMP) {
+            // Reaching joyfully upward to catch & pop floating iridescent soap bubbles ("シャボン玉")!
+            float reach = fmaxf(0.0f, sinf(r.animCycle * 0.85f));
+            drawArm(shoulderX, shoulderY, shoulderX + dirSign * (3.6f + reach * 1.4f) * sc, shoulderY - (2.8f + reach * 4.4f) * sc, o.top, false);
+            // Draw 3 floating shimmering soap bubbles right above/ahead of the jumping Child!
+            static const uint16_t BUB_C[3] = { rgb565(186, 236, 255), rgb565(255, 206, 242), rgb565(214, 252, 224) };
+            for (int bk = 0; bk < 3; ++bk) {
+                float cyc = fmodf(r.animCycle * 0.18f + bk * 0.333f, 1.0f);
+                float bx = r.x + dirSign * (6.5f + bk * 4.5f) * sc + sinf(r.animCycle * 0.9f + bk * 2.1f) * 3.5f * sc;
+                float by = r.baseY - (26.0f + cyc * 24.0f) * sc;
+                float br = (2.1f + (bk & 1) * 0.7f) * S;
+                float ba = sinf(cyc * 3.14159f) * 0.72f;
+                if (ba > 0.08f) {
+                    fillCircleBlend(fb, W, H, bx, by, br, BUB_C[bk], ba * 0.55f);
+                    fillCircleBlend(fb, W, H, bx - br * 0.35f, by - br * 0.35f, fmaxf(0.6f, br * 0.35f), rgb565(255, 255, 255), ba);
+                }
+            }
         } else if (isActing && r.gazeUpTimer > 0.0f) {
             // Context-aware sky reaction: raising hand & pointing up at planes, helicopters, rainbows, meteors, or eclipse!
             drawArm(shoulderX, shoulderY, shoulderX + dirSign * 4.4f * sc, shoulderY - 6.8f * sc, o.top, false);
