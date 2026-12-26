@@ -92,6 +92,7 @@ private:
     // Debounce & Wi-Fi state tracking
     uint32_t lastTapActionMs = 0;
     uint32_t wifiClearConfirmUntilMs = 0; // 2-step confirmation guard for Clear Wi-Fi!
+    bool wifiCardExpanded = false;        // Show SSID/PASS/Delete actions ONLY after tapping the connected SSID card!
     WifiTaskState lastSeenWifiState = WIFI_IDLE;
 
     // Wi-Fi list scroll offset

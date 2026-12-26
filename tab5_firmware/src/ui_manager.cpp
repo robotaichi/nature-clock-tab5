@@ -917,7 +917,7 @@ void UiManager::drawDebugModal(M5Canvas& canvas, const SystemTelemetry& tel) {
     canvas.fillRoundRect(ox, oy, ow, oh, 20, 0x11151DU);
     canvas.drawRoundRect(ox, oy, ow, oh, 20, 0x38BDF8U);
 
-    // Top Header Bar (Clear title + live status pill + action buttons)
+    // Top Header Bar (Clean minimal header: title + live status pill + close button!)
     drawFitString(canvas, "デバッグメニュー", ox + 24, oy + 28, 240,
                   &fonts::lgfxJapanGothicP_28, middle_left, 0xF8FAFCU);
     char infoBuf[120];
@@ -927,23 +927,16 @@ void UiManager::drawDebugModal(M5Canvas& canvas, const SystemTelemetry& tel) {
              scene ? weatherLabelJa(scene->getWeather()) : "-",
              scene ? (int)roundf(scene->getSnowLevel() * 100.0f) : 0,
              scene ? scene->getTotalEntityCount() : 0);
-    canvas.fillRoundRect(ox + 256, oy + 12, 408, 36, 10, 0x1A2232U);
-    canvas.drawRoundRect(ox + 256, oy + 12, 408, 36, 10, 0x2F3F5AU);
-    drawFitString(canvas, infoBuf, ox + 460, oy + 30, 388,
+    canvas.fillRoundRect(ox + 264, oy + 12, ow - 410, 36, 10, 0x1A2232U);
+    canvas.drawRoundRect(ox + 264, oy + 12, ow - 410, 36, 10, 0x2F3F5AU);
+    drawFitString(canvas, infoBuf, ox + 264 + (ow - 410) / 2, oy + 30, ow - 430,
                   &fonts::lgfxJapanGothicP_16, middle_center, 0x93C5FDU);
 
-    drawButton(canvas, ox + ow - 548, oy + 10, 122, 42,
-               "全クリア", 0x7F1D1DU, 0xF87171U, 0xFFFFFFU, &fonts::lgfxJapanGothicP_20);
-    drawButton(canvas, ox + ow - 418, oy + 10, 134, 42,
-               "通常に戻す", 0x15803DU, 0x4ADE80U, 0xFFFFFFU, &fonts::lgfxJapanGothicP_20);
-    drawButton(canvas, ox + ow - 276, oy + 10, 148, 42,
-               debugKeepOpen ? "連続: ON" : "連続: OFF",
-               debugKeepOpen ? 0x0284C7U : 0x263042U, 0x7DD3FCU, 0xFFFFFFU, &fonts::lgfxJapanGothicP_20);
-    drawButton(canvas, ox + ow - 120, oy + 10, 100, 42,
+    drawButton(canvas, ox + ow - 124, oy + 10, 104, 42,
                "閉じる", 0xF1F5F9U, 0xCBD5E1U, 0x1E293BU, &fonts::lgfxJapanGothicP_20);
 
-    // Clean 4-Tab Category Switcher Bar
-    static const char* TAB_LABELS[4] = { "1. 天気・時間・空", "2. 家族・クリスマス・レア", "3. 動物・鳥・虫", "4. サウンド・状態" };
+    // Clean Category Switcher Bar (NO tab numbers!)
+    static const char* TAB_LABELS[4] = { "天気・時間・空", "家族・クリスマス・レア", "動物・鳥・虫", "サウンド・状態" };
     static const uint32_t TAB_ACC[4] = { 0x0284C7U, 0xDC2626U, 0x059669U, 0x7C3AEDU };
     int tabY = oy + 62, tabH = 48;
     int tabW = (ow - 48 - 3 * 12) / 4;
@@ -1293,50 +1286,44 @@ void UiManager::drawSettingsClockTab(M5Canvas& canvas, int ox, int oy, int ow, i
 
 void UiManager::drawSettingsWeatherTab(M5Canvas& canvas, int ox, int oy, int ow, int oh) {
     (void)oh;
-    // Card 1: Four Seasons Segmented Bar
-    drawSettingCard(canvas, ox, oy, ow, 146, "季節の演出 (四季)", ICON_WEATHER, 0xF472B6U);
-    static const char* SEAS_OPTS[5] = { "自動 (日付)", "春 (桜)", "夏 (新緑)", "秋 (紅葉)", "冬 (雪)" };
-    drawSegmentedControl(canvas, ox + 16, oy + 62, ow - 32, 62, SEAS_OPTS, 5, settings->seasonOverride, 0x7C3AEDU);
-
-    // Card 2: Real-time Weather & Auto Sync
-    int y2 = oy + 162;
-    drawSettingCard(canvas, ox, y2, ow, 250, "リアルタイム天気・自動同期", ICON_SYNC, 0x38BDF8U);
+    // Card 1: Real-time Weather & Auto Sync (Seasons are automatic -> clean focused Weather & Sync tab!)
+    drawSettingCard(canvas, ox, oy, ow, 286, "リアルタイム天気・自動同期", ICON_SYNC, 0x38BDF8U);
     int halfW = (ow - 44) / 2;
-    drawToggleTile(canvas, ox + 16, y2 + 58, halfW, 72, "天気の自動反映", "現実の天気・気温・風速を連動", settings->realWeatherEnabled);
+    drawToggleTile(canvas, ox + 16, oy + 62, halfW, 78, "天気の自動反映", "現実の天気・気温・風速を連動", settings->realWeatherEnabled);
 
     static const char* LOC_OPTS[2] = { "現在地 (自動)", "選択都市固定" };
-    drawFitString(canvas, "位置情報の取得先", ox + 28 + halfW, y2 + 70, halfW, &fonts::lgfxJapanGothicP_16, middle_left, 0x94A3B8U);
-    drawSegmentedControl(canvas, ox + 28 + halfW, y2 + 86, halfW, 44, LOC_OPTS, 2, settings->useAutoLocation ? 0 : 1, 0x15803DU);
+    drawFitString(canvas, "位置情報の取得先", ox + 28 + halfW, oy + 76, halfW, &fonts::lgfxJapanGothicP_16, middle_left, 0x94A3B8U);
+    drawSegmentedControl(canvas, ox + 28 + halfW, oy + 94, halfW, 46, LOC_OPTS, 2, settings->useAutoLocation ? 0 : 1, 0x15803DU);
 
     static const char* WINT_OPTS[3] = { "15分毎", "30分毎", "60分毎" };
     int wIntIdx = (settings->weatherIntervalMin == 15) ? 0 : (settings->weatherIntervalMin == 30 ? 1 : 2);
-    drawFitString(canvas, "天気の更新間隔", ox + 16, y2 + 154, halfW, &fonts::lgfxJapanGothicP_16, middle_left, 0x94A3B8U);
-    drawSegmentedControl(canvas, ox + 16, y2 + 172, halfW, 56, WINT_OPTS, 3, wIntIdx, 0x0284C7U);
+    drawFitString(canvas, "天気の更新間隔", ox + 16, oy + 174, halfW, &fonts::lgfxJapanGothicP_16, middle_left, 0x94A3B8U);
+    drawSegmentedControl(canvas, ox + 16, oy + 194, halfW, 64, WINT_OPTS, 3, wIntIdx, 0x0284C7U);
 
     static const char* NTP_OPTS[4] = { "OFF", "6時間", "12時間", "24時間" };
     int ntpIdx = !settings->autoNtpSync ? 0 : (settings->ntpIntervalHours == 6 ? 1 : (settings->ntpIntervalHours == 12 ? 2 : 3));
-    drawFitString(canvas, "時刻(NTP)の自動同期", ox + 28 + halfW, y2 + 154, halfW, &fonts::lgfxJapanGothicP_16, middle_left, 0x94A3B8U);
-    drawSegmentedControl(canvas, ox + 28 + halfW, y2 + 172, halfW, 56, NTP_OPTS, 4, ntpIdx, 0x15803DU);
+    drawFitString(canvas, "時刻(NTP)の自動同期", ox + 28 + halfW, oy + 174, halfW, &fonts::lgfxJapanGothicP_16, middle_left, 0x94A3B8U);
+    drawSegmentedControl(canvas, ox + 28 + halfW, oy + 194, halfW, 64, NTP_OPTS, 4, ntpIdx, 0x15803DU);
 
-    // Card 3: Live Status & Manual Sync Actions
-    int y3 = oy + 428;
-    drawSettingCard(canvas, ox, y3, ow, 194, "現在の取得状況・今すぐ同期", ICON_GLOBE, 0x4ADE80U);
+    // Card 2: Live Status & Manual Sync Actions
+    int y2 = oy + 306;
+    drawSettingCard(canvas, ox, y2, ow, 224, "現在の取得状況・今すぐ同期", ICON_GLOBE, 0x4ADE80U);
     RealWeatherData rw = timeWifi->getWeatherData();
     if (rw.valid) {
         char winfo[112];
         snprintf(winfo, sizeof(winfo), "取得済: %s  /  %s  %.1f℃  (風 %.0fkm/h)   |   最終NTP: %s",
                  rw.locationName.c_str(), weatherLabelJa(rw.weather), rw.temperatureC, rw.windSpeedKmh,
                  timeWifi->getLastSyncString().c_str());
-        drawFitString(canvas, winfo, ox + 20, y3 + 74, ow - 40, &fonts::lgfxJapanGothicP_20, middle_left, 0x4ADE80U);
+        drawFitString(canvas, winfo, ox + 20, y2 + 80, ow - 40, &fonts::lgfxJapanGothicP_20, middle_left, 0x4ADE80U);
     } else {
         drawFitString(canvas, "天気未取得 (Wi-Fi接続後に自動取得されます)   |   最終NTP: " + timeWifi->getLastSyncString(),
-                      ox + 20, y3 + 74, ow - 40, &fonts::lgfxJapanGothicP_16, middle_left, 0x94A3B8U);
+                      ox + 20, y2 + 80, ow - 40, &fonts::lgfxJapanGothicP_16, middle_left, 0x94A3B8U);
     }
     bool busy = timeWifi && timeWifi->isBusy();
-    drawButton(canvas, ox + 16, y3 + 114, halfW, 60,
+    drawButton(canvas, ox + 16, y2 + 128, halfW, 68,
                busy ? "同期中... しばらくお待ちください" : "今すぐ時刻を同期 (NTP)",
                busy ? 0x334155U : 0x15803DU, 0x4ADE80U, 0xFFFFFFU, &fonts::lgfxJapanGothicP_20);
-    drawButton(canvas, ox + 28 + halfW, y3 + 114, halfW, 60,
+    drawButton(canvas, ox + 28 + halfW, y2 + 128, halfW, 68,
                busy ? "同期中... しばらくお待ちください" : "今すぐ天気を同期 (現在地)",
                busy ? 0x334155U : 0x0284C7U, 0x7DD3FCU, 0xFFFFFFU, &fonts::lgfxJapanGothicP_20);
 }
@@ -1416,12 +1403,15 @@ void UiManager::drawSettingsWifiTab(M5Canvas& canvas, int ox, int oy, int ow, in
         wifiClearConfirmUntilMs = 0;
     }
 
-    // Card 1: Clean Connection Status Header (NO redundant top-right badge, NEVER displays scan count here!)
-    drawSettingCard(canvas, ox, oy, ow, 146, "現在のWi-Fi接続状態", ICON_WIFI, wifiOk ? 0x4ADE80U : 0x60A5FAU);
+    // Card 1: Ultra-Clean Connection Status Header (SSID/PASS/Delete buttons appear ONLY when user taps the SSID!)
+    int card1H = wifiCardExpanded ? 208 : 146;
+    drawSettingCard(canvas, ox, oy, ow, card1H, "現在のWi-Fi接続状態", ICON_WIFI, wifiOk ? 0x4ADE80U : 0x60A5FAU);
 
     String ssidDisp = settings->wifiSsid.length() > 0 ? settings->wifiSsid : "(未設定 - 下の一覧から選択)";
     if (wifiOk && timeWifi->getLastIp().length() > 0) ssidDisp += "  [" + timeWifi->getLastIp() + "]";
-    drawFitString(canvas, ssidDisp, ox + 20, oy + 76, ow - 340, &fonts::lgfxJapanGothicP_20, middle_left, wifiOk ? 0x86EFACU : 0xE2E8F0U);
+    drawFitString(canvas, ssidDisp, ox + 20, oy + 76, ow - 170, &fonts::lgfxJapanGothicP_20, middle_left, wifiOk ? 0x86EFACU : 0xE2E8F0U);
+    drawFitString(canvas, wifiCardExpanded ? "閉じる ▲" : "タップして編集 ▼",
+                  ox + ow - 20, oy + 76, 150, &fonts::lgfxJapanGothicP_16, middle_right, 0x64748BU);
 
     // Strictly show connection state in Card 1 (scan results live in Card 2 header!)
     String connSub;
@@ -1442,22 +1432,25 @@ void UiManager::drawSettingsWifiTab(M5Canvas& canvas, int ox, int oy, int ow, in
         connSub = "未接続 (下のネットワーク一覧から選んでください)";
         statusCol = 0x94A3B8U;
     }
-    drawFitString(canvas, connSub, ox + 20, oy + 112, ow - 340, &fonts::lgfxJapanGothicP_16, middle_left, statusCol);
+    drawFitString(canvas, connSub, ox + 20, oy + 110, ow - 40, &fonts::lgfxJapanGothicP_16, middle_left, statusCol);
 
-    // Compact right-aligned Manual SSID / PASS / 2-step guarded Clear buttons
-    drawButton(canvas, ox + ow - 310, oy + 68, 92, 56, "SSID", 0x1E2636U, 0x475569U, 0xE2E8F0U, &fonts::lgfxJapanGothicP_16);
-    drawButton(canvas, ox + ow - 210, oy + 68, 92, 56, "PASS", 0x1E2636U, 0x475569U, 0xE2E8F0U, &fonts::lgfxJapanGothicP_16);
-    drawButton(canvas, ox + ow - 110, oy + 68, 94, 56,
-               clearConfirmActive ? "本当に削除?" : "クリア",
-               clearConfirmActive ? 0x9A3412U : 0x262E3DU,
-               clearConfirmActive ? 0xFB923CU : 0x475569U,
-               clearConfirmActive ? 0xFFFFFFU : 0xCBD5E1U,
-               &fonts::lgfxJapanGothicP_16);
+    // Reveal SSID / PASS / Delete actions ONLY when user tapped the connected/saved SSID row!
+    if (wifiCardExpanded) {
+        int bw = (ow - 56) / 3;
+        drawButton(canvas, ox + 16,            oy + 138, bw, 54, "SSIDを手動入力", 0x1E2636U, 0x475569U, 0xE2E8F0U, &fonts::lgfxJapanGothicP_16);
+        drawButton(canvas, ox + 28 + bw,       oy + 138, bw, 54, "パスワード変更", 0x1E2636U, 0x475569U, 0xE2E8F0U, &fonts::lgfxJapanGothicP_16);
+        drawButton(canvas, ox + 40 + 2 * bw,   oy + 138, bw, 54,
+                   clearConfirmActive ? "本当に削除?" : "接続情報を削除",
+                   clearConfirmActive ? 0x9A3412U : 0x262E3DU,
+                   clearConfirmActive ? 0xFB923CU : 0x475569U,
+                   clearConfirmActive ? 0xFFFFFFU : 0xCBD5E1U,
+                   &fonts::lgfxJapanGothicP_16);
+    }
 
     // Card 2: Spacious Network Scanner List (with scan count cleanly in Card 2 title!)
     auto nets = timeWifi->getScannedNetworks();
-    int y2 = oy + 162;
-    int listH = 460;
+    int y2 = oy + card1H + 16;
+    int listH = 622 - (card1H + 16);
     String listTitle = (wst == WIFI_SCANNING)
                            ? "周囲のWi-Fiネットワーク (スキャン中...)"
                            : (nets.empty()
@@ -1470,10 +1463,10 @@ void UiManager::drawSettingsWifiTab(M5Canvas& canvas, int ox, int oy, int ow, in
     if (nets.empty()) {
         drawFitString(canvas,
                       busy ? "周囲のWi-Fiを検索しています..." : "「再スキャン」をタップしてネットワークを表示",
-                      ox + ow / 2, y2 + 230, ow - 48,
+                      ox + ow / 2, y2 + listH / 2 + 12, ow - 48,
                       &fonts::lgfxJapanGothicP_20, middle_center, 0x64748BU);
     } else {
-        const int perPage = 6;
+        const int perPage = wifiCardExpanded ? 5 : 6;
         int total = (int)nets.size();
         if (wifiScrollOffset >= total) wifiScrollOffset = 0;
         int maxShow = min(perPage, total - wifiScrollOffset);
@@ -1512,7 +1505,7 @@ void UiManager::drawSettingsWifiTab(M5Canvas& canvas, int ox, int oy, int ow, in
                           &fonts::lgfxJapanGothicP_20, middle_left, isConn ? 0x86EFACU : 0xF8FAFCU);
         }
 
-        int navY = y2 + 402;
+        int navY = y2 + listH - 56;
         if (total > perPage) {
             drawButton(canvas, ox + 16, navY, 136, 44, "< 前へ",
                        wifiScrollOffset > 0 ? 0x263246U : 0x151B26U, 0x475569U, 0xFFFFFFU, &fonts::lgfxJapanGothicP_20);
@@ -1537,7 +1530,7 @@ void UiManager::drawSettingsDebugTab(M5Canvas& canvas, int ox, int oy, int ow, i
 
     int halfW = (ow - 44) / 2;
     drawButton(canvas, ox + 16, oy + 114, halfW, 84,
-               "デバッグモードを開く (4タブ整理版)", 0x0284C7U, 0x7DD3FCU, 0xFFFFFFU, &fonts::lgfxJapanGothicP_24);
+               "デバッグモードを開く", 0x0284C7U, 0x7DD3FCU, 0xFFFFFFU, &fonts::lgfxJapanGothicP_24);
     drawButton(canvas, ox + 28 + halfW, oy + 114, halfW, 84,
                "通常モードに戻す (実時刻・現実天気)", 0x15803DU, 0x4ADE80U, 0xFFFFFFU, &fonts::lgfxJapanGothicP_20);
 
@@ -1760,28 +1753,8 @@ bool UiManager::handleMainTouch(int tx, int ty) {
 bool UiManager::handleDebugTouch(int tx, int ty) {
     const int ox = 28, oy = 18, ow = SCREEN_W - 56, oh = SCREEN_H - 36;
 
-    if (!hitRect(tx, ty, ox, oy, ow, oh) || hitRect(tx, ty, ox + ow - 126, oy + 4, 114, 54)) {
+    if (!hitRect(tx, ty, ox, oy, ow, oh) || hitRect(tx, ty, ox + ow - 130, oy + 4, 118, 54)) {
         modalMode = UI_NONE;
-        return true;
-    }
-    if (hitRect(tx, ty, ox + ow - 552, oy + 4, 130, 54)) {
-        scene->clearAllEvents();
-        showToast("全イベントをクリアしました");
-        if (!debugKeepOpen) modalMode = UI_NONE;
-        return true;
-    }
-    if (hitRect(tx, ty, ox + ow - 422, oy + 4, 142, 54)) {
-        timeWifi->clearDebugTime();
-        settings->seasonOverride = SEASON_AUTO;
-        settings->save();
-        RealWeatherData rw = timeWifi->getWeatherData();
-        scene->restoreNormalState(rw.valid && settings->realWeatherEnabled, rw.weather, rw.windSpeedKmh, rw.temperatureC);
-        showToast("通常モード (実時刻・現実の天気・自動季節) に戻しました", 2.4f);
-        if (!debugKeepOpen) modalMode = UI_NONE;
-        return true;
-    }
-    if (hitRect(tx, ty, ox + ow - 280, oy + 4, 156, 54)) {
-        debugKeepOpen = !debugKeepOpen;
         return true;
     }
 
@@ -2292,6 +2265,8 @@ bool UiManager::handleSettingsTouch(int tx, int ty, bool isDragging) {
 
     // Outside modal or Save & Close button at bottom of Left Rail (generous padding!)
     if (!hitRect(tx, ty, ox, oy, ow, oh) || hitRect(tx, ty, navX + 6, navY + navH - 76, navW - 12, 70)) {
+        wifiCardExpanded = false;
+        wifiClearConfirmUntilMs = 0;
         settings->save();
         timeWifi->applyTimezone();
         settingsChanged = true;
@@ -2304,6 +2279,7 @@ bool UiManager::handleSettingsTouch(int tx, int ty, bool isDragging) {
     for (int i = 0; i < 5; ++i) {
         int iy = navY + 66 + i * 74;
         if (hitRect(tx, ty, navX, iy, navW, 74)) {
+            wifiCardExpanded = false;
             wifiClearConfirmUntilMs = 0;
             settingsTab = (SettingsTab)i;
             if (settingsTab == TAB_WIFI && timeWifi->getScannedNetworks().empty() && !timeWifi->isBusy()) {
@@ -2343,33 +2319,27 @@ bool UiManager::handleSettingsTouch(int tx, int ty, bool isDragging) {
             return true;
         }
     } else if (settingsTab == TAB_WEATHER) {
-        // 5-way Season Segmented Bar (generous full-card height hitbox so fingers never miss!)
-        if (hitRect(tx, ty, cx + 8, cy + 48, cw - 16, 92)) {
-            int seg = constrain((tx - (cx + 16)) * 5 / (cw - 32), 0, 4);
-            settings->seasonOverride = (uint8_t)seg;
-            return true;
-        }
-        int y2 = cy + 162, halfW = (cw - 44) / 2;
+        int halfW = (cw - 44) / 2;
         // Toggle: Real-time weather
-        if (hitRect(tx, ty, cx + 8, y2 + 50, halfW + 14, 88)) {
+        if (hitRect(tx, ty, cx + 8, cy + 54, halfW + 14, 92)) {
             settings->realWeatherEnabled = !settings->realWeatherEnabled;
             return true;
         }
-        // Location source (includes label row above segmented bar -> tall 88px hitbox!)
-        if (hitRect(tx, ty, cx + 22 + halfW, y2 + 50, halfW + 14, 88)) {
+        // Location source
+        if (hitRect(tx, ty, cx + 22 + halfW, cy + 54, halfW + 14, 92)) {
             int seg = constrain((tx - (cx + 28 + halfW)) * 2 / halfW, 0, 1);
             settings->useAutoLocation = (seg == 0);
             return true;
         }
-        // Weather interval (includes label row above -> tall 94px hitbox!)
-        if (hitRect(tx, ty, cx + 8, y2 + 142, halfW + 14, 98)) {
+        // Weather interval
+        if (hitRect(tx, ty, cx + 8, cy + 162, halfW + 14, 108)) {
             int seg = constrain((tx - (cx + 16)) * 3 / halfW, 0, 2);
             static const uint16_t WVALS[3] = { 15, 30, 60 };
             settings->weatherIntervalMin = WVALS[seg];
             return true;
         }
-        // NTP auto-sync interval (includes label row above -> tall 94px hitbox!)
-        if (hitRect(tx, ty, cx + 22 + halfW, y2 + 142, halfW + 14, 98)) {
+        // NTP auto-sync interval
+        if (hitRect(tx, ty, cx + 22 + halfW, cy + 162, halfW + 14, 108)) {
             int seg = constrain((tx - (cx + 28 + halfW)) * 4 / halfW, 0, 3);
             if (seg == 0) settings->autoNtpSync = false;
             else {
@@ -2379,14 +2349,14 @@ bool UiManager::handleSettingsTouch(int tx, int ty, bool isDragging) {
             }
             return true;
         }
-        int y3 = cy + 428;
-        if (hitRect(tx, ty, cx + 8, y3 + 102, halfW + 14, 82)) {
+        int y2 = cy + 306;
+        if (hitRect(tx, ty, cx + 8, y2 + 116, halfW + 14, 88)) {
             settings->save();
             if (timeWifi->requestTimeOnly()) showToast("NTP時刻の同期を開始しました");
             else showToast("「Wi-Fi接続」からネットワークを設定してください");
             return true;
         }
-        if (hitRect(tx, ty, cx + 22 + halfW, y3 + 102, halfW + 14, 82)) {
+        if (hitRect(tx, ty, cx + 22 + halfW, y2 + 116, halfW + 14, 88)) {
             settings->save();
             if (timeWifi->requestWeatherOnly()) showToast("現在地の天気同期を開始しました");
             else showToast("「Wi-Fi接続」からネットワークを設定してください");
@@ -2456,41 +2426,54 @@ bool UiManager::handleSettingsTouch(int tx, int ty, bool isDragging) {
             return true;
         }
     } else if (settingsTab == TAB_WIFI) {
-        // Manual SSID / PASS / 2-step guarded Clear in top card (generous hitboxes!)
-        if (hitRect(tx, ty, cx + cw - 314, cy + 58, 98, 74)) {
-            wifiClearConfirmUntilMs = 0;
-            openKeyboard("Wi-Fi SSIDを入力", settings->wifiSsid, false, false);
-            return true;
-        }
-        if (hitRect(tx, ty, cx + cw - 214, cy + 58, 98, 74)) {
-            wifiClearConfirmUntilMs = 0;
-            openKeyboard("パスワード入力 → 接続: " + settings->wifiSsid, settings->wifiPass, true, settings->wifiSsid.length() > 0);
-            return true;
-        }
-        if (hitRect(tx, ty, cx + cw - 114, cy + 58, 102, 74)) {
-            if (settings->wifiSsid.length() == 0 && settings->wifiPass.length() == 0) {
-                showToast("Wi-Fi情報はすでに未設定です", 1.5f);
+        int card1H = wifiCardExpanded ? 208 : 146;
+        // Expanded action buttons (ONLY active after tapping the connected/saved SSID header!)
+        if (wifiCardExpanded && hitRect(tx, ty, cx + 8, cy + 132, cw - 16, 68)) {
+            int bw = (cw - 56) / 3;
+            if (tx < cx + 22 + bw) {
                 wifiClearConfirmUntilMs = 0;
+                wifiCardExpanded = false;
+                openKeyboard("Wi-Fi SSIDを入力", settings->wifiSsid, false, false);
+                return true;
+            } else if (tx < cx + 34 + 2 * bw) {
+                wifiClearConfirmUntilMs = 0;
+                wifiCardExpanded = false;
+                openKeyboard("パスワード入力 → 接続: " + settings->wifiSsid, settings->wifiPass, true, settings->wifiSsid.length() > 0);
+                return true;
+            } else {
+                if (settings->wifiSsid.length() == 0 && settings->wifiPass.length() == 0) {
+                    showToast("Wi-Fi情報はすでに未設定です", 1.5f);
+                    wifiClearConfirmUntilMs = 0;
+                    wifiCardExpanded = false;
+                    return true;
+                }
+                uint32_t nowMs = millis();
+                if (wifiClearConfirmUntilMs != 0 && nowMs < wifiClearConfirmUntilMs) {
+                    wifiClearConfirmUntilMs = 0;
+                    wifiCardExpanded = false;
+                    settings->wifiSsid = "";
+                    settings->wifiPass = "";
+                    settings->wifiEverConnected = false;
+                    settings->lastWifiIp = "";
+                    settings->save();
+                    showToast("Wi-Fi接続情報を削除しました", 2.0f);
+                } else {
+                    wifiClearConfirmUntilMs = nowMs + 4000UL;
+                    showToast("もう一度「本当に削除?」を押すと削除します", 3.5f);
+                }
                 return true;
             }
-            uint32_t nowMs = millis();
-            if (wifiClearConfirmUntilMs != 0 && nowMs < wifiClearConfirmUntilMs) {
-                wifiClearConfirmUntilMs = 0;
-                settings->wifiSsid = "";
-                settings->wifiPass = "";
-                settings->wifiEverConnected = false;
-                settings->lastWifiIp = "";
-                settings->save();
-                showToast("Wi-Fi接続情報をクリアしました", 2.0f);
-            } else {
-                wifiClearConfirmUntilMs = nowMs + 4000UL;
-                showToast("もう一度「本当に削除?」を押すとWi-Fi情報を削除します", 3.5f);
-            }
+        }
+        // Tapping the connected/saved SSID card toggles the SSID / PASS / Delete buttons!
+        if (hitRect(tx, ty, cx, cy, cw, wifiCardExpanded ? 132 : card1H)) {
+            wifiClearConfirmUntilMs = 0;
+            wifiCardExpanded = !wifiCardExpanded;
             return true;
         }
         wifiClearConfirmUntilMs = 0;
         // Rescan button (generous top-right tap zone!)
-        int y2 = cy + 162;
+        int y2 = cy + card1H + 16;
+        int listH = 622 - (card1H + 16);
         if (hitRect(tx, ty, cx + cw - 200, y2 - 2, 192, 54)) {
             wifiScrollOffset = 0;
             if (timeWifi->requestWifiScan()) showToast("周囲のWi-Fiをスキャン中...");
@@ -2498,13 +2481,14 @@ bool UiManager::handleSettingsTouch(int tx, int ty, bool isDragging) {
         }
         // Network rows (zero vertical gap!)
         auto nets = timeWifi->getScannedNetworks();
-        const int perPage = 6;
+        const int perPage = wifiCardExpanded ? 5 : 6;
         int total = (int)nets.size();
         int maxShow = min(perPage, max(0, total - wifiScrollOffset));
         for (int i = 0; i < maxShow; ++i) {
             int idx = i + wifiScrollOffset;
             int ny = y2 + 54 + i * 56;
             if (hitRect(tx, ty, cx + 10, ny, cw - 20, 56)) {
+                wifiCardExpanded = false;
                 bool sameSsid = (settings->wifiSsid == nets[idx].ssid);
                 settings->wifiSsid = nets[idx].ssid;
                 if (nets[idx].secure) {
@@ -2520,7 +2504,7 @@ bool UiManager::handleSettingsTouch(int tx, int ty, bool isDragging) {
             }
         }
         if (total > perPage) {
-            int navY = y2 + 394;
+            int navY = y2 + listH - 64;
             if (hitRect(tx, ty, cx + 8, navY, 160, 60) && wifiScrollOffset > 0) {
                 wifiScrollOffset = max(0, wifiScrollOffset - perPage);
                 return true;
