@@ -990,6 +990,8 @@ private:
     void drawDuckPrankPropsOnly(uint16_t* fb);
     bool isPointInPondWater(float wx, float wy) const;
     void drawShallowWaterOverlay(uint16_t* fb, float wx, float wy, float halfW);
+    void getCastShadowParams(float& outAlpha, float& outDxPerH, float& outDyPerH) const;
+    void drawGroundCastShadow(uint16_t* fb, float baseX, float baseY, float baseRx, float baseRy, float heightPx, float alphaMul = 1.0f);
     void spawnPondRipple(float x, float y, float maxR = 16.0f, float maxAge = 2.4f);
     void drawCarAndVisitors(uint16_t* fb, bool isNight);
     void drawSingleCar(uint16_t* fb, bool isNight, bool isVisitorCar);

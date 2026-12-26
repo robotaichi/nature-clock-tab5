@@ -116,6 +116,71 @@ void NatureScene::drawShallowWaterOverlay(uint16_t* fb, float wx, float wy, floa
                   wx + halfW * (1.25f * pulse), wy - 0.6f * S, ringC, 0.52f, fmaxf(1.0f, 1.2f * S));
 }
 
+// =========================================================================
+// PHYSICALLY ACCURATE SUN / MOON CAST-SHADOW ENGINE
+// - ZERO cast shadows in Cloudy, Partly Cloudy, Drizzle, Rain, Snow, Fog, Storm or New Moon!
+// - Real-world shadow direction & length driven by live Sun (day) & Moon (clear moonlit night) elevation & azimuth!
+// =========================================================================
+void NatureScene::getCastShadowParams(float& outAlpha, float& outDxPerH, float& outDyPerH) const {
+    float cloudOccl = fmaxf(cloudyBlend * 1.15f, fmaxf(rainSkyBlend * 1.45f, fmaxf(snowSkyBlend * 1.35f, stormSkyBlend * 1.6f)));
+    float celVis = (weather == WEATHER_PARTLY_CLOUDY || cloudyBlend > 0.42f)
+                       ? 0.0f
+                       : constrain(1.0f - fmaxf(cloudOccl, fogBlend * 0.90f), 0.0f, 1.0f);
+    if (celVis <= 0.08f) {
+        outAlpha = 0.0f; outDxPerH = 0.0f; outDyPerH = 0.0f;
+        return;
+    }
+
+    float sunX = 0, sunY = 0, moonX = 0, moonY = 0;
+    bool sunUp = false, moonUp = false;
+    getCelestialPosition(currentHourFloat, 0.7f, 0.0f, sunX, sunY, sunUp);
+    getCelestialPosition(currentHourFloat, 0.7f, 12.0f, moonX, moonY, moonUp);
+    float R = fmaxf(1.0f, (float)min(W, H) * 0.70f);
+
+    if (sunUp) {
+        float eclipseDark = 0.0f;
+        if (eclipse.active && !eclipse.isLunar) {
+            float dTot = fabsf(eclipse.progress - 0.50f);
+            eclipseDark = constrain(1.0f - dTot / 0.16f, 0.0f, 1.0f);
+        }
+        float elev = constrain((H * 0.80f - sunY) / R, 0.08f, 1.0f);
+        float rawDx = (W * 0.5f - sunX) / R; // Sun Left (morning) -> +dx (shadow right); Sun Right (evening) -> -dx (shadow left)!
+        outDxPerH = constrain(rawDx / (0.34f + elev * 0.88f), -2.25f, 2.25f);
+        outDyPerH = 0.08f + 0.14f * (1.0f - elev);
+        outAlpha  = 0.42f * celVis * (0.38f + 0.62f * sqrtf(elev)) * (1.0f - eclipseDark * 0.92f);
+        return;
+    }
+
+    float moonIllum = (eclipse.active && eclipse.isLunar) ? 0.12f : (0.5f * (1.0f - cosf(moonPhase * 6.2831853f)));
+    if (moonUp && moonIllum > 0.18f) {
+        float elev = constrain((H * 0.80f - moonY) / R, 0.08f, 1.0f);
+        float rawDx = (W * 0.5f - moonX) / R;
+        outDxPerH = constrain(rawDx / (0.36f + elev * 0.88f), -2.0f, 2.0f);
+        outDyPerH = 0.08f + 0.12f * (1.0f - elev);
+        outAlpha  = 0.24f * celVis * moonIllum * (0.38f + 0.62f * sqrtf(elev));
+        return;
+    }
+
+    outAlpha = 0.0f; outDxPerH = 0.0f; outDyPerH = 0.0f;
+}
+
+void NatureScene::drawGroundCastShadow(uint16_t* fb, float baseX, float baseY, float baseRx, float baseRy, float heightPx, float alphaMul) {
+    float sa, dxH, dyH;
+    getCastShadowParams(sa, dxH, dyH);
+    sa *= alphaMul;
+    if (sa <= 0.015f) return;
+
+    float sx = dxH * heightPx;
+    float sy = dyH * heightPx;
+    float shCx = baseX + sx * 0.50f;
+    float shCy = baseY + 0.8f * S + sy * 0.50f;
+    float shRx = baseRx + fabsf(sx) * 0.52f;
+    float shRy = fmaxf(baseRy, baseRy * 0.85f + fabsf(sy) * 0.32f);
+    float tilt = (fabsf(sx) > 2.0f * S) ? constrain(atan2f(sy, sx) * 0.45f, -0.22f, 0.22f) : 0.0f;
+    uint16_t shCol = lerp565(rgb565(12, 22, 16), rgb565(6, 12, 22), nightBlend * 0.70f);
+    fillEllipseRot(fb, W, H, shCx, shCy, shRx, shRy, tilt, shCol, constrain(sa, 0.0f, 0.48f));
+}
+
 static HouseDecorType resolveCalendarDecor(int month, int day, SeasonType season) {
     if ((month == 12 && day >= 28) || (month == 1 && day <= 7)) return DECOR_NEWYEAR_KADOMATSU;
     if (month == 12 && day >= 1 && day <= 26)                   return DECOR_CHRISTMAS;
@@ -2367,23 +2432,102 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
         drawLineBlend(fb, W, H, rxp - rSpan, ryp + flap, rxp, ryp, bc, 0.30f, fmaxf(1.0f, 1.4f * S));
         drawLineBlend(fb, W, H, rxp, ryp, rxp + rSpan, ryp + flap, bc, 0.30f, fmaxf(1.0f, 1.4f * S));
     }
+    // Realistic upside-down wave-rippled Airplanes (swept wings, downward vertical tail fin, contrail & night nav-light shimmer!)
+    auto drawPlaneReflection = [&](float ax, float ay, int8_t dir, bool hasTrail, bool isNPlane) {
+        if (ax < cx - rx * 1.05f || ax > cx + rx * 1.05f) return;
+        float altFrac = constrain((H * 0.66f - ay) / fmaxf(1.0f, H * 0.62f), 0.0f, 1.0f);
+        float rxp = ax;
+        float ryp = cy - ry * 0.48f + altFrac * ry * 0.98f;
+        if (!inWater(rxp, ryp)) return;
+        float d = (float)dir;
+        float w1 = fastSin(wp * 1.35f + ryp * 0.14f) * 2.2f * S;
+        float w2 = fastSin(wp * 1.35f + (ryp + 3.5f * S) * 0.14f + 0.9f) * 2.6f * S;
+        float w3 = fastSin(wp * 1.35f + (ryp - 3.0f * S) * 0.14f - 0.8f) * 2.0f * S;
+        // Soft reflected contrail ribbon behind plane
+        if (hasTrail) {
+            for (int k = 1; k <= 5; ++k) {
+                float tx = rxp - d * (16.0f + k * 14.0f) * S + fastSin(wp * 1.1f + k * 0.9f) * 2.2f * S;
+                float ty = ryp + fastSin(wp * 0.8f + k) * 0.8f * S;
+                if (inWater(tx, ty)) {
+                    fillEllipseRot(fb, W, H, tx, ty, (8.0f + k * 1.4f) * S, (1.6f + k * 0.25f) * S, 0.0f, refLite, 0.16f * (1.0f - k * 0.14f));
+                }
+            }
+        }
+        uint16_t fuseC = isNPlane ? lerp565(deepWater, rgb565(132, 148, 174), 0.46f)
+                                  : lerp565(midWater, rgb565(238, 246, 255), 0.56f);
+        uint16_t wingC = lerp565(deepWater, fuseC, 0.72f);
+        // Rippled inverted fuselage (2 slightly wave-sheared horizontal bands for liquid reflection look!)
+        fillEllipseRot(fb, W, H, rxp + w1, ryp, 15.5f * S, 2.3f * S, 0.0f, fuseC, 0.34f);
+        fillEllipseRot(fb, W, H, rxp + w1 * 0.6f, ryp + 1.4f * S, 11.0f * S, 1.4f * S, 0.0f, refDark, 0.22f);
+        // Swept delta wings (far wing above, near wing below in mirror image!)
+        float w1x[3] = { rxp + d * 4.5f * S + w3, rxp - d * 6.5f * S + w3, rxp - d * 1.5f * S + w1 };
+        float w1y[3] = { ryp - 0.8f * S, ryp - 7.8f * S, ryp - 0.8f * S };
+        if (inWater(w1x[1], w1y[1])) fillPolygonBlend(fb, W, H, w1x, w1y, 3, wingC, 0.26f);
+        float w2x[3] = { rxp + d * 4.5f * S + w2, rxp - d * 6.5f * S + w2, rxp - d * 1.5f * S + w1 };
+        float w2y[3] = { ryp + 1.0f * S, ryp + 7.6f * S, ryp + 1.0f * S };
+        if (inWater(w2x[1], w2y[1])) fillPolygonBlend(fb, W, H, w2x, w2y, 3, wingC, 0.26f);
+        // Upside-down vertical tail fin pointing DOWNWARD in the reflection!
+        float tx[3] = { rxp - d * 10.0f * S + w2, rxp - d * 15.5f * S + w2, rxp - d * 14.2f * S + w1 };
+        float ty[3] = { ryp + 1.0f * S, ryp + 6.8f * S, ryp + 1.0f * S };
+        if (inWater(tx[1], ty[1])) fillPolygonBlend(fb, W, H, tx, ty, 3, fuseC, 0.30f);
+        // Nighttime shimmering navigation lights reflected across water ripples!
+        if (isNPlane || isNight || nightBlend > 0.35f) {
+            fillGlowAdd(fb, W, H, rxp + d * 12.0f * S + w1, ryp, 5.5f * S, 255, 240, 180, 0.28f);
+            fillCircleBlend(fb, W, H, rxp - d * 3.0f * S + w2, ryp + 4.8f * S, 1.5f * S, rgb565(255, 92, 92), 0.42f);
+        }
+    };
     for (const auto& a : airplanes) {
-        if (!a.alive || a.x < cx - rx * 0.95f || a.x > cx + rx * 0.95f) continue;
-        float altFrac = constrain((H * 0.65f - a.y) / fmaxf(1.0f, H * 0.62f), 0.0f, 1.0f);
-        float rxp = a.x + fastSin(wp * 0.75f) * 2.2f * S;
-        float ryp = cy - ry * 0.50f + altFrac * ry * 1.05f;
-        if (!inWater(rxp, ryp)) continue;
-        drawLineBlend(fb, W, H, rxp - 12.0f * S, ryp, rxp + 12.0f * S, ryp, refLite, 0.34f, fmaxf(1.5f, 2.2f * S));
-        drawLineBlend(fb, W, H, rxp - 2.0f * S, ryp - 4.5f * S, rxp + 2.0f * S, ryp + 4.5f * S, refLite, 0.28f, fmaxf(1.2f, 1.8f * S));
+        if (a.alive) drawPlaneReflection(a.x, a.y, a.direction, a.hasContrail, a.isNightPlane);
     }
+    for (const auto& c : skywritings) {
+        if (c.alive) drawPlaneReflection(c.px, c.py, 1, true, isNight);
+    }
+
+    // Realistic upside-down wave-rippled Helicopters (true livery color tint, inverted tail boom/fin, skids ABOVE & high-RPM rotor blur BELOW, plus red strobe & searchlight shimmer!)
+    static const uint16_t HR_BODY[3] = { rgb565(222, 54, 48), rgb565(48, 124, 212), rgb565(56, 134, 72) };
     for (const auto& h : helicopters) {
-        if (!h.alive || h.x < cx - rx * 0.95f || h.x > cx + rx * 0.95f) continue;
-        float altFrac = constrain((H * 0.65f - h.y) / fmaxf(1.0f, H * 0.62f), 0.0f, 1.0f);
-        float rxp = h.x + fastSin(wp * 0.80f) * 2.0f * S;
-        float ryp = cy - ry * 0.50f + altFrac * ry * 1.05f;
+        if (!h.alive || h.x < cx - rx * 1.05f || h.x > cx + rx * 1.05f) continue;
+        float altFrac = constrain((H * 0.66f - h.y) / fmaxf(1.0f, H * 0.62f), 0.0f, 1.0f);
+        float rxp = h.x;
+        float ryp = cy - ry * 0.46f + altFrac * ry * 0.94f;
         if (!inWater(rxp, ryp)) continue;
-        fillEllipseRot(fb, W, H, rxp, ryp, 11.0f * S, 4.2f * S, 0.0f, refDark, 0.30f);
-        drawLineBlend(fb, W, H, rxp - 18.0f * S, ryp + 4.5f * S, rxp + 18.0f * S, ryp + 4.5f * S, refLite, 0.24f, fmaxf(1.0f, 1.4f * S));
+        float d = (float)h.direction;
+        float s = 0.96f * S;
+        float wTop = fastSin(wp * 1.45f + (ryp - 4.0f * s) * 0.16f) * 2.0f * S;
+        float wMid = fastSin(wp * 1.45f + ryp * 0.16f + 0.7f) * 2.4f * S;
+        float wBot = fastSin(wp * 1.45f + (ryp + 6.5f * s) * 0.16f + 1.5f) * 2.8f * S;
+        uint16_t hCol = lerp565(deepWater, HR_BODY[h.colorIdx % 3], isNight ? 0.30f : 0.46f);
+        uint16_t rDisc = lerp565(midWater, rgb565(226, 236, 248), 0.45f);
+        // 1. Inverted landing skids reflected ABOVE the cabin!
+        drawLineBlend(fb, W, H, rxp - 9.0f * s + wTop, ryp - 7.5f * s, rxp + 10.0f * s + wTop, ryp - 7.5f * s, refDark, 0.24f, fmaxf(1.0f, 1.2f * s));
+        // 2. Inverted tail boom + downward tail fin + faint tail rotor blur ring!
+        float tailX = rxp - d * 26.0f * s + wMid;
+        float tailY = ryp + 2.0f * s;
+        if (inWater(tailX, tailY)) {
+            drawLineBlend(fb, W, H, rxp - d * 8.0f * s + wMid, ryp, tailX, tailY, hCol, 0.30f, fmaxf(1.6f, 2.4f * s));
+            float tfx[3] = { tailX + d * 4.0f * s, tailX - d * 2.0f * s, tailX };
+            float tfy[3] = { tailY, tailY + 7.2f * s, tailY - 1.5f * s };
+            fillPolygonBlend(fb, W, H, tfx, tfy, 3, hCol, 0.28f);
+            fillCircleBlend(fb, W, H, tailX - d * 1.0f * s, tailY + 3.0f * s, 3.8f * s, rDisc, 0.18f);
+        }
+        // 3. Inverted cabin fuselage (sliced softly across 2 horizontal water ripples!)
+        fillEllipseRot(fb, W, H, rxp + d * 1.2f * s + wMid, ryp, 12.6f * s, 5.4f * s, -0.06f * d, hCol, 0.34f);
+        fillEllipseRot(fb, W, H, rxp + d * 6.8f * s + wMid, ryp + 1.0f * s, 4.8f * s, 2.8f * s, 0.0f, rDisc, 0.26f);
+        // 4. Upside-down rotor mast + high-RPM translucent main-rotor motion-blur disc reflected BELOW!
+        float hubX = rxp - d * 0.5f * s + wBot;
+        float hubY = ryp + 8.6f * s;
+        if (inWater(hubX, hubY)) {
+            drawLineBlend(fb, W, H, rxp + wMid, ryp + 4.5f * s, hubX, hubY, refDark, 0.24f, fmaxf(1.1f, 1.5f * s));
+            fillEllipseRot(fb, W, H, hubX, hubY, 26.5f * s, 2.4f * s, -0.06f * d, rDisc, 0.24f);
+            fillEllipseRot(fb, W, H, hubX + wMid * 0.5f, hubY + 1.0f * s, 19.0f * s, 1.5f * s, -0.06f * d, refDark, 0.16f);
+        }
+        // 5. Shimmering reflected anti-collision red strobe & night nose searchlight!
+        if (sinf(h.blinkPhase) > 0.45f && inWater(tailX, tailY + 6.5f * s)) {
+            fillGlowAdd(fb, W, H, tailX - d * 1.2f * s, tailY + 6.5f * s, 6.5f * s, 255, 68, 68, 0.42f);
+        }
+        if ((h.isNightHeli || nightBlend > 0.35f) && inWater(rxp + d * 16.0f * s, ryp - 2.5f * s)) {
+            fillGlowAdd(fb, W, H, rxp + d * 16.0f * s + wTop, ryp - 2.5f * s, 14.0f * s, 255, 244, 192, 0.26f);
+        }
     }
 
     // 3. Bank stones & skipping pebbles first, then underwater Koi, then true Y-sorted Ducks <-> Central Pond Boulder!
@@ -3035,6 +3179,8 @@ void NatureScene::drawDoghouseOnly(uint16_t* fb) {
     uint16_t roofC = lerp565(rgb565(182, 64, 54), rgb565(70, 28, 30), nightBlend * 0.72f);
     uint16_t darkC = rgb565(24, 19, 16);
     int dw = max(18, (int)(20.8f * hs)), dh = max(14, (int)(15.2f * hs));
+    // Sun/Moon directional cast shadow ONLY when direct sun/moonlight is visible (ZERO in cloudy/rainy!)
+    drawGroundCastShadow(fb, hx, hy, 10.5f * hs, 2.6f * hs, 20.0f * hs, 0.85f);
     fillRectBlend(fb, W, H, (int)(hx - dw * 0.5f), (int)(hy - dh), dw, dh, wallC, 255);
     // Subtle wood plank shadow on side
     fillRectBlend(fb, W, H, (int)(hx + dw * 0.26f), (int)(hy - dh), max(2, dw / 4), dh, shadeW, 180);
@@ -3096,8 +3242,8 @@ void NatureScene::drawPetDogOnly(uint16_t* fb) {
     bool isLying   = (d.state == 1 && d.posture == 2 && d.walkBlend < 0.2f);
     float wag = sinf(d.tailPhase) * 2.4f * ds;
 
-    // Ground shadow
-    fillEllipseRot(fb, W, H, d.x, d.y + 1.0f * ds, (isSitting ? 7.2f : 9.2f) * ds, 2.2f * ds, 0.0f, rgb565(12, 22, 14), 0.34f);
+    // Sun/Moon directional ground cast shadow (vanishes completely when overcast/rainy!)
+    drawGroundCastShadow(fb, d.x, d.y, (isSitting ? 6.5f : 8.5f) * ds, 2.0f * ds, 14.0f * ds, 0.88f);
 
     float headX = d.x + dir * 8.2f * ds;
     float headY = by - 13.0f * ds;
@@ -3191,7 +3337,7 @@ void NatureScene::drawPetCatOnly(uint16_t* fb) {
         float tw = sinf(c.tailPhase) * 2.4f * cs;
 
         if (!inShallowWater) {
-            fillEllipseRot(fb, W, H, c.x, c.y + 0.8f * cs, (isSitting ? 5.8f : 7.0f) * cs, 1.8f * cs, 0.0f, rgb565(12, 22, 14), 0.30f);
+            drawGroundCastShadow(fb, c.x, c.y, (isSitting ? 5.2f : 6.4f) * cs, 1.6f * cs, 11.0f * cs, 0.84f);
         }
 
         float headX, headY;
@@ -3284,8 +3430,8 @@ void NatureScene::drawSingleCar(uint16_t* fb, bool isNight, bool isVisitorCar) {
             }
         }
 
-        // 1. Soft ground shadow
-        fillEllipseRot(fb, W, H, cx, cy + 1.2f * cs, 27.0f * cs * sx, 4.2f * cs, yaw * 0.35f, rgb565(12, 20, 14), 0.42f);
+        // 1. Real Sun/Moon directional cast shadow (vanishes completely in cloudy/rainy weather!)
+        drawGroundCastShadow(fb, cx, cy, 25.0f * cs * sx, 4.0f * cs, 21.0f * cs, 1.0f);
 
         // 2. Lower chassis body (shifted gently with steering yaw!)
         int bw = max(12, (int)(48.0f * cs * sx));
@@ -3454,7 +3600,7 @@ void NatureScene::drawSingleCarVisitor(uint16_t* fb, int v) {
                     : lerp565(rgb565(214, 118, 146), rgb565(84, 48, 62), nightBlend * 0.65f));
     uint16_t skinC = lerp565(rgb565(250, 212, 182), rgb565(128, 108, 98), nightBlend * 0.65f);
     uint16_t pantC = rgb565(46, 52, 66);
-    fillEllipseRot(fb, W, H, vx, vy + 0.8f * vs, 4.2f * vs, 1.2f * vs, 0.0f, rgb565(12, 22, 14), 0.30f);
+    drawGroundCastShadow(fb, vx, vy, 3.8f * vs, 1.1f * vs, 20.0f * vs, 0.85f);
     drawLineBlend(fb, W, H, vx - 1.0f * vs, vy - 8.0f * vs, vx - 1.0f * vs - st, vy, pantC, 1.0f, fmaxf(1.5f, 2.0f * vs));
     drawLineBlend(fb, W, H, vx + 1.0f * vs, vy - 8.0f * vs, vx + 1.0f * vs + st, vy, pantC, 1.0f, fmaxf(1.5f, 2.0f * vs));
     fillRectBlend(fb, W, H, (int)(vx - 2.8f * vs), (int)(vy - 16.0f * vs), max(4, (int)(5.6f * vs)), max(6, (int)(8.5f * vs)), coatC, 255);

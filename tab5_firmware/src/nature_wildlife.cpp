@@ -921,6 +921,13 @@ void NatureScene::drawNewGroundAnimal(uint16_t* fb, const GroundAnimalEnt& a) {
     auto tx = [&](float lx) { return ox + lx * dir; };
     auto ty = [&](float ly) { return bodyY + ly; };
 
+    // Real Sun/Moon directional cast shadow for wild ground animals (vanishes completely in cloudy/rainy!)
+    if (!inWater) {
+        float hEst = (a.type == ANIMAL_HORSE || a.type == ANIMAL_BEAR) ? (26.0f * s) : (15.0f * s);
+        float wEst = (a.type == ANIMAL_HORSE || a.type == ANIMAL_BEAR) ? (13.0f * s) : (8.5f * s);
+        drawGroundCastShadow(fb, a.x, a.y, wEst, 2.2f * s, hEst, 0.82f);
+    }
+
     auto drawLeg = [&](float hipLx, float hipLy, float legLen, float phase, bool isFront, uint16_t col, float thick) {
         float swing = sinf(a.animTime + phase) * 0.48f * wb;
         float lift  = fmaxf(0.0f, cosf(a.animTime + phase)) * 0.28f * wb;
@@ -1443,6 +1450,11 @@ void NatureScene::drawSnowman(uint16_t* fb) {
     static const uint16_t SCARF_COLS[3] = { rgb565(222, 54, 58), rgb565(52, 132, 214), rgb565(56, 174, 106) };
     uint16_t scarfCol = lerp565(SCARF_COLS[snowman.scarfColorIdx % 3], rgb565(42, 36, 48), nightBlend * 0.55f);
 
+    // Real Sun/Moon directional cast shadow for Snowman (scales down as snowman melts, vanishes in cloudy/snow!)
+    if (snowman.stage >= 3) {
+        drawGroundCastShadow(fb, x, y, 13.0f * s * rem, 3.2f * s * rem, 30.0f * s * rem, 0.86f);
+    }
+
     // STAGE 1 & 2: Physically rolling two separate snowballs, then lifting head snowball onto base!
     if (snowman.stage == 1 || snowman.stage == 2) {
         // Bottom snowball rolled by Parent (with subtle rotating snow-texture dimple so you SEE it rolling!)
@@ -1577,9 +1589,9 @@ void NatureScene::drawUfoAndAlien(uint16_t* fb) {
         uint16_t greyHi    = rgb565(228, 236, 242);
         uint16_t eyeBlk    = rgb565(10, 12, 16);
 
-        // Ground shadow when on meadow
+        // Real Sun/Moon directional cast shadow when on meadow
         if (ufo.phase == 3) {
-            fillEllipseRot(fb, W, H, ax, house.y + 1.0f * s, 5.5f * as, 1.6f * as, 0, rgb565(16, 28, 18), 0.35f * aa);
+            drawGroundCastShadow(fb, ax, house.y, 5.2f * as, 1.5f * as, 20.0f * as, aa);
         }
 
         // Slender, graceful long alien legs!

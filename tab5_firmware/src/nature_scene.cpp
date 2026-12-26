@@ -4465,6 +4465,21 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
     uint16_t frameCol   = lerp565(rgb565(116,  92,  80), rgb565( 34,  24,  18), nightBlend);
     uint16_t woodTrim   = lerp565(rgb565(136,  96,  72), rgb565( 46,  32,  24), nightBlend);
 
+    // 0. Real-world Sun/Moon directional cast shadow for the 2-story house (ZERO in cloudy/rainy!)
+    {
+        float sa, dxH, dyH;
+        getCastShadowParams(sa, dxH, dyH);
+        if (sa > 0.015f) {
+            float shH = 88.0f * s;
+            float sx = dxH * shH;
+            float sy = dyH * shH;
+            uint16_t shCol = lerp565(rgb565(12, 22, 16), rgb565(6, 12, 22), nightBlend * 0.70f);
+            float hx[4] = { x - 48.0f * s, x + 48.0f * s, x + 48.0f * s + sx, x - 48.0f * s + sx };
+            float hy[4] = { y, y, y + 6.0f * s + sy, y + 6.0f * s + sy };
+            fillPolygonBlend(fb, W, H, hx, hy, 4, shCol, constrain(sa * 0.82f, 0.0f, 0.36f));
+        }
+    }
+
     // 1. Sturdy brick chimney on 2nd-story right roof slope (Santa climbs down & up right here!)
     int chX = (int)(x + 17.5f * s), chY = (int)(y - 107.0f * s), chW = max(6, (int)(13 * s)), chH = max(8, (int)(28 * s));
     fillRectBlend(fb, W, H, chX, chY, chW, chH, chimneyCol, 255);
@@ -5321,6 +5336,24 @@ void NatureScene::drawSeasonalFestivalDecor(uint16_t* fb, bool isNight) {
 }
 
 void NatureScene::drawTree(uint16_t* fb) {
+    // 0. Real-world Sun/Moon directional tree trunk & canopy cast shadow (ZERO in cloudy/rainy!)
+    {
+        float sa, dxH, dyH;
+        getCastShadowParams(sa, dxH, dyH);
+        if (sa > 0.015f) {
+            float tx = W * 0.895f;
+            float ty = (float)treeBaseY;
+            float treeH = (float)max(40, treeBaseY - treeTopY);
+            float sx = dxH * treeH * 0.72f;
+            float sy = dyH * treeH * 0.72f;
+            uint16_t shCol = lerp565(rgb565(12, 22, 16), rgb565(6, 12, 22), nightBlend * 0.70f);
+            // Trunk shadow band + broad canopy shadow ellipse stretching cleanly away from Sun/Moon!
+            drawLineBlend(fb, W, H, tx, ty, tx + sx * 0.55f, ty + sy * 0.55f, shCol, constrain(sa * 0.72f, 0.0f, 0.34f), 11.0f * S);
+            fillEllipseRot(fb, W, H, tx + sx * 0.72f, ty + 3.0f * S + sy * 0.72f,
+                           (44.0f * S + fabsf(sx) * 0.36f), (12.0f * S + fabsf(sy) * 0.25f),
+                           constrain(atan2f(sy, sx) * 0.35f, -0.22f, 0.22f), shCol, constrain(sa * 0.82f, 0.0f, 0.36f));
+        }
+    }
     uint16_t trunkCol = lerp565(rgb565(93, 64, 55), rgb565(18, 18, 18), nightBlend);
 
     // 3-tone seasonal foliage palette (base, mid, highlight/crown)
@@ -5555,7 +5588,7 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
             float rx = house.taisoRadioX;
             float ry = house.y + 1.5f * S;
             float rs = S;
-            fillEllipseRot(fb, W, H, rx, ry + 0.8f * rs, 7.5f * rs, 1.8f * rs, 0.0f, rgb565(12, 22, 16), 0.38f);
+            drawGroundCastShadow(fb, rx, ry, 7.0f * rs, 1.8f * rs, 8.0f * rs, 0.85f);
             uint16_t antCol = lerp565(rgb565(216, 224, 234), rgb565(120, 130, 145), nightBlend * 0.6f);
             drawLineBlend(fb, W, H, rx + 3.5f * rs, ry - 7.5f * rs, rx + 8.5f * rs, ry - 16.5f * rs, antCol, 0.95f, fmaxf(1.0f, 1.1f * rs));
             fillCircleBlend(fb, W, H, rx + 8.5f * rs, ry - 16.5f * rs, fmaxf(0.9f, 1.1f * rs), antCol, 1.0f);
@@ -5723,10 +5756,14 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
             drawLineBlend(fb, W, H, px, py, cx, cy, ropeCol, frontPass ? 0.94f : 0.72f, thick);
             px = cx; py = cy;
         }
-        // Subtle moving rope shadow on meadow when sweeping low!
+        // Subtle moving rope shadow on meadow ONLY when direct Sun/Moon light is present!
         if (sinP > 0.25f) {
-            drawLineBlend(fb, W, H, x0 + 6 * S, groundY + 1.5f * S, x1 - 6 * S, groundY + 1.5f * S,
-                          rgb565(16, 28, 18), (sinP - 0.25f) * 0.35f, fmaxf(1.0f, 1.5f * S));
+            float sa, dxH, dyH;
+            getCastShadowParams(sa, dxH, dyH);
+            if (sa > 0.02f) {
+                drawLineBlend(fb, W, H, x0 + 6 * S + dxH * 4 * S, groundY + 1.5f * S, x1 - 6 * S + dxH * 4 * S, groundY + 1.5f * S,
+                              rgb565(16, 28, 18), (sinP - 0.25f) * sa, fmaxf(1.0f, 1.5f * S));
+            }
         }
     };
 
@@ -5799,8 +5836,8 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
         float legThick = fmaxf(1.6f, 2.3f * sc);
         float armThick = fmaxf(1.3f, 1.85f * sc);
 
-        // 1. Soft ground shadow
-        fillEllipseRot(fb, W, H, r.x, groundY + 0.6f * sc, 4.4f * sc, 1.3f * sc, 0.0f, rgb565(12, 22, 16), 0.35f);
+        // 1. Real Sun/Moon directional cast shadow (vanishes in cloudy/rainy, stretches with sun angle!)
+        drawGroundCastShadow(fb, r.x, groundY, 4.0f * sc, 1.2f * sc, 21.0f * sc, 0.90f);
 
         // 2. Far Leg (shaded behind body)
         auto drawHumanLeg = [&](float fx, float fy, uint16_t pantCol, bool isFar) {
@@ -6600,8 +6637,8 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
         float rx = house.taisoRadioX;
         float ry = house.y + 1.5f * S;
         float rs = S;
-        // Soft ground shadow
-        fillEllipseRot(fb, W, H, rx, ry + 0.8f * rs, 7.5f * rs, 1.8f * rs, 0.0f, rgb565(12, 22, 16), 0.38f);
+        // Soft Sun/Moon directional shadow for radio
+        drawGroundCastShadow(fb, rx, ry, 7.0f * rs, 1.8f * rs, 8.0f * rs, 0.85f);
         // Slanted silver telescopic antenna
         uint16_t antCol = lerp565(rgb565(216, 224, 234), rgb565(120, 130, 145), nightBlend * 0.6f);
         drawLineBlend(fb, W, H, rx + 3.5f * rs, ry - 7.5f * rs, rx + 8.5f * rs, ry - 16.5f * rs, antCol, 0.95f, fmaxf(1.0f, 1.1f * rs));
@@ -6955,6 +6992,11 @@ void NatureScene::drawGroundAnimal(uint16_t* fb, const GroundAnimalEnt& a) {
     auto tx = [&](float lx) { return ox + lx * dir; };
     auto ty = [&](float ly) { return bodyY + ly; };
     (void)bodyWidthMul;
+
+    // Real Sun/Moon directional cast shadow for wild animals (vanishes completely when cloudy/rainy!)
+    if (!inWater) {
+        drawGroundCastShadow(fb, a.x, a.y, 9.0f * s, 2.2f * s, 16.0f * s, 0.82f);
+    }
 
     // Articulated 2-segment leg anchored at fixed (hipX, hipY) on the body down to ground!
     auto drawLeg = [&](float hipLx, float hipLy, float legLen, float phase, bool isFront, uint16_t col, float thick) {
