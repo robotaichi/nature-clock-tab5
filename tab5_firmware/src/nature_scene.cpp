@@ -1368,6 +1368,18 @@ void NatureScene::clearAllEvents() {
     aurora.active = false;
     rainbow.active = false;
     eclipse.active = false;
+    heliLanding.active = false;
+    airship.alive = false;
+    witch.active = false;
+    fishing.active = false;
+    stoneSkip.active = false;
+    duckPrank.active = false;
+    otsukimi.active = false;
+    carEvent.mode = 0;
+    carEvent.subPhase = 0;
+    carEvent.familyCarParked = true;
+    for (int v = 0; v < 3; ++v) carEvent.visitorVisible[v] = false;
+    houseDecor.debugDecor = DECOR_NONE;
     resetSnowZones(0.0f);
 }
 
