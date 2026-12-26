@@ -4763,9 +4763,44 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
                         }
                     }
                 } else {
-                    uint8_t pR = (house.sil1FActivityR == 0) ? 4 : ((house.sil1FActivityR == 1) ? 3 : 1);
-                    if (memberRoom[STYLE_DAD] == 2)      drawRoomMember(wx, ww, fy, STYLE_DAD, 0.90f, false, -1.0f, pR, windOffset, 0.92f);
-                    else if (memberRoom[STYLE_MOM] == 2) drawRoomMember(wx, ww, fy, STYLE_MOM, 0.90f, false, -1.0f, 4,  windOffset, 0.92f);
+                    // 📺 1F Right Living Room: Cozy Sofa (left) + Flat-Screen TV on Wooden Stand (right)!
+                    bool tvOn = (memberRoom[STYLE_DAD] == 2 || memberRoom[STYLE_MOM] == 2 || memberRoom[STYLE_CHILD] == 2);
+                    uint16_t sofaCol   = lerp565(rgb565(178, 108, 76), rgb565(104, 64, 48), (glowOn ? 0.15f : nightBlend * 0.65f));
+                    uint16_t sofaShade = lerp565(rgb565(138, 78, 54),  rgb565(74, 42, 32),  (glowOn ? 0.15f : nightBlend * 0.65f));
+                    uint16_t standCol  = lerp565(rgb565(128, 86, 52),  rgb565(64, 44, 28),  (glowOn ? 0.15f : nightBlend * 0.65f));
+                    // 1. Cozy fabric sofa backrest & armrests (left side of room, facing RIGHT toward TV!)
+                    int sx = (int)(wx + ww * 0.08f), sw = max(6, (int)(ww * 0.42f));
+                    int sh = max(4, (int)(5.8f * s));
+                    fillRectBlend(fb, W, H, sx, (int)(fy - sh), max(2, (int)(2.4f * s)), sh, sofaShade, 245); // Backrest
+                    fillRectBlend(fb, W, H, sx, (int)(fy - max(2, (int)(3.0f * s))), sw, max(2, (int)(3.0f * s)), sofaCol, 248); // Seat cushion
+
+                    // 2. Family member seated relaxed on the sofa watching TV! (or doing room activity)
+                    if (memberRoom[STYLE_DAD] == 2) {
+                        drawIndoorPerson(wx + ww * 0.28f, fy - 0.6f * s, STYLE_DAD, 0.86f, false, 1.0f, 1, windOffset, 0.94f);
+                    } else if (memberRoom[STYLE_MOM] == 2) {
+                        drawIndoorPerson(wx + ww * 0.28f, fy - 0.6f * s, STYLE_MOM, 0.86f, false, 1.0f, 1, windOffset, 0.94f);
+                    } else if (memberRoom[STYLE_CHILD] == 2) {
+                        drawIndoorPerson(wx + ww * 0.28f, fy - 0.5f * s, STYLE_CHILD, 0.86f, false, 1.0f, 1, windOffset, 0.94f);
+                    }
+
+                    // 3. Wooden TV stand + Flat-screen TV on the right side!
+                    int tx = (int)(wx + ww * 0.68f), tw = max(5, (int)(ww * 0.26f));
+                    int standH = max(2, (int)(3.2f * s));
+                    fillRectBlend(fb, W, H, tx, (int)(fy - standH), tw, standH, standCol, 245);
+                    int tvH = max(4, (int)(5.4f * s));
+                    int tvY = (int)(fy - standH - tvH - 0.8f * s);
+                    fillRectBlend(fb, W, H, tx, tvY, tw, tvH, rgb565(24, 28, 34), 255); // Sleek black TV bezel
+                    if (tvOn) {
+                        // Gently flickering broadcast colors + subtle living-room TV glow toward the sofa!
+                        float tvCyc = fmodf(windOffset * 0.55f, 3.0f);
+                        uint16_t scrCol = (tvCyc < 1.0f) ? rgb565(132, 206, 255)
+                                        : ((tvCyc < 2.0f) ? rgb565(255, 214, 138) : rgb565(156, 238, 188));
+                        float flicker = 0.78f + 0.22f * fastSin(windOffset * 7.5f);
+                        fillRectBlend(fb, W, H, tx + 1, tvY + 1, max(2, tw - 2), max(2, tvH - 2), scrCol, (uint8_t)(235 * flicker));
+                        fillGlowAdd(fb, W, H, wx + ww * 0.56f, fy - 5.5f * s, 7.5f * s, 148, 210, 255, 0.22f * flicker);
+                    } else {
+                        fillRectBlend(fb, W, H, tx + 1, tvY + 1, max(2, tw - 2), max(2, tvH - 2), rgb565(46, 54, 66), 240);
+                    }
                 }
                 // Cute family Pet Cat curled up napping on the sunny 1F windowsill when indoors!
                 if (petCat.indoors && ((isLeftWin && petCat.indoorRoom == 1) || (!isLeftWin && petCat.indoorRoom == 2))) {
@@ -4799,9 +4834,15 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
                         if (memberRoom[STYLE_MOM] == 1)   drawRoomMember(wx, ww, fy, STYLE_MOM,   0.90f, true,  1.0f, house.sil1FActivityL == 0 ? 1 : 2, windOffset, 0.76f);
                         if (memberRoom[STYLE_CHILD] == 1) drawRoomMember(wx, ww, fy, STYLE_CHILD, 0.88f, true, -1.0f, 1, windOffset + 1.1f, 0.74f);
                     } else {
-                        uint8_t pR = (house.sil1FActivityR == 0) ? 4 : ((house.sil1FActivityR == 1) ? 3 : 1);
-                        if (memberRoom[STYLE_DAD] == 2)      drawRoomMember(wx, ww, fy, STYLE_DAD, 0.90f, true, -1.0f, pR, windOffset, 0.76f);
-                        else if (memberRoom[STYLE_MOM] == 2) drawRoomMember(wx, ww, fy, STYLE_MOM, 0.90f, true, -1.0f, 4,  windOffset, 0.76f);
+                        // Seated on sofa watching TV silhouette + faint flickering TV glow behind closed curtains!
+                        bool tvOnR = (memberRoom[STYLE_DAD] == 2 || memberRoom[STYLE_MOM] == 2 || memberRoom[STYLE_CHILD] == 2);
+                        if (tvOnR) {
+                            float flk = 0.75f + 0.25f * fastSin(windOffset * 7.5f);
+                            fillGlowAdd(fb, W, H, wx + ww * 0.74f, fy - 5.5f * s, 6.5f * s, 142, 204, 255, 0.24f * flk);
+                        }
+                        if (memberRoom[STYLE_DAD] == 2)        drawIndoorPerson(wx + ww * 0.28f, fy - 0.5f * s, STYLE_DAD,   0.86f, true, 1.0f, 1, windOffset, 0.76f);
+                        else if (memberRoom[STYLE_MOM] == 2)   drawIndoorPerson(wx + ww * 0.28f, fy - 0.5f * s, STYLE_MOM,   0.86f, true, 1.0f, 1, windOffset, 0.76f);
+                        else if (memberRoom[STYLE_CHILD] == 2) drawIndoorPerson(wx + ww * 0.28f, fy - 0.5f * s, STYLE_CHILD, 0.86f, true, 1.0f, 1, windOffset, 0.74f);
                     }
                 }
             }
