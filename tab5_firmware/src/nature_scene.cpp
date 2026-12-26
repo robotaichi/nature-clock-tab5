@@ -1813,6 +1813,12 @@ void NatureScene::checkRandomEvents() {
         if (!isSevereWeather() && frand() < (rainy ? 0.0035f : 0.0055f)) {
             spawnHelicopter();
         }
+        // RARE EVENT: Friendly Helicopter descends & lands on the meadow (Pilot greeting visit OR Family scenic ride!)
+        if (!heliLanding.active && heliLanding.cooldown <= 0.0f && !isWetWeather() && !isSevereWeather() &&
+            weather <= WEATHER_PARTLY_CLOUDY && hF >= 9.0f && hF <= 16.0f &&
+            carEvent.mode == 0 && house.residents.empty() && !santa.active && !ufo.active && frand() < 0.00018f) {
+            triggerHeliLanding(-1);
+        }
         // Ultra-rare lingering post-rain morning/afternoon sunbeam rainbow (real-world physics + high rarity!)
         if (!rainbow.active && canFormRealRainbow(false) && frand() < 0.00018f) {
             spawnRainbow();
@@ -7520,6 +7526,9 @@ void NatureScene::drawEntities(uint16_t* fb) {
     for (const auto& h : helicopters) {
         drawHelicopter(fb, h);
     }
+    if (heliLanding.active && heliLanding.y < H * 0.56f) {
+        drawLandedHelicopter(fb, currentHourFloat < 6.0f || currentHourFloat >= 18.0f);
+    }
 
     bool isN = (currentHourFloat < 6.0f || currentHourFloat >= 18.0f);
     for (const auto& c : skywritings) {
@@ -7822,7 +7831,7 @@ void NatureScene::fillAudioState(AmbientAudioState& out) const {
     out.airplaneIntensity = bestPlane;
     out.airplaneDoppler = bestDoppler;
 
-    // Helicopter overhead proximity & Doppler shift ("バタバタバタ…")!
+    // Helicopter overhead proximity & Doppler shift ("バタバタバタ…") + Landed/Hovering Rare Event Rotor!
     float bestHeli = 0.0f;
     float bestHeliDopp = 0.0f;
     for (const auto& h : helicopters) {
@@ -7834,6 +7843,17 @@ void NatureScene::fillAudioState(AmbientAudioState& out) const {
             bestHeli = prox;
             float rel = (halfW - h.x) * (float)h.direction / fmaxf(1.0f, halfW);
             bestHeliDopp = constrain(rel, -1.0f, 1.0f);
+        }
+    }
+    if (heliLanding.active) {
+        float dist = fabsf(heliLanding.x - halfW) / fmaxf(1.0f, halfW * 1.35f);
+        float prox = constrain(1.0f - dist, 0.0f, 1.0f);
+        float rpmGain = 0.14f + 0.86f * heliLanding.rotorRpm;
+        float hInt = prox * rpmGain * ((heliLanding.y > H * 0.50f) ? 0.92f : 0.58f);
+        if (hInt > bestHeli) {
+            bestHeli = hInt;
+            // Lower pitch gently when rotor is idling/spooling down on the ground!
+            bestHeliDopp = -0.55f * (1.0f - heliLanding.rotorRpm);
         }
     }
     out.helicopterIntensity = bestHeli;

@@ -732,6 +732,37 @@ struct CarEventState {
     float engineAudioLevel = 0.0f;
 };
 
+// Rare Event: Helicopter Landing on the Meadow!
+// - Pattern A (familyRide=false): Pilot lands, steps out, greets & chats with the family, boards & takes off!
+// - Pattern B (familyRide=true):  Pilot lands, invites Dad/Mom/Child aboard, scenic sky flight, returns & drops them off!
+struct HeliLandingState {
+    bool active = false;
+    bool familyRide = false;
+    uint8_t phase = 0; // 0:approach, 1:touchdown+spooldown, 2:exit+walk, 3:greet, 4:board, 5:spoolup, 6:takeoff,
+                       // 7:scenic flight away, 8:return landing, 9:disembark+thanks, 10:pilot reboards, 11:spoolup, 12:final liftoff
+    float x = 0, y = 0, padX = 0, padY = 0;
+    float pitch = 0.0f;
+    float rotorPhase = 0.0f;
+    float rotorRpm = 1.0f;   // 0.08 (idle slow turn) .. 1.0 (full high-RPM blur)
+    float blinkPhase = 0.0f;
+    float doorOpen = 0.0f;   // 0..1 sliding side cabin door
+    float phaseTimer = 0.0f;
+    float cooldown = 4800.0f;
+    int8_t dir = 1;
+    uint8_t colorIdx = 0;
+    uint8_t seatedMask = 0x01; // bit0:Pilot, bit1:Dad, bit2:Mom, bit3:Child
+    bool pilotVisible = false;
+    float pilotX = 0, pilotWalk = 0;
+    bool pilotFacingLeft = false;
+    bool famVisible[3] = { false, false, false };
+    float famX[3] = { 0, 0, 0 };
+    float famWalk[3] = { 0, 0, 0 };
+    bool famFacingLeft[3] = { true, true, true };
+    bool famWaving = false;
+    bool famCelebrating = false;
+    float greetAnimT = 0.0f;
+};
+
 class NatureScene {
 public:
     void init(int w, int h);
@@ -777,6 +808,7 @@ public:
     void spawnAirplane();
     void spawnNightAirplane();
     void spawnHelicopter();
+    void triggerHeliLanding(int rideMode = -1); // -1:random, 0:pilot greeting visit, 1:family scenic helicopter ride!
     void spawnShootingStar();
     void spawnAurora();
     void spawnFireflies(int count);
@@ -936,6 +968,7 @@ private:
     PetDogState petDog;
     PetCatState petCat;
     CarEventState carEvent;
+    HeliLandingState heliLanding;
     uint32_t nextAnimalId = 1;
     float snowPatSfxTimer = 0.0f;
 
@@ -965,7 +998,7 @@ private:
     void initCountrysideLife();
     void updateCountrysideLife(float dt, bool isNight);
     void updateWildlifeInteractions(float dt);
-    bool isFamilyAwayByCar() const { return carEvent.mode == 5; }
+    bool isFamilyAwayByCar() const { return carEvent.mode == 5 || (heliLanding.active && heliLanding.phase >= 2); }
     void spawnRandomResidents();
     void playAnimalVoice(AnimalType type, float gain = 0.72f);
     AnimalType pickSeasonalAnimal(bool isNight) const;
@@ -1004,6 +1037,8 @@ private:
     void drawCarAndVisitors(uint16_t* fb, bool isNight);
     void drawSingleCar(uint16_t* fb, bool isNight, bool isVisitorCar);
     void drawSingleCarVisitor(uint16_t* fb, int idx);
+    void drawLandedHelicopter(uint16_t* fb, bool isNight);
+    void drawHeliLandingPerson(uint16_t* fb, int idx); // 0:Dad, 1:Mom, 2:Child, 3:Pilot
     void drawGroundStageSorted(uint16_t* fb, bool isNight);
     void drawSeasonalFestivalDecor(uint16_t* fb, bool isNight);
     void drawFogLayers(uint16_t* fb, bool foregroundPass);

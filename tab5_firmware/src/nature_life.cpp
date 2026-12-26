@@ -89,6 +89,12 @@ void NatureScene::initCountrysideLife() {
     carEvent.turnScaleX = 1.0f;
     carEvent.familyCarParked = true;
     carEvent.eventCooldown = frand(1200.0f, 2400.0f);
+
+    // 5. Rare Helicopter Landing Event state
+    heliLanding = HeliLandingState{};
+    heliLanding.padX = W * 0.445f;
+    heliLanding.padY = house.y + 25.0f * S;
+    heliLanding.cooldown = frand(3600.0f, 7200.0f);
 }
 
 bool NatureScene::isPointInPondWater(float wx, float wy) const {
@@ -581,6 +587,39 @@ void NatureScene::triggerFamilyCarTrip() {
     // Realistic multi-hour family road trip (2.0 - 4.5 real hours!)
     carEvent.stayHoursTimer = frand(7200.0f, 16200.0f);
     carEvent.subTimer = 0.0f;
+}
+
+void NatureScene::triggerHeliLanding(int rideMode) {
+    if (santa.active || heliLanding.active) return;
+    if (carEvent.mode == 4 || carEvent.mode == 5 || carEvent.mode == 6) return;
+    // Clear active yard activities cleanly so family members never clone!
+    house.residents.clear();
+    house.balconyActive = false;
+    house.ropeActive = false;
+    house.taisoActive = false;
+    fishing.active = false;
+    stoneSkip.active = false;
+    duckPrank.active = false;
+    otsukimi.active = false;
+
+    heliLanding = HeliLandingState{};
+    heliLanding.active = true;
+    heliLanding.familyRide = (rideMode == 1) ? true : ((rideMode == 0) ? false : (frand() < 0.50f));
+    heliLanding.phase = 0;
+    heliLanding.padX = (carEvent.mode >= 1 && carEvent.mode <= 3) ? (W * 0.365f) : (W * 0.445f);
+    heliLanding.padY = house.y + 25.0f * S;
+    heliLanding.x = -90.0f * S;
+    heliLanding.y = H * 0.16f;
+    heliLanding.dir = 1;
+    heliLanding.pitch = 0.10f;
+    heliLanding.rotorRpm = 1.0f;
+    heliLanding.rotorPhase = 0.0f;
+    heliLanding.blinkPhase = 0.0f;
+    heliLanding.doorOpen = 0.0f;
+    heliLanding.phaseTimer = 0.0f;
+    heliLanding.colorIdx = (uint8_t)(esp_random() % 3);
+    heliLanding.seatedMask = 0x01; // Pilot aboard!
+    heliLanding.cooldown = 21600.0f; // 6-hour rare cooldown
 }
 
 void NatureScene::spawnRainCritters(bool forceNow) {
@@ -2268,6 +2307,381 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
     }
     helicopters.erase(std::remove_if(helicopters.begin(), helicopters.end(),
                       [](const HelicopterEnt& e) { return !e.alive; }), helicopters.end());
+
+    // =========================================================================
+    // 9. RARE EVENT: HELICOPTER LANDING (Pilot Greeting Visit OR Family Scenic Flight!)
+    // =========================================================================
+    {
+        auto& hl = heliLanding;
+        if (!hl.active) {
+            if (hl.cooldown > 0.0f) hl.cooldown = fmaxf(0.0f, hl.cooldown - dt);
+        } else {
+            hl.phaseTimer += dt;
+            hl.greetAnimT += dt;
+            hl.blinkPhase += dt * 5.4f;
+            hl.rotorPhase += dt * (7.5f + 110.0f * hl.rotorRpm);
+            if (hl.rotorPhase > 6283.0f) hl.rotorPhase -= 6283.0f;
+
+            // Gentle realistic rotor downwash rustling nearby meadow grass while low & spinning fast!
+            if (hl.y > H * 0.48f && hl.rotorRpm > 0.45f) {
+                float proxG = constrain((hl.y - H * 0.48f) / (H * 0.30f), 0.0f, 1.0f);
+                float wash = (0.55f + 0.85f * proxG) * hl.rotorRpm;
+                if (targetWindSpeed < wash) targetWindSpeed = wash;
+            }
+
+            float doorX = hl.padX + 6.0f * S;
+            float greetPilotX = hl.padX + 38.0f * S;
+            float greetFamBaseX = hl.padX + 54.0f * S;
+            float safeWaveBaseX = hl.padX + 68.0f * S;
+
+            auto moveFamToward = [&](float targetBaseX, float spacing, float speed, bool faceLeftWhenDone) -> bool {
+                bool allArrived = true;
+                for (int i = 0; i < 3; ++i) {
+                    if (!hl.famVisible[i]) continue;
+                    float gx = targetBaseX + i * spacing;
+                    float dx = gx - hl.famX[i];
+                    if (fabsf(dx) > 2.2f * S) {
+                        float step = fminf(fabsf(dx), speed * dt);
+                        hl.famX[i] += (dx >= 0.0f ? step : -step);
+                        hl.famFacingLeft[i] = (dx < 0.0f);
+                        hl.famWalk[i] += dt * 7.8f;
+                        allArrived = false;
+                    } else {
+                        hl.famX[i] = gx;
+                        hl.famFacingLeft[i] = faceLeftWhenDone;
+                    }
+                }
+                return allArrived;
+            };
+
+            if (hl.phase == 0) {
+                // Smooth approach from upper-left sky -> decelerate & flare into hover directly above landing pad!
+                float dur = 4.2f;
+                float u = constrain(hl.phaseTimer / dur, 0.0f, 1.0f);
+                float ease = u * u * (3.0f - 2.0f * u);
+                hl.dir = 1;
+                hl.x = (-90.0f * S) + (hl.padX - (-90.0f * S)) * ease;
+                hl.y = (H * 0.16f) + ((hl.padY - 56.0f * S) - (H * 0.16f)) * ease;
+                hl.pitch = (u < 0.72f) ? (0.11f * (1.0f - u * 0.6f)) : (-0.08f * sinf(((u - 0.72f) / 0.28f) * 3.14159f));
+                hl.rotorRpm = 1.0f;
+                if (u >= 1.0f) { hl.phase = 1; hl.phaseTimer = 0.0f; }
+            } else if (hl.phase == 1) {
+                // Vertical touchdown onto meadow -> rotor spools down smoothly -> side cabin door slides open!
+                if (hl.phaseTimer < 2.6f) {
+                    float u = hl.phaseTimer / 2.6f;
+                    float ease = u * u * (3.0f - 2.0f * u);
+                    hl.x = hl.padX + sinf(u * 6.283f) * (1.0f - u) * 2.2f * S;
+                    hl.y = (hl.padY - 56.0f * S) + 56.0f * S * ease;
+                    hl.pitch = (1.0f - ease) * (-0.03f);
+                    hl.rotorRpm = 1.0f;
+                } else {
+                    hl.x = hl.padX;
+                    hl.y = hl.padY;
+                    hl.pitch = 0.0f;
+                    hl.rotorRpm = fmaxf(0.08f, hl.rotorRpm - dt * 0.44f);
+                    if (hl.rotorRpm <= 0.24f) {
+                        if (hl.doorOpen < 0.02f && sound) sound->triggerSfx(SFX_CAR_DOOR, 0.76f);
+                        hl.doorOpen = fminf(1.0f, hl.doorOpen + dt * 2.4f);
+                    }
+                    if (hl.doorOpen >= 0.98f && hl.rotorRpm <= 0.09f) {
+                        // Pilot steps out right on the near side of the open cabin door + family comes out of house!
+                        hl.seatedMask = 0;
+                        hl.pilotVisible = true;
+                        hl.pilotX = doorX;
+                        hl.pilotFacingLeft = false;
+                        house.isLightsOn = true;
+                        for (int i = 0; i < 3; ++i) {
+                            hl.famVisible[i] = true;
+                            hl.famX[i] = house.x + i * 7.0f * S;
+                            hl.famFacingLeft[i] = true;
+                        }
+                        hl.famWaving = false;
+                        hl.famCelebrating = false;
+                        hl.phase = 2;
+                        hl.phaseTimer = 0.0f;
+                    }
+                }
+            } else if (hl.phase == 2) {
+                // House door opens briefly as family walks out, while pilot walks forward to greet them!
+                house.doorOpen = (hl.phaseTimer < 1.1f) ? fminf(1.0f, house.doorOpen + dt * 2.8f)
+                                                        : fmaxf(0.0f, house.doorOpen - dt * 2.4f);
+                bool pilotArr = true;
+                if (hl.pilotX < greetPilotX) {
+                    hl.pilotX = fminf(greetPilotX, hl.pilotX + 24.0f * S * dt);
+                    hl.pilotWalk += dt * 7.5f;
+                    hl.pilotFacingLeft = false;
+                    pilotArr = false;
+                }
+                bool famArr = moveFamToward(greetFamBaseX, 11.5f * S, 28.0f * S, true);
+                if (pilotArr && famArr) {
+                    hl.famWaving = true;
+                    hl.phase = 3;
+                    hl.phaseTimer = 0.0f;
+                }
+            } else if (hl.phase == 3) {
+                // Friendly greeting & waving / chatting between Pilot & Family!
+                house.doorOpen = fmaxf(0.0f, house.doorOpen - dt * 2.4f);
+                hl.pilotFacingLeft = false;
+                for (int i = 0; i < 3; ++i) hl.famFacingLeft[i] = true;
+                hl.famWaving = true;
+                if (hl.phaseTimer >= 4.2f) {
+                    hl.famWaving = false;
+                    hl.phase = 4;
+                    hl.phaseTimer = 0.0f;
+                }
+            } else if (hl.phase == 4) {
+                if (!hl.familyRide) {
+                    // Pattern A: Pilot walks back & boards helicopter; family steps safely back & waves!
+                    bool pilotIn = !hl.pilotVisible;
+                    if (hl.pilotVisible) {
+                        if (hl.pilotX > doorX) {
+                            hl.pilotX = fmaxf(doorX, hl.pilotX - 24.0f * S * dt);
+                            hl.pilotWalk += dt * 7.5f;
+                            hl.pilotFacingLeft = true;
+                        } else {
+                            hl.pilotVisible = false;
+                            hl.seatedMask = 0x01;
+                            if (sound) sound->triggerSfx(SFX_CAR_DOOR, 0.78f);
+                            pilotIn = true;
+                        }
+                    }
+                    bool famSafe = moveFamToward(safeWaveBaseX, 11.0f * S, 26.0f * S, true);
+                    if (famSafe) hl.famWaving = true;
+                    if (pilotIn && famSafe) {
+                        hl.phase = 5;
+                        hl.phaseTimer = 0.0f;
+                    }
+                } else {
+                    // Pattern B: Pilot invites Dad, Mom & Child aboard! All 4 walk to open door & board!
+                    bool allIn = true;
+                    if (hl.pilotVisible) {
+                        if (hl.pilotX > doorX) {
+                            hl.pilotX = fmaxf(doorX, hl.pilotX - 25.0f * S * dt);
+                            hl.pilotWalk += dt * 7.6f;
+                            hl.pilotFacingLeft = true;
+                            allIn = false;
+                        } else {
+                            hl.pilotVisible = false;
+                            hl.seatedMask |= 0x01;
+                            if (sound) sound->triggerSfx(SFX_CAR_DOOR, 0.72f);
+                        }
+                    }
+                    for (int i = 0; i < 3; ++i) {
+                        if (!hl.famVisible[i]) continue;
+                        if (hl.famX[i] > doorX) {
+                            hl.famX[i] = fmaxf(doorX, hl.famX[i] - 26.0f * S * dt);
+                            hl.famWalk[i] += dt * 7.8f;
+                            hl.famFacingLeft[i] = true;
+                            allIn = false;
+                        } else {
+                            hl.famVisible[i] = false;
+                            hl.seatedMask |= (uint8_t)(1u << (i + 1)); // Dad/Mom/Child visibly seated inside!
+                            if (sound) sound->triggerSfx(SFX_CAR_DOOR, 0.74f);
+                        }
+                    }
+                    if (allIn) {
+                        hl.phase = 5;
+                        hl.phaseTimer = 0.0f;
+                    }
+                }
+            } else if (hl.phase == 5) {
+                // Close sliding cabin door -> spool rotor up smoothly for liftoff!
+                hl.doorOpen = fmaxf(0.0f, hl.doorOpen - dt * 2.5f);
+                if (hl.doorOpen <= 0.1f) {
+                    hl.rotorRpm = fminf(1.0f, hl.rotorRpm + dt * 0.42f);
+                }
+                if (hl.rotorRpm >= 0.99f && hl.phaseTimer >= 2.5f) {
+                    hl.phase = 6;
+                    hl.phaseTimer = 0.0f;
+                }
+            } else if (hl.phase == 6) {
+                // Smooth vertical liftoff -> forward pitch -> climb gracefully away across right sky!
+                float t = hl.phaseTimer;
+                if (t < 2.2f) {
+                    float u = t / 2.2f;
+                    float ease = u * u * (3.0f - 2.0f * u);
+                    hl.x = hl.padX;
+                    hl.y = hl.padY - 58.0f * S * ease;
+                    hl.pitch = 0.03f * ease;
+                } else {
+                    float tf = t - 2.2f;
+                    float spdX = fminf(125.0f * S, (22.0f + tf * 38.0f) * S);
+                    float spdY = fminf(52.0f * S, (16.0f + tf * 14.0f) * S);
+                    hl.x += spdX * dt;
+                    hl.y = fmaxf(H * 0.12f, hl.y - spdY * dt);
+                    hl.pitch = 0.11f;
+                }
+                if (!hl.familyRide) {
+                    // Family waves while helicopter climbs, then walks back inside once it's high & far!
+                    if (hl.x > W * 0.78f) {
+                        hl.famWaving = false;
+                        bool allBack = true;
+                        for (int i = 0; i < 3; ++i) {
+                            if (!hl.famVisible[i]) continue;
+                            if (hl.famX[i] < house.x - 2.0f * S) {
+                                hl.famX[i] += 28.0f * S * dt;
+                                hl.famWalk[i] += dt * 7.8f;
+                                hl.famFacingLeft[i] = false;
+                                allBack = false;
+                            } else {
+                                hl.famVisible[i] = false;
+                            }
+                            if (fabsf(hl.famX[i] - house.x) < 28.0f * S) house.doorOpen = fminf(1.0f, house.doorOpen + dt * 2.8f);
+                        }
+                        if (allBack && hl.x > W + 115.0f * S) {
+                            hl.active = false;
+                            for (int m = 0; m < 3; ++m) house.indoor[m].travelTimer = frand(2.0f, 3.8f);
+                        }
+                    }
+                } else if (hl.x > W + 115.0f * S) {
+                    // Enter scenic distant flyover across the sky!
+                    hl.phase = 7;
+                    hl.phaseTimer = 0.0f;
+                    hl.dir = -1;
+                    hl.x = W + 95.0f * S;
+                    hl.y = H * 0.14f;
+                    hl.pitch = -0.09f;
+                }
+            } else if (hl.phase == 7) {
+                // Scenic Family Helicopter Flight cruising high from right to left across the mountains!
+                hl.x -= 82.0f * S * dt;
+                hl.y = H * 0.14f + sinf(hl.phaseTimer * 1.4f) * 5.0f * S;
+                hl.rotorRpm = 1.0f;
+                if (hl.x < -110.0f * S && hl.phaseTimer >= 10.0f) {
+                    hl.phase = 8;
+                    hl.phaseTimer = 0.0f;
+                    hl.dir = 1;
+                    hl.x = -90.0f * S;
+                    hl.y = H * 0.16f;
+                }
+            } else if (hl.phase == 8) {
+                // Return descent -> gentle touchdown -> spool-down -> open door for happy family disembark!
+                if (hl.phaseTimer < 4.0f) {
+                    float u = hl.phaseTimer / 4.0f;
+                    float ease = u * u * (3.0f - 2.0f * u);
+                    hl.x = (-90.0f * S) + (hl.padX - (-90.0f * S)) * ease;
+                    hl.y = (H * 0.16f) + ((hl.padY - 56.0f * S) - (H * 0.16f)) * ease;
+                    hl.pitch = (u < 0.72f) ? 0.09f : (-0.07f * sinf(((u - 0.72f) / 0.28f) * 3.14159f));
+                    hl.rotorRpm = 1.0f;
+                } else if (hl.phaseTimer < 6.6f) {
+                    float u = (hl.phaseTimer - 4.0f) / 2.6f;
+                    float ease = u * u * (3.0f - 2.0f * u);
+                    hl.x = hl.padX;
+                    hl.y = (hl.padY - 56.0f * S) + 56.0f * S * ease;
+                    hl.pitch = (1.0f - ease) * (-0.03f);
+                    hl.rotorRpm = 1.0f;
+                } else {
+                    hl.x = hl.padX;
+                    hl.y = hl.padY;
+                    hl.pitch = 0.0f;
+                    hl.rotorRpm = fmaxf(0.08f, hl.rotorRpm - dt * 0.44f);
+                    if (hl.rotorRpm <= 0.24f) {
+                        if (hl.doorOpen < 0.02f && sound) sound->triggerSfx(SFX_CAR_DOOR, 0.76f);
+                        hl.doorOpen = fminf(1.0f, hl.doorOpen + dt * 2.4f);
+                    }
+                    if (hl.doorOpen >= 0.98f && hl.rotorRpm <= 0.09f) {
+                        hl.seatedMask = 0;
+                        hl.pilotVisible = true;
+                        hl.pilotX = doorX;
+                        hl.pilotFacingLeft = false;
+                        for (int i = 0; i < 3; ++i) {
+                            hl.famVisible[i] = true;
+                            hl.famX[i] = doorX + (i + 1) * 5.0f * S;
+                            hl.famFacingLeft[i] = false;
+                        }
+                        hl.famCelebrating = true;
+                        hl.famWaving = false;
+                        hl.phase = 9;
+                        hl.phaseTimer = 0.0f;
+                    }
+                }
+            } else if (hl.phase == 9) {
+                // Family & Pilot step away from cabin -> joyful thank-you waves & excited child hops!
+                bool pilotArr = true;
+                if (hl.pilotX < greetPilotX) {
+                    hl.pilotX = fminf(greetPilotX, hl.pilotX + 24.0f * S * dt);
+                    hl.pilotWalk += dt * 7.5f;
+                    hl.pilotFacingLeft = false;
+                    pilotArr = false;
+                }
+                bool famArr = moveFamToward(greetFamBaseX, 11.5f * S, 26.0f * S, true);
+                if (pilotArr && famArr) {
+                    hl.famWaving = true;
+                    if (hl.phaseTimer >= 4.4f) {
+                        hl.famCelebrating = false;
+                        hl.phase = 10;
+                        hl.phaseTimer = 0.0f;
+                    }
+                }
+            } else if (hl.phase == 10) {
+                // Pilot walks back & reboards cabin -> door shuts; family moves safely back & waves!
+                bool pilotIn = !hl.pilotVisible;
+                if (hl.pilotVisible) {
+                    if (hl.pilotX > doorX) {
+                        hl.pilotX = fmaxf(doorX, hl.pilotX - 24.0f * S * dt);
+                        hl.pilotWalk += dt * 7.5f;
+                        hl.pilotFacingLeft = true;
+                    } else {
+                        hl.pilotVisible = false;
+                        hl.seatedMask = 0x01;
+                        if (sound) sound->triggerSfx(SFX_CAR_DOOR, 0.78f);
+                        pilotIn = true;
+                    }
+                }
+                bool famSafe = moveFamToward(safeWaveBaseX, 11.0f * S, 26.0f * S, true);
+                if (famSafe) hl.famWaving = true;
+                if (pilotIn && famSafe) {
+                    hl.phase = 11;
+                    hl.phaseTimer = 0.0f;
+                }
+            } else if (hl.phase == 11) {
+                hl.doorOpen = fmaxf(0.0f, hl.doorOpen - dt * 2.5f);
+                if (hl.doorOpen <= 0.1f) {
+                    hl.rotorRpm = fminf(1.0f, hl.rotorRpm + dt * 0.42f);
+                }
+                if (hl.rotorRpm >= 0.99f && hl.phaseTimer >= 2.4f) {
+                    hl.phase = 12;
+                    hl.phaseTimer = 0.0f;
+                }
+            } else if (hl.phase == 12) {
+                // Final takeoff & climb away -> family waves goodbye then walks happily home!
+                float t = hl.phaseTimer;
+                if (t < 2.2f) {
+                    float u = t / 2.2f;
+                    float ease = u * u * (3.0f - 2.0f * u);
+                    hl.x = hl.padX;
+                    hl.y = hl.padY - 58.0f * S * ease;
+                    hl.pitch = 0.03f * ease;
+                } else {
+                    float tf = t - 2.2f;
+                    hl.x += fminf(125.0f * S, (22.0f + tf * 38.0f) * S) * dt;
+                    hl.y = fmaxf(H * 0.12f, hl.y - fminf(52.0f * S, (16.0f + tf * 14.0f) * S) * dt);
+                    hl.pitch = 0.11f;
+                }
+                if (hl.x > W * 0.78f) {
+                    hl.famWaving = false;
+                    bool allBack = true;
+                    for (int i = 0; i < 3; ++i) {
+                        if (!hl.famVisible[i]) continue;
+                        if (hl.famX[i] < house.x - 2.0f * S) {
+                            hl.famX[i] += 28.0f * S * dt;
+                            hl.famWalk[i] += dt * 7.8f;
+                            hl.famFacingLeft[i] = false;
+                            allBack = false;
+                        } else {
+                            hl.famVisible[i] = false;
+                        }
+                        if (fabsf(hl.famX[i] - house.x) < 28.0f * S) house.doorOpen = fminf(1.0f, house.doorOpen + dt * 2.8f);
+                    }
+                    if (allBack && hl.x > W + 115.0f * S) {
+                        hl.active = false;
+                        house.isLightsOn = true;
+                        for (int m = 0; m < 3; ++m) house.indoor[m].travelTimer = frand(2.0f, 3.8f);
+                    }
+                }
+            }
+        }
+    }
 }
 
 // =========================================================================
@@ -4067,17 +4481,19 @@ void NatureScene::drawGroundStageSorted(uint16_t* fb, bool isNight) {
         GK_FISHING_PROPS,
         GK_STONE_SKIP_PROPS,
         GK_DUCK_PRANK_PROPS,
-        GK_FRISBEE
+        GK_FRISBEE,
+        GK_HELI_LANDING,
+        GK_HELI_PERSON
     };
     struct GroundItem {
         float sortY;
         uint8_t kind;
         uint8_t idx;
     };
-    GroundItem items[52];
+    GroundItem items[58];
     int cnt = 0;
     auto pushItem = [&](float y, uint8_t k, uint8_t idx = 0) {
-        if (cnt < 52) items[cnt++] = { y, k, idx };
+        if (cnt < 58) items[cnt++] = { y, k, idx };
     };
 
     // 1. Doghouse & Family Pets
@@ -4103,6 +4519,30 @@ void NatureScene::drawGroundStageSorted(uint16_t* fb, bool isNight) {
         if (!ce.visitorVisible[v]) continue;
         float vy = calcCarOccupantGroundY(ce.carX, ce.carY, house.x, house.y, S, ce.visitorX[v]);
         pushItem(vy, GK_CAR_VISITOR, (uint8_t)v);
+    }
+
+    // 3B. Rare Event: Low/Landed Helicopter & Pilot/Family Walkers!
+    if (heliLanding.active) {
+        if (heliLanding.y >= H * 0.56f) {
+            pushItem(heliLanding.padY, GK_HELI_LANDING);
+        }
+        auto calcHeliPersonY = [&](float px) -> float {
+            float nearY = heliLanding.padY + 4.8f * S;
+            float endY  = house.y + 1.0f * S;
+            float clearX = heliLanding.padX + 74.0f * S;
+            if (px <= clearX) return nearY;
+            float u = constrain((px - clearX) / fmaxf(14.0f * S, house.x - clearX), 0.0f, 1.0f);
+            float ease = u * u * (3.0f - 2.0f * u);
+            return nearY + (endY - nearY) * ease;
+        };
+        if (heliLanding.pilotVisible) {
+            pushItem(calcHeliPersonY(heliLanding.pilotX), GK_HELI_PERSON, 3);
+        }
+        for (int i = 0; i < 3; ++i) {
+            if (heliLanding.famVisible[i]) {
+                pushItem(calcHeliPersonY(heliLanding.famX[i]), GK_HELI_PERSON, (uint8_t)i);
+            }
+        }
     }
 
     // 4. Residents (use true ground-plane Y even when jumping!)
@@ -4170,6 +4610,8 @@ void NatureScene::drawGroundStageSorted(uint16_t* fb, bool isNight) {
             case GK_STONE_SKIP_PROPS: drawStoneSkipPropsOnly(fb); break;
             case GK_DUCK_PRANK_PROPS: drawDuckPrankPropsOnly(fb); break;
             case GK_FRISBEE:          drawFrisbeeOnly(fb); break;
+            case GK_HELI_LANDING:     drawLandedHelicopter(fb, isNight); break;
+            case GK_HELI_PERSON:      drawHeliLandingPerson(fb, it.idx); break;
             case GK_ANIMAL: {
                 const auto& a = animals[it.idx];
                 drawGroundAnimal(fb, a);
@@ -4281,5 +4723,274 @@ void NatureScene::drawHelicopter(uint16_t* fb, const HelicopterEnt& h) {
         float lx = cx + d * 13.8f * s, ly = cy + 2.8f * s;
         fillGlowAdd(fb, W, H, lx + d * 10.0f * s, ly + 4.0f * s, 16.0f * s, 255, 246, 200, 0.38f);
         fillCircleBlend(fb, W, H, lx, ly, 1.8f * s, rgb565(255, 250, 210), 1.0f);
+    }
+}
+
+// =========================================================================
+// RARE EVENT RENDERING: LANDED / HOVERING HERO HELICOPTER + PILOT & FAMILY!
+// =========================================================================
+void NatureScene::drawLandedHelicopter(uint16_t* fb, bool isNight) {
+    const auto& hl = heliLanding;
+    if (!hl.active) return;
+
+    float altFrac = constrain((hl.padY - hl.y) / fmaxf(1.0f, H * 0.52f), 0.0f, 1.0f);
+    float s = (1.88f - 0.84f * altFrac) * S; // Realistic perspective: larger hero scale on meadow -> normal scale high in sky!
+    float d = (float)hl.dir;
+    float cx = hl.x;
+    // Anchor skids cleanly right on padY when landed (skids sit at cy + 10.5*s!)
+    float cy = hl.y - 10.5f * s;
+    float tilt = hl.pitch;
+
+    // 1. Real ground cast shadow beneath helicopter (grows sharper as helicopter approaches touchdown!)
+    if (altFrac < 0.72f) {
+        float shProx = 1.0f - altFrac / 0.72f;
+        drawGroundCastShadow(fb, hl.x, hl.padY, (22.0f + altFrac * 10.0f) * s, 4.2f * s, 20.0f * s, shProx * 0.95f);
+        // Subtle concentric rotor-downwash wind ripples on the grass while hovering low!
+        if (altFrac < 0.38f && hl.rotorRpm > 0.42f) {
+            float washStr = (1.0f - altFrac / 0.38f) * hl.rotorRpm;
+            uint16_t dustC = lerp565(rgb565(220, 232, 214), rgb565(120, 134, 146), nightBlend * 0.65f);
+            for (int r = 0; r < 2; ++r) {
+                float cyc = fmodf(hl.greetAnimT * 2.1f + r * 0.5f, 1.0f);
+                float rRx = (12.0f + cyc * 28.0f) * s;
+                float rRy = (2.4f + cyc * 4.5f) * s;
+                float a = (1.0f - cyc) * 0.24f * washStr;
+                drawLineBlend(fb, W, H, hl.x - rRx, hl.padY + rRy * 0.4f, hl.x - rRx * 0.45f, hl.padY + rRy * 0.7f, dustC, a, fmaxf(1.0f, 1.3f * S));
+                drawLineBlend(fb, W, H, hl.x + rRx * 0.45f, hl.padY + rRy * 0.7f, hl.x + rRx, hl.padY + rRy * 0.4f, dustC, a, fmaxf(1.0f, 1.3f * S));
+            }
+        }
+    }
+
+    static const uint16_t H_BODY[3]   = { rgb565(224, 58, 52), rgb565(46, 128, 216), rgb565(52, 142, 82) };
+    static const uint16_t H_STRIPE[3] = { rgb565(248, 250, 252), rgb565(244, 248, 254), rgb565(246, 212, 72) };
+    float dim = isNight ? 0.52f : (nightBlend * 0.54f);
+    uint16_t bodyC   = lerp565(H_BODY[hl.colorIdx % 3], rgb565(34, 42, 58), dim);
+    uint16_t shadeC  = lerp565(bodyC, rgb565(16, 20, 28), 0.28f);
+    uint16_t stripeC = lerp565(H_STRIPE[hl.colorIdx % 3], rgb565(126, 134, 152), dim);
+    uint16_t glassC  = lerp565(rgb565(138, 212, 246), rgb565(54, 92, 132), dim);
+    uint16_t cabInC  = rgb565(32, 38, 48);
+    uint16_t darkC   = rgb565(36, 42, 52);
+    uint16_t rotorC  = lerp565(rgb565(64, 70, 82), rgb565(136, 144, 160), dim);
+
+    // 2. Landing skids & twin shock struts
+    drawLineBlend(fb, W, H, cx - 11.5f * s, cy + 10.5f * s, cx + 12.0f * s, cy + 10.5f * s, darkC, 0.98f, fmaxf(1.5f, 1.8f * s));
+    drawLineBlend(fb, W, H, cx + d * 12.0f * s, cy + 10.5f * s, cx + d * 14.8f * s, cy + 8.0f * s, darkC, 0.98f, fmaxf(1.3f, 1.6f * s));
+    drawLineBlend(fb, W, H, cx - 5.8f * s, cy + 5.2f * s, cx - 7.0f * s, cy + 10.5f * s, darkC, 0.98f, fmaxf(1.2f, 1.5f * s));
+    drawLineBlend(fb, W, H, cx + 5.8f * s, cy + 5.2f * s, cx + 7.0f * s, cy + 10.5f * s, darkC, 0.98f, fmaxf(1.2f, 1.5f * s));
+
+    // 3. Tail boom + vertical tail fin + RPM-adaptive tail rotor!
+    float tailTipX = cx - d * 30.5f * s;
+    float tailTipY = cy - 2.6f * s;
+    drawLineBlend(fb, W, H, cx - d * 9.2f * s, cy - 0.4f * s, tailTipX, tailTipY, bodyC, 1.0f, fmaxf(2.2f, 3.4f * s));
+    drawLineBlend(fb, W, H, cx - d * 9.2f * s, cy + 0.8f * s, tailTipX, tailTipY + 0.8f * s, stripeC, 0.92f, fmaxf(1.0f, 1.2f * s));
+    float fx[3] = { tailTipX + d * 4.8f * s, tailTipX - d * 2.4f * s, tailTipX - d * 0.2f * s };
+    float fy[3] = { tailTipY, tailTipY - 8.8f * s, tailTipY + 2.4f * s };
+    fillPolygonBlend(fb, W, H, fx, fy, 3, bodyC, 1.0f);
+    float trX = tailTipX - d * 1.2f * s, trY = tailTipY - 3.6f * s;
+    if (hl.rotorRpm > 0.50f) {
+        fillCircleBlend(fb, W, H, trX, trY, 4.9f * s, rgb565(212, 222, 236), 0.30f * hl.rotorRpm);
+        float sh = fastSin(hl.rotorPhase * 2.3f);
+        drawLineBlend(fb, W, H, trX - 4.4f * s * sh, trY, trX + 4.4f * s * sh, trY, rotorC, 0.28f, 1.0f);
+    } else {
+        float ca = cosf(hl.rotorPhase * 1.9f) * 4.5f * s, sa = sinf(hl.rotorPhase * 1.9f) * 4.5f * s;
+        drawLineBlend(fb, W, H, trX - ca, trY - sa, trX + ca, trY + sa, darkC, 0.90f, fmaxf(1.0f, 1.2f * s));
+        drawLineBlend(fb, W, H, trX + sa, trY - ca, trX - sa, trY + ca, darkC, 0.90f, fmaxf(1.0f, 1.2f * s));
+    }
+
+    // 4. Rounded aerodynamic cabin fuselage + livery stripe + panoramic cockpit & passenger windows
+    fillEllipseRot(fb, W, H, cx + d * 1.5f * s, cy, 14.5f * s, 7.4f * s, tilt, bodyC, 1.0f);
+    drawLineBlend(fb, W, H, cx - d * 10.2f * s, cy + 1.8f * s, cx + d * 13.0f * s, cy + 2.5f * s, stripeC, 0.96f, fmaxf(1.6f, 2.2f * s));
+    fillEllipseRot(fb, W, H, cx + d * 8.4f * s, cy - 1.5f * s, 6.2f * s, 4.2f * s, tilt, glassC, 0.94f);
+    // Wide side passenger cabin window
+    int cwX = (int)(cx - d * 2.2f * s - 4.2f * s);
+    int cwY = (int)(cy - 4.2f * s);
+    int cwW = max(5, (int)(8.4f * s));
+    int cwH = max(3, (int)(4.4f * s));
+    fillRectBlend(fb, W, H, cwX, cwY, cwW, cwH, glassC, 232);
+
+    // 5. VISIBLE SEATED OCCUPANTS INSIDE COCKPIT & PASSENGER CABIN WINDOWS!
+    uint16_t skinC = lerp565(rgb565(250, 212, 182), rgb565(132, 112, 98), dim * 0.8f);
+    if (hl.seatedMask & 0x01) {
+        // Pilot in front cockpit wearing crisp white aviation helmet + dark tinted visor!
+        float px = cx + d * 7.6f * s, py = cy - 1.6f * s;
+        fillRectBlend(fb, W, H, (int)(px - 1.6f * s), (int)(py + 0.8f * s), max(2, (int)(3.2f * s)), max(2, (int)(2.4f * s)), rgb565(34, 56, 98), 235);
+        fillCircleBlend(fb, W, H, px, py - 0.6f * s, 1.9f * s, rgb565(242, 246, 250), 0.98f);
+        fillRectBlend(fb, W, H, (int)(px + (d > 0 ? 0.1f : -1.7f) * s), (int)(py - 1.2f * s), max(2, (int)(1.6f * s)), max(1, (int)(1.1f * s)), rgb565(32, 44, 58), 245);
+    }
+    if (hl.seatedMask & 0x0E) {
+        // Dad (bit1), Mom (bit2), Child (bit3) smiling through the passenger cabin window!
+        static const uint16_t FAM_TOP[3]  = { rgb565(78, 134, 168), rgb565(238, 134, 152), rgb565(106, 186, 238) };
+        static const uint16_t FAM_HAIR[3] = { rgb565(52, 38, 30),   rgb565(96, 56, 36),    rgb565(52, 38, 30) };
+        for (int i = 0; i < 3; ++i) {
+            if (!(hl.seatedMask & (1u << (i + 1)))) continue;
+            float fxP = cx - d * (0.2f + i * 2.5f) * s;
+            float fyP = cy - 1.7f * s + ((i == 2) ? 0.6f * s : 0.0f);
+            float hr = ((i == 2) ? 1.25f : 1.55f) * s;
+            fillRectBlend(fb, W, H, (int)(fxP - hr * 0.9f), (int)(fyP + hr * 0.6f), max(2, (int)(hr * 1.8f)), max(2, (int)(1.8f * s)), FAM_TOP[i], 235);
+            fillCircleBlend(fb, W, H, fxP, fyP, hr, skinC, 0.96f);
+            fillUpperSemiCircle(fb, W, H, fxP, fyP - 0.25f * hr, hr * 1.05f, FAM_HAIR[i], 0.96f);
+        }
+    }
+
+    // 6. ANIMATED SLIDING SIDE CABIN DOOR (slides open cleanly backward on touchdown!)
+    if (hl.doorOpen > 0.04f) {
+        float doorCX = cx + d * 1.2f * s;
+        int dw = max(4, (int)(6.8f * s * hl.doorOpen));
+        int dh = max(4, (int)(7.2f * s));
+        // Dark open cabin interior doorway
+        fillRectBlend(fb, W, H, (int)(doorCX - dw * 0.5f), (int)(cy - 3.6f * s), dw, dh, cabInC, 235);
+        // Slid-back door panel resting neatly aft of the doorway
+        float slidX = doorCX - d * (3.6f + hl.doorOpen * 5.2f) * s;
+        fillRectBlend(fb, W, H, (int)(slidX - 3.2f * s), (int)(cy - 3.6f * s), max(3, (int)(6.4f * s)), dh, shadeC, 240);
+        fillRectBlend(fb, W, H, (int)(slidX - 2.2f * s), (int)(cy - 2.8f * s), max(2, (int)(4.4f * s)), max(2, (int)(2.8f * s)), glassC, 210);
+    }
+
+    // 7. Rotor Mast + RPM-ADAPTIVE MAIN ROTOR (smooth blur disc at full RPM <-> visibly slowing solid blades on ground!)
+    float hubX = cx - d * 0.5f * s;
+    float hubY = cy - 11.2f * s;
+    drawLineBlend(fb, W, H, cx, cy - 6.2f * s, hubX, hubY, darkC, 1.0f, fmaxf(1.8f, 2.4f * s));
+    float bladeR = 30.0f * s;
+    if (hl.rotorRpm > 0.45f) {
+        float blurMix = constrain((hl.rotorRpm - 0.45f) / 0.55f, 0.0f, 1.0f);
+        float shimmer = (0.20f + 0.08f * fabsf(fastSin(hl.rotorPhase))) * blurMix;
+        fillEllipseRot(fb, W, H, hubX, hubY, bladeR, 2.7f * s, tilt, rgb565(222, 232, 246), shimmer);
+        fillEllipseRot(fb, W, H, hubX, hubY, bladeR * 0.76f, 1.8f * s, tilt, rgb565(146, 158, 174), shimmer * 0.85f);
+        float fastFlick = (0.35f + 0.65f * fabsf(fastSin(hl.rotorPhase * 1.73f))) * bladeR * 0.92f;
+        drawLineBlend(fb, W, H, hubX - fastFlick * cosf(tilt), hubY - fastFlick * sinf(tilt),
+                      hubX + fastFlick * cosf(tilt), hubY + fastFlick * sinf(tilt), rgb565(244, 248, 255), 0.20f * blurMix, 1.0f);
+    }
+    if (hl.rotorRpm < 0.88f) {
+        // Individual blades smoothly become clearly visible as rotor spools down / idles!
+        float bladeAlpha = constrain((0.88f - hl.rotorRpm) / 0.55f, 0.25f, 0.96f);
+        for (int b = 0; b < 2; ++b) {
+            float ang = hl.rotorPhase * 0.55f + b * 1.5708f;
+            float span = cosf(ang) * bladeR;
+            float bx0 = hubX - span * cosf(tilt), by0 = hubY - span * sinf(tilt);
+            float bx1 = hubX + span * cosf(tilt), by1 = hubY + span * sinf(tilt);
+            drawLineBlend(fb, W, H, bx0, by0, bx1, by1, darkC, bladeAlpha, fmaxf(1.4f, 1.9f * s));
+        }
+    }
+    fillCircleBlend(fb, W, H, hubX, hubY, 2.2f * s, darkC, 1.0f);
+
+    // 8. Red anti-collision strobe & warm nose landing lamp at dusk/night
+    if (sinf(hl.blinkPhase) > 0.42f) {
+        fillGlowAdd(fb, W, H, tailTipX - d * 1.5f * s, tailTipY - 8.5f * s, 6.2f * s, 255, 60, 60, 0.85f);
+        fillCircleBlend(fb, W, H, tailTipX - d * 1.5f * s, tailTipY - 8.5f * s, 1.6f * s, rgb565(255, 128, 128), 1.0f);
+    }
+    if (isNight || nightBlend > 0.30f) {
+        float lx = cx + d * 14.5f * s, ly = cy + 3.0f * s;
+        fillGlowAdd(fb, W, H, lx + d * 8.0f * s, ly + 4.0f * s, 14.0f * s, 255, 246, 200, 0.42f);
+        fillCircleBlend(fb, W, H, lx, ly, 1.7f * s, rgb565(255, 250, 212), 1.0f);
+    }
+}
+
+void NatureScene::drawHeliLandingPerson(uint16_t* fb, int idx) {
+    const auto& hl = heliLanding;
+    if (!hl.active) return;
+
+    bool isPilot = (idx == 3);
+    if (isPilot && !hl.pilotVisible) return;
+    if (!isPilot && (idx < 0 || idx >= 3 || !hl.famVisible[idx])) return;
+
+    float px = isPilot ? hl.pilotX : hl.famX[idx];
+    float nearY = hl.padY + 4.8f * S;
+    float endY  = house.y + 1.0f * S;
+    float clearX = hl.padX + 74.0f * S;
+    float py = nearY;
+    if (px > clearX) {
+        float u = constrain((px - clearX) / fmaxf(14.0f * S, house.x - clearX), 0.0f, 1.0f);
+        float ease = u * u * (3.0f - 2.0f * u);
+        py = nearY + (endY - nearY) * ease;
+    }
+
+    bool isKid = (!isPilot && idx == 2);
+    float ps = (isKid ? 1.24f : (isPilot ? 1.68f : (idx == 0 ? 1.70f : 1.58f))) * S;
+    float dir = (isPilot ? (hl.pilotFacingLeft ? -1.0f : 1.0f) : (hl.famFacingLeft[idx] ? -1.0f : 1.0f));
+    float walkPhase = isPilot ? hl.pilotWalk : hl.famWalk[idx];
+    bool waving = isPilot ? (hl.phase == 3 || (hl.phase == 9 && hl.famWaving)) : hl.famWaving;
+    bool walking = !waving && (hl.phase == 2 || hl.phase == 4 || hl.phase == 6 || hl.phase == 9 || hl.phase == 10 || hl.phase == 12);
+    float st = walking ? (sinf(walkPhase) * 3.0f * ps) : 0.0f;
+    float armSw = walking ? (-sinf(walkPhase) * 3.1f * ps) : 0.0f;
+    // Child jumps joyfully after returning from the helicopter ride!
+    float joyJump = (isKid && hl.famCelebrating && hl.famWaving) ? (fabsf(sinf(hl.greetAnimT * 6.8f)) * 5.2f * ps) : 0.0f;
+    float bob = (walking ? fabsf(sinf(walkPhase)) * 0.7f * ps : 0.0f) + joyJump;
+
+    uint16_t coatC = isPilot
+        ? lerp565(rgb565(36, 62, 112), rgb565(18, 30, 56), nightBlend * 0.62f)
+        : (isKid ? lerp565(rgb565(106, 186, 238), rgb565(46, 82, 112), nightBlend * 0.62f)
+                 : ((idx == 0) ? lerp565(rgb565(78, 134, 168), rgb565(34, 58, 76), nightBlend * 0.62f)
+                               : lerp565(rgb565(238, 134, 152), rgb565(104, 58, 68), nightBlend * 0.62f)));
+    uint16_t backArmC = lerp565(coatC, rgb565(14, 18, 26), 0.24f);
+    uint16_t skinC = lerp565(rgb565(250, 212, 182), rgb565(128, 108, 98), nightBlend * 0.62f);
+    uint16_t pantC = isPilot
+        ? lerp565(rgb565(30, 50, 92), rgb565(16, 26, 48), nightBlend * 0.62f)
+        : lerp565(rgb565(46, 52, 66), rgb565(22, 26, 36), nightBlend * 0.55f);
+    uint16_t shoeC = rgb565(32, 28, 30);
+    uint16_t hairC = (!isPilot && idx == 1) ? rgb565(96, 56, 36) : rgb565(48, 36, 30);
+    float armW = fmaxf(1.4f, 1.85f * ps);
+    float handR = fmaxf(0.95f, 1.15f * ps);
+    float shY = py - 14.8f * ps - bob;
+
+    drawGroundCastShadow(fb, px, py, 3.8f * ps, 1.1f * ps, 20.0f * ps, 0.85f);
+
+    // 1. Back arm & hand
+    float bHandX = px + dir * 0.6f * ps + armSw;
+    float bHandY = py - 8.6f * ps - bob - fabsf(armSw) * 0.20f;
+    drawLineBlend(fb, W, H, px + dir * 0.8f * ps, shY, bHandX, bHandY, backArmC, 1.0f, armW);
+    fillCircleBlend(fb, W, H, bHandX, bHandY, handR, skinC, 0.96f);
+
+    // 2. Legs & shoes
+    float lFootX = px - 1.0f * ps - st;
+    float rFootX = px + 1.0f * ps + st;
+    drawLineBlend(fb, W, H, px - 1.0f * ps, py - 8.0f * ps - bob, lFootX, py - joyJump * 0.85f, pantC, 1.0f, fmaxf(1.5f, 2.0f * ps));
+    drawLineBlend(fb, W, H, px + 1.0f * ps, py - 8.0f * ps - bob, rFootX, py - joyJump * 0.85f, pantC, 1.0f, fmaxf(1.5f, 2.0f * ps));
+    fillCircleBlend(fb, W, H, lFootX + dir * 0.4f * ps, py - 0.3f * ps - joyJump * 0.85f, fmaxf(0.9f, 1.15f * ps), shoeC, 0.98f);
+    fillCircleBlend(fb, W, H, rFootX + dir * 0.4f * ps, py - 0.3f * ps - joyJump * 0.85f, fmaxf(0.9f, 1.15f * ps), shoeC, 0.98f);
+
+    // 3. Torso (Pilot has crisp bright orange aviation safety chest stripe!)
+    fillRectBlend(fb, W, H, (int)(px - 2.8f * ps), (int)(py - 16.0f * ps - bob), max(4, (int)(5.6f * ps)), max(6, (int)(8.5f * ps)), coatC, 255);
+    if (isPilot) {
+        fillRectBlend(fb, W, H, (int)(px - 2.7f * ps), (int)(py - 14.0f * ps - bob), max(4, (int)(5.4f * ps)), max(2, (int)(1.8f * ps)), rgb565(246, 134, 38), 245);
+    }
+
+    // 4. Head + Hair (or Pilot's white aviation helmet + glossy dark visor!) + Eye
+    float hdY = py - 19.5f * ps - bob;
+    fillCircleBlend(fb, W, H, px, hdY, 3.0f * ps, skinC, 1.0f);
+    if (isPilot) {
+        uint16_t helmC = lerp565(rgb565(244, 248, 252), rgb565(138, 146, 162), nightBlend * 0.55f);
+        fillUpperSemiCircle(fb, W, H, px, hdY - 0.5f * ps, 3.4f * ps, helmC, 1.0f);
+        // Glossy tinted aviation visor + headset mic!
+        fillRectBlend(fb, W, H, (int)(px + (dir > 0 ? 0.2f : -2.6f) * ps), (int)(hdY - 1.4f * ps), max(2, (int)(2.5f * ps)), max(2, (int)(1.6f * ps)), rgb565(30, 42, 58), 245);
+        drawLineBlend(fb, W, H, px + dir * 1.2f * ps, hdY + 0.8f * ps, px + dir * 3.0f * ps, hdY + 1.1f * ps, rgb565(42, 46, 54), 0.95f, 1.0f);
+    } else {
+        fillUpperSemiCircle(fb, W, H, px, hdY - 1.0f * ps, 3.2f * ps, hairC, 1.0f);
+        if (idx == 1) {
+            fillRectBlend(fb, W, H, (int)(px - dir * 2.5f * ps - 1.1f * ps), (int)(hdY - 1.2f * ps), max(2, (int)(2.2f * ps)), max(3, (int)(4.4f * ps)), hairC, 255);
+        }
+        fillCircleBlend(fb, W, H, px + dir * 1.4f * ps, hdY + 0.2f * ps, fmaxf(0.55f, 0.52f * ps), rgb565(32, 26, 24), 0.95f);
+    }
+
+    // 5. Front arm & hand (cheerful waving/saluting during greeting & sendoff, natural swing while walking!)
+    float fHandX, fHandY;
+    if (waving) {
+        float wv = sinf(hl.greetAnimT * 8.5f + idx * 1.1f) * 2.2f * ps;
+        fHandX = px + dir * (3.6f * ps) + wv * 0.5f;
+        fHandY = shY - 5.2f * ps + fabsf(wv) * 0.45f;
+    } else {
+        fHandX = px - dir * 0.6f * ps - armSw;
+        fHandY = py - 8.5f * ps - bob - fabsf(armSw) * 0.20f;
+    }
+    drawLineBlend(fb, W, H, px - dir * 0.9f * ps, shY, fHandX, fHandY, coatC, 1.0f, armW);
+    fillCircleBlend(fb, W, H, fHandX, fHandY, handR, skinC, 1.0f);
+
+    // 6. Floating cheerful greeting hearts / sparkles during Pilot <-> Family greeting & post-ride celebration!
+    if ((hl.phase == 3 || (hl.phase == 9 && hl.famWaving)) && (isPilot || idx == 2)) {
+        float cyc = fmodf(hl.greetAnimT * 0.85f + (isPilot ? 0.0f : 0.45f), 1.0f);
+        float fx = px + dir * 2.5f * ps + sinf(cyc * 6.283f) * 2.4f * ps;
+        float fy = hdY - 6.0f * ps - cyc * 14.0f * ps;
+        float a = sinf(cyc * 3.14159f) * 0.92f;
+        uint16_t spCol = isPilot ? rgb565(255, 224, 92) : rgb565(255, 118, 164);
+        fillCircleBlend(fb, W, H, fx - 1.1f * ps, fy, 1.25f * ps, spCol, a);
+        fillCircleBlend(fb, W, H, fx + 1.1f * ps, fy, 1.25f * ps, spCol, a);
+        fillCircleBlend(fb, W, H, fx, fy + 1.0f * ps, 1.15f * ps, spCol, a);
     }
 }
