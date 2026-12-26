@@ -79,13 +79,13 @@ void NatureScene::initCountrysideLife() {
     petCat.state = 0;
     petCat.stateTimer = frand(20.0f, 45.0f);
 
-    // 4. Car Event state (Family car parked cleanly left of house along meadow lane!)
+    // 4. Car Event state (Family car permanently parked in its fixed spot beside the house — NEVER shifts/teleports!)
     carEvent = CarEventState{};
-    carEvent.parkX = W * 0.538f;
+    carEvent.parkX = W * 0.568f;
     carEvent.parkY = house.y + 20.0f * S;
     carEvent.carX = carEvent.parkX;
     carEvent.carY = carEvent.parkY;
-    carEvent.carDir = -1;
+    carEvent.carDir = 1;
     carEvent.turnScaleX = 1.0f;
     carEvent.familyCarParked = true;
     carEvent.eventCooldown = frand(1200.0f, 2400.0f);
@@ -509,9 +509,9 @@ void NatureScene::triggerVisitorCar() {
     carEvent.subPhase = 0;
     carEvent.carDir = 1;
     carEvent.carX = -98.0f * S;
-    carEvent.carY = house.y + 24.0f * S;
-    carEvent.parkX = W * 0.520f;
-    carEvent.parkY = house.y + 24.0f * S;
+    carEvent.carY = house.y + 26.0f * S;
+    carEvent.parkX = W * 0.452f;
+    carEvent.parkY = house.y + 26.0f * S;
     carEvent.carSpeed = 0.0f;
     carEvent.carColorIdx = (uint8_t)(esp_random() % 4);
     carEvent.visitorCount = (uint8_t)(1 + (esp_random() % 2));
@@ -540,7 +540,7 @@ void NatureScene::triggerFamilyCarTrip() {
         carEvent.carDir = 1;
         carEvent.carX = -98.0f * S;
         carEvent.carY = house.y + 20.0f * S;
-        carEvent.parkX = W * 0.538f;
+        carEvent.parkX = W * 0.568f;
         carEvent.parkY = house.y + 20.0f * S;
         carEvent.doorOpenAmt = 0.0f;
         carEvent.seatedMask = 0x07; // Dad (front), Mom (front), Child (rear seat!)
@@ -562,7 +562,7 @@ void NatureScene::triggerFamilyCarTrip() {
     otsukimi.active = false;
     carEvent.mode = 4; // 3-Person Family walking out -> opening doors -> Child in rear seat -> seatbelts -> engine -> 3-point turn -> drive away!
     carEvent.subPhase = 0;
-    carEvent.parkX = W * 0.538f;
+    carEvent.parkX = W * 0.568f;
     carEvent.parkY = house.y + 20.0f * S;
     carEvent.carX = carEvent.parkX;
     carEvent.carY = carEvent.parkY;
@@ -2130,7 +2130,7 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                 ce.carX -= ce.carSpeed * dt;
                 ce.engineAudioLevel = constrain(ce.carSpeed / (90.0f * S), 0.20f, 0.78f);
                 if (ce.carX < -115.0f * S) {
-                    ce.mode = 0; ce.subPhase = 0; ce.carX = W * 0.538f; ce.carY = house.y + 20.0f * S;
+                    ce.mode = 0; ce.subPhase = 0; ce.carX = W * 0.568f; ce.carY = house.y + 20.0f * S;
                     ce.carSpeed = 0.0f; ce.engineRunning = false; ce.seatedMask = 0;
                 }
             }
@@ -3943,8 +3943,8 @@ void NatureScene::drawSingleCar(uint16_t* fb, bool isNight, bool isVisitorCar) {
                         ce.engineRunning, ce.braking, ce.doorOpenAmt, ce.seatedMask,
                         ce.seatbeltProg, ce.turnScaleX, ce.carYaw, ce.steerAngle, true);
         } else if (ce.familyCarParked && ce.mode != 5) {
-            float parkedX = (ce.mode >= 1 && ce.mode <= 3) ? (W * 0.582f) : (W * 0.538f);
-            drawCarBody(parkedX, house.y + 20.0f * S, 1, famCarCol,
+            // Fixed permanent home parking spot (NEVER shifts or teleports when visitors arrive or depart!)
+            drawCarBody(W * 0.568f, house.y + 20.0f * S, 1, famCarCol,
                         false, false, 0.0f, 0, 0.0f, 1.0f, 0.0f, 0.0f, false);
         }
     } else if (ce.mode >= 1 && ce.mode <= 3) {
