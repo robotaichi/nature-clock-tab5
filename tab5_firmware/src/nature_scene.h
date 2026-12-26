@@ -481,6 +481,14 @@ struct RainbowState {
     float cy = SCENE_H + 25.0f;
 };
 
+struct EclipseState {
+    bool active = false;
+    bool isLunar = false;  // false = Total Solar Eclipse (+ Diamond Ring!), true = Total Lunar Eclipse (Blood Moon!)
+    float progress = 0.0f; // 0.0 -> 1.0 (totality ~ 0.41 .. 0.59)
+    float duration = 68.0f;
+    float twinklePhase = 0.0f;
+};
+
 struct GrassBlade {
     float x;
     float baseH;
@@ -575,7 +583,9 @@ struct PetDogState {
     // 3:barking/chasing wild intruder, 4:playing friendly with pet cat/friendly animal,
     // 5:on leash walk with family, 6:frisbee play!
     uint8_t state = 1;
+    uint8_t posture = 1; // 0:standing/walking, 1:sitting upright ("おすわり"), 2:lying down, 3:curled sleeping in doghouse
     float stateTimer = 8.0f;
+    float zzzPhase = 0.0f;
     float barkTimer = 0.0f;
     float barkIconTimer = 0.0f;
     float heartTimer = 0.0f;
@@ -658,6 +668,8 @@ public:
     // Event triggers (random events & Debug Mode)
     void spawnFireworksDisplay();
     void spawnRainbow();
+    void spawnSolarEclipse();
+    void spawnLunarEclipse();
     void spawnMeteorShower();
     void spawnCloud(bool forceHeart, bool dark = false);
     void spawnBirds(int countOverride, int pattern);
@@ -769,6 +781,7 @@ private:
     float ufoCooldown = 1800.0f;       // Grace period after boot so ultra-rare UFO never pops immediately!
     float auroraCooldown = 1200.0f;    // Grace period after boot
     float meteorCooldown = 900.0f;     // Grace period after boot
+    float eclipseCooldown = 7200.0f;   // Ultra-rare eclipse boot grace (2h; 3-day cooldown after firing!)
     float fireworksCooldown = 600.0f;  // Grace period after boot
     float swanCooldown = 600.0f;       // Rare white swan cooldown
     float kissCooldown = 600.0f;       // Couple kiss cooldown
@@ -791,6 +804,7 @@ private:
     ConstellationState constellation;
     AuroraState aurora;
     RainbowState rainbow;
+    EclipseState eclipse;
 
     std::vector<CloudEnt> clouds;
     std::vector<ContrailEnt> contrails;
@@ -869,15 +883,25 @@ private:
     void drawPondAndStream(uint16_t* fb, bool isNight);
     void drawSeasonalMeadowFlora(uint16_t* fb, bool isNight);
     void drawDoghouseAndPets(uint16_t* fb, bool isNight);
+    void drawDoghouseOnly(uint16_t* fb);
+    void drawPetDogOnly(uint16_t* fb);
+    void drawPetCatOnly(uint16_t* fb);
+    void drawFrisbeeOnly(uint16_t* fb);
     void drawHouseDecorations(uint16_t* fb, bool isNight);
     void drawFishingAndOtsukimiProps(uint16_t* fb, bool isNight);
+    void drawOtsukimiMatOnly(uint16_t* fb);
+    void drawOtsukimiStandOnly(uint16_t* fb);
+    void drawFishingPropsOnly(uint16_t* fb);
     void drawCarAndVisitors(uint16_t* fb, bool isNight);
+    void drawSingleCar(uint16_t* fb, bool isNight, bool isVisitorCar);
+    void drawSingleCarVisitor(uint16_t* fb, int idx);
+    void drawGroundStageSorted(uint16_t* fb, bool isNight);
     void drawSeasonalFestivalDecor(uint16_t* fb, bool isNight);
     void drawFogLayers(uint16_t* fb, bool foregroundPass);
     void drawHouse(uint16_t* fb, bool isNight);
     void drawTree(uint16_t* fb);
     void drawSnowman(uint16_t* fb);
-    void drawResidents(uint16_t* fb);
+    void drawResidents(uint16_t* fb, int onlyIdx = -1);
     void drawSantaEvent(uint16_t* fb);
     void drawForegroundGrass(uint16_t* fb);
     void drawPlaneSprite(uint16_t* fb, float x, float y, float angle, bool flipX, bool isNightPlane);

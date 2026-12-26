@@ -425,7 +425,7 @@ static const DebugEventDef DBG_WEATHER[10] = {
 };
 static const DebugEventDef DBG_SKY[10] = {
     {"風 (突風)",   0x2DD4BFU}, {"虹",         0xF59E0BU}, {"雷",         0xFACC15U}, {"雲 (通常)",  0x94A3B8U}, {"雲 (ハート)",0xF472B6U},
-    {"流星群",      0x818CF8U}, {"流れ星",     0xA78BFAU}, {"オーロラ",   0x34D399U}, {"12星座",     0xC084FCU}, {"ホタル",     0xA3E635U}
+    {"流星群/流れ星",0x818CF8U},{"日食/月食(超レア)",0xFB7185U},{"オーロラ", 0x34D399U}, {"12星座",     0xC084FCU}, {"ホタル",     0xA3E635U}
 };
 static const DebugEventDef DBG_FAMILY[10] = {
     {"池で魚釣り",      0x38BDF8U}, {"犬散歩/フリスビー",0xF59E0BU}, {"飼い猫の出入り",  0xFB923CU}, {"車: 来客談笑",    0x4ADE80U}, {"車: 家族で遠出",  0x2DD4BFU},
@@ -1857,8 +1857,28 @@ bool UiManager::handleDebugTouch(int tx, int ty) {
                     case 2: scene->spawnLightning(); break;
                     case 3: scene->spawnCloud(false); break;
                     case 4: scene->spawnCloud(true); break;
-                    case 5: scene->spawnMeteorShower(); break;
-                    case 6: scene->spawnShootingStar(); break;
+                    case 5: {
+                        static uint8_t mMode = 0;
+                        if ((mMode++ & 1) == 0) { scene->spawnMeteorShower(); showToast("実行: 流星群!"); }
+                        else                    { scene->spawnShootingStar(); showToast("実行: 流れ星!"); }
+                        if (!debugKeepOpen) modalMode = UI_NONE;
+                        return true;
+                    }
+                    case 6: {
+                        static uint8_t eMode = 0;
+                        scene->setWeather(WEATHER_CLEAR);
+                        if ((eMode++ & 1) == 0) {
+                            timeWifi->setDebugTime(12.2f, 0.0f);
+                            scene->spawnSolarEclipse();
+                            showToast("超レア: 皆既日食＆ダイヤモンドリング!", 2.8f);
+                        } else {
+                            timeWifi->setDebugTime(22.5f, 0.0f);
+                            scene->spawnLunarEclipse();
+                            showToast("超レア: 皆既月食 (赤銅色のブラッドムーン)!", 2.8f);
+                        }
+                        if (!debugKeepOpen) modalMode = UI_NONE;
+                        return true;
+                    }
                     case 7: scene->spawnAurora(); break;
                     case 8: scene->spawnConstellation(timeWifi->getMonth1Based(), timeWifi->getDayOfMonth()); break;
                     case 9: scene->spawnFireflies(3 + (int)(esp_random() % 3)); break;

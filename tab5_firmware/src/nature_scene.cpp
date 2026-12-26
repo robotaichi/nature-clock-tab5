@@ -112,10 +112,10 @@ void NatureScene::init(int w, int h) {
     house.indoor[STYLE_CHILD] = { 1, 0.70f, 0.0f, 0.0f, -1.0f, false };
     resetSnowZones(0.0f);
 
-    // Initialize 3 natural lawn puddles seated cleanly on the flat foreground meadow (clear of left pond!)
+    // Initialize 3 natural lawn puddles seated cleanly on the flat foreground meadow (clear of wide left river!)
     puddles[0] = { W * 0.45f, H * 0.785f, 30.0f * S, 6.0f * S, 0.0f, 0.0f };
-    puddles[1] = { W * 0.35f, H * 0.822f, 21.0f * S, 4.4f * S, 0.0f, 2.1f };
-    puddles[2] = { W * 0.62f, H * 0.795f, 19.0f * S, 4.0f * S, 0.0f, 4.2f };
+    puddles[1] = { W * 0.56f, H * 0.822f, 21.0f * S, 4.4f * S, 0.0f, 2.1f };
+    puddles[2] = { W * 0.65f, H * 0.795f, 19.0f * S, 4.0f * S, 0.0f, 4.2f };
     puddleLevel = 0.0f;
     initCountrysideLife();
 
@@ -476,6 +476,23 @@ void NatureScene::updateSkyLut(float hF) {
                   112.0f * (1.0f - nightBlend * 0.65f), 122.0f * (1.0f - nightBlend * 0.65f), 136.0f * (1.0f - nightBlend * 0.60f), rainSkyBlend);
     blendAllBands( 18.0f,  24.0f,  36.0f,  44.0f,  56.0f,  74.0f, stormSkyBlend);
 
+    // Dramatic Total Solar Eclipse 360-degree twilight sky darkening (deep indigo zenith + amber-violet horizon ring!)
+    if (eclipse.active && !eclipse.isLunar) {
+        float dTot = fabsf(eclipse.progress - 0.50f);
+        float totAmt = constrain(1.0f - dTot / 0.19f, 0.0f, 1.0f);
+        totAmt = totAmt * totAmt * (3.0f - 2.0f * totAmt);
+        if (totAmt > 0.01f) {
+            static const float EC[4][3] = {
+                { 10, 16, 40 }, { 18, 26, 58 }, { 48, 42, 74 }, { 118, 82, 72 }
+            };
+            for (int b = 0; b < 4; ++b) {
+                band[b][0] += (EC[b][0] - band[b][0]) * totAmt * 0.90f;
+                band[b][1] += (EC[b][1] - band[b][1]) * totAmt * 0.90f;
+                band[b][2] += (EC[b][2] - band[b][2]) * totAmt * 0.90f;
+            }
+        }
+    }
+
     // Bake overcast / rain-cloud canopy darkening DIRECTLY into skyLut[y] (ZERO extra PSRAM overdraw!)
     float cover = fmaxf(cloudyBlend, fmaxf(rainSkyBlend, fmaxf(snowSkyBlend, stormSkyBlend)));
     float canopyAmt = constrain((cover - 0.35f) / 0.55f, 0.0f, 1.0f);
@@ -729,6 +746,24 @@ void NatureScene::spawnRainbow() {
     rainbow.duration = 28.0f;
     rainbow.alpha = 0.0f;
     rainbow.cy = H + 50.0f * S;
+}
+
+void NatureScene::spawnSolarEclipse() {
+    eclipse = EclipseState{};
+    eclipse.active = true;
+    eclipse.isLunar = false;
+    eclipse.progress = 0.0f;
+    eclipse.duration = 68.0f;
+    eclipse.twinklePhase = 0.0f;
+}
+
+void NatureScene::spawnLunarEclipse() {
+    eclipse = EclipseState{};
+    eclipse.active = true;
+    eclipse.isLunar = true;
+    eclipse.progress = 0.0f;
+    eclipse.duration = 72.0f;
+    eclipse.twinklePhase = 0.0f;
 }
 
 void NatureScene::spawnMeteorShower() {
@@ -1293,6 +1328,7 @@ void NatureScene::clearAllEvents() {
     constellation.active = false;
     aurora.active = false;
     rainbow.active = false;
+    eclipse.active = false;
     resetSnowZones(0.0f);
 }
 
@@ -1347,11 +1383,18 @@ void NatureScene::spawnHouseGroup(const char* type) {
         return (frand() < 0.7f) ? RES_ACT_WALK_L : RES_ACT_WALK_R;
     };
 
+    // Choose either porch path (behind parked car) OR front meadow path (in front of parked car!) for natural 2.5D depth!
+    float walkBaseY = (frand() < 0.52f) ? (house.y + frand(26.0f, 38.0f) * S) : house.y;
+
     if (strcmp(type, "parent_solo") == 0) {
         ResidentStyle st = (frand() < 0.5f) ? STYLE_DAD : STYLE_MOM;
-        house.residents.push_back(makeResident(house, st, randAction(), 0.0f, W));
+        ResidentEnt r = makeResident(house, st, randAction(), 0.0f, W);
+        r.baseY = walkBaseY;
+        house.residents.push_back(r);
     } else if (strcmp(type, "child_solo") == 0) {
-        house.residents.push_back(makeResident(house, STYLE_CHILD, randAction(), 0.0f, W));
+        ResidentEnt r = makeResident(house, STYLE_CHILD, randAction(), 0.0f, W);
+        r.baseY = walkBaseY;
+        house.residents.push_back(r);
     } else if (strcmp(type, "couple_walk") == 0) {
         // Leader (Mom, left) exits first; Follower (Dad, right) follows 0.55s later -> natural side-by-side hand-holding!
         ResidentEnt pL = makeResident(house, STYLE_MOM, RES_ACT_WALK_L, 0.0f,  W);
@@ -1361,6 +1404,7 @@ void NatureScene::spawnHouseGroup(const char* type) {
         pR.handHoldingDist = pairGap;
         pL.targetX = frand(W * 0.24f, W * 0.52f);
         pR.targetX = pL.targetX + pairGap;
+        pL.baseY = walkBaseY; pR.baseY = walkBaseY;
         pL.role = ROLE_LEADER;   pL.partnerIdx = 1;
         pR.role = ROLE_FOLLOWER; pR.partnerIdx = 0;
         house.residents.push_back(pL);
@@ -1374,6 +1418,7 @@ void NatureScene::spawnHouseGroup(const char* type) {
         p.handHoldingDist = pairGap;
         c.targetX = frand(W * 0.24f, W * 0.52f);
         p.targetX = c.targetX + pairGap;
+        c.baseY = walkBaseY; p.baseY = walkBaseY;
         c.role = ROLE_LEADER;   c.partnerIdx = 1;
         p.role = ROLE_FOLLOWER; p.partnerIdx = 0;
         house.residents.push_back(c);
@@ -1388,6 +1433,7 @@ void NatureScene::spawnHouseGroup(const char* type) {
         m.targetX = frand(W * 0.30f, W * 0.50f);
         d.targetX = m.targetX + pairGap;
         c.targetX = m.targetX - 30.0f * S;
+        c.baseY = walkBaseY + 2.0f * S; m.baseY = walkBaseY; d.baseY = walkBaseY;
         m.role = ROLE_LEADER;   m.partnerIdx = 2;
         d.role = ROLE_FOLLOWER; d.partnerIdx = 1;
         house.residents.push_back(c);
@@ -1701,6 +1747,12 @@ void NatureScene::checkRandomEvents() {
         if (!isWetWeather() && activeSeason != SEASON_WINTER && frand() < 0.035f) {
             spawnInsect();
         }
+        // MYTHIC ULTRA-RARE Total Lunar Eclipse (Blood Moon) on clear full-moon nights (~once per weeks!)
+        if (!eclipse.active && eclipseCooldown <= 0.0f && weather == WEATHER_CLEAR &&
+            fabsf(moonPhase - 0.5f) < 0.08f && (hF >= 20.0f || hF <= 4.0f) && frand() < 0.000008f) {
+            spawnLunarEclipse();
+            eclipseCooldown = 259200.0f; // 3 full days minimum cooldown
+        }
         // MYTHIC ULTRA-RARE UFO Event on calm clear/partly-cloudy nights!
         if (!ufo.active && !santa.active && ufoCooldown <= 0.0f && !isWetWeather() && weather <= WEATHER_PARTLY_CLOUDY &&
             house.residents.empty() && frand() < 0.000018f) {
@@ -1724,6 +1776,12 @@ void NatureScene::checkRandomEvents() {
         // Ultra-rare lingering post-rain morning/afternoon sunbeam rainbow (real-world physics + high rarity!)
         if (!rainbow.active && canFormRealRainbow(false) && frand() < 0.00018f) {
             spawnRainbow();
+        }
+        // MYTHIC ULTRA-RARE Total Solar Eclipse + Diamond Ring on clear midday skies!
+        if (!eclipse.active && eclipseCooldown <= 0.0f && weather == WEATHER_CLEAR &&
+            hF >= 9.0f && hF <= 15.2f && frand() < 0.000004f) {
+            spawnSolarEclipse();
+            eclipseCooldown = 259200.0f; // 3 full days minimum cooldown
         }
         // Rainy weather: ZERO spontaneous ground animals (animals shelter from rain!)
         if (!rainy) {
@@ -2379,8 +2437,10 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                     float step = walkSpd * S * dt;
                     if (fabsf(diffX) <= step) r.x = desiredX;
                     else r.x += (diffX > 0.0f ? step : -step);
+                    r.y += (partner->y - r.y) * fminf(1.0f, dt * 4.2f);
                     r.facingLeft = partner->facingLeft;
                     if (partner->state >= 4 && fabsf(r.x - desiredX) < 4.0f) {
+                        r.y = r.baseY;
                         r.state = 4;
                         if (r.action == RES_ACT_KISS_LEFT || r.action == RES_ACT_KISS_RIGHT) {
                             r.timer = 4.8f;
@@ -2397,10 +2457,8 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                                       r.action == RES_ACT_ROPE_JUMP || r.action == RES_ACT_TAG_PLAY ||
                                       r.action == RES_ACT_RADIO_TAISO) ? 42.0f : 28.0f);
                     r.x += dir * walkSpd * S * dt;
-                    // Smoothly adjust depth Y when walking to lawn puddle, pond bank, Hanami/Otsukimi mat, or dog walk!
-                    if (r.action == RES_ACT_PUDDLE_SPLASH || r.action == RES_ACT_HANAMI ||
-                        r.action == RES_ACT_FISHING || r.action == RES_ACT_OTSUKIMI ||
-                        r.action == RES_ACT_DOG_WALK || r.action == RES_ACT_FRISBEE) {
+                    // Smoothly adjust 2.5D depth Y between front porch (house.y) and destination lawn depth (r.baseY)!
+                    if (fabsf(r.baseY - r.y) > 0.25f) {
                         r.y += (r.baseY - r.y) * fminf(1.0f, dt * 3.2f);
                     }
                     r.facingLeft = (dir < 0.0f);
@@ -2705,13 +2763,12 @@ void NatureScene::updateHouse(float dt, bool isNight) {
 
             case 5: // Walk home side-by-side WITHOUT ever crossing through partner!
                 r.kissLean = fmaxf(0.0f, r.kissLean - dt * 5.0f);
-                if (r.action == RES_ACT_PUDDLE_SPLASH || r.action == RES_ACT_HANAMI ||
-                    r.action == RES_ACT_FISHING || r.action == RES_ACT_OTSUKIMI ||
-                    r.action == RES_ACT_DOG_WALK || r.action == RES_ACT_FRISBEE) {
+                if (fabsf(r.y - house.y) > 0.25f) {
                     r.baseY = house.y;
-                    r.y += (house.y - r.y) * fminf(1.0f, dt * 3.5f);
+                    r.y += (house.y - r.y) * fminf(1.0f, dt * 3.2f);
                 } else {
-                    r.y = r.baseY;
+                    r.baseY = house.y;
+                    r.y = house.y;
                 }
                 if (r.petTimer > 0.0f) {
                     r.petTimer -= dt;
@@ -2957,13 +3014,13 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
     else if (hourFloat >= 17.5f && hourFloat <= 18.75f) targetNight = (hourFloat - 17.5f) / 1.25f;
     nightBlend += (targetNight - nightBlend) * fminf(1.0f, dt * 4.0f);
 
-    // Smooth atmospheric blends for all weather types (Overcast / Drizzle / Rain / Snow properly darken & veil the sky!)
+    // Smooth atmospheric blends for all weather types (Overcast / Partly Cloudy / Drizzle / Rain / Snow properly veil the sky!)
     float tCloudy = (weather == WEATHER_CLOUDY) ? 0.92f
                   : (weather == WEATHER_DRIZZLE ? 0.88f
                   : (weather == WEATHER_RAIN ? 0.96f
                   : (weather == WEATHER_SNOW ? 0.72f
                   : (weather == WEATHER_THUNDERSTORM || weather == WEATHER_TYPHOON ? 0.98f
-                  : (weather == WEATHER_PARTLY_CLOUDY ? 0.28f : 0.0f)))));
+                  : (weather == WEATHER_PARTLY_CLOUDY ? 0.56f : 0.0f)))));
     float tSnowSky = (weather == WEATHER_SNOW) ? 0.78f : 0.0f;
     float tFog    = (weather == WEATHER_FOG) ? 0.85f : (weather == WEATHER_TYPHOON ? 0.35f : 0.0f);
     float tRain   = (weather == WEATHER_RAIN) ? 0.95f
@@ -2979,6 +3036,12 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
     stormSkyBlend += (tStorm   - stormSkyBlend) * k;
     fogScroll     += dt * 12.0f * S;
 
+    if (eclipseCooldown > 0.0f) eclipseCooldown = fmaxf(0.0f, eclipseCooldown - dt);
+    if (eclipse.active) {
+        eclipse.progress += dt / fmaxf(10.0f, eclipse.duration);
+        eclipse.twinklePhase += dt * 7.5f;
+        if (eclipse.progress >= 1.0f) eclipse.active = false;
+    }
     updateSkyLut(hourFloat);
 
     // 🎄 Automatic Christmas Rare Events (Dec 25th 00:00 Santa Delivery & Dec 25th Morning Presents!)
@@ -3520,7 +3583,7 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
         a.depthTimer -= dt;
         if (a.depthTimer <= 0.0f && a.actionState == 0 && a.followId == 0) {
             a.depthTimer = frand(2.2f, 4.8f);
-            a.targetY = frand(H * 0.68f, H * 0.875f);
+            a.targetY = frand(H * 0.678f, H * 0.858f);
         }
 
         if (a.actionState == 5) {
@@ -3845,6 +3908,78 @@ void NatureScene::drawSun(uint16_t* fb, float hF, float visAlpha) {
     getCelestialPosition(hF, 0.7f, 0.0f, sx, sy, vis);
     if (!vis) return;
     float r = 40.0f * S;
+
+    if (eclipse.active && !eclipse.isLunar) {
+        // ULTRA-RARE TOTAL SOLAR ECLIPSE + PEARLY CORONA + DOUBLE DIAMOND RING!
+        float p = eclipse.progress; // 0.0..1.0; totality centered at 0.50 (0.41..0.59)
+        // Moon glides smoothly across Sun from right-bottom to left-top!
+        float offNorm = (0.50f - p) * 2.45f; // +1.22 -> 0.00 -> -1.22 solar radii * 2
+        float mx = sx + offNorm * r * 1.95f;
+        float my = sy + offNorm * r * 0.42f;
+        float dist = sqrtf((mx - sx) * (mx - sx) + (my - sy) * (my - sy));
+        float overlap = constrain(1.0f - dist / (2.0f * r), 0.0f, 1.0f);
+        float totality = constrain((0.12f * r - dist) / (0.12f * r), 0.0f, 1.0f);
+
+        // Diamond Ring peaks right at 2nd & 3rd contact (when lunar limb is just kissing solar edge!)
+        float dr1 = expf(-powf((p - 0.415f) / 0.028f, 2.0f));
+        float dr2 = expf(-powf((p - 0.585f) / 0.028f, 2.0f));
+        float diamondStr = fmaxf(dr1, dr2);
+
+        // 1. Pearly-white Solar Corona & graceful equatorial streamers during near-totality & totality!
+        float coronaStr = constrain((overlap - 0.78f) / 0.22f, 0.0f, 1.0f);
+        if (coronaStr > 0.02f) {
+            fillGlowAdd(fb, W, H, sx, sy, r * 3.2f, 185, 212, 255, 0.44f * coronaStr * visAlpha);
+            fillGlowAdd(fb, W, H, sx, sy, r * 2.1f, 240, 246, 255, 0.68f * coronaStr * visAlpha);
+            // Delicate asymmetric coronal streamers radiating outward
+            for (int k = 0; k < 12; ++k) {
+                float ang = k * (6.2831853f / 12.0f) + 0.18f;
+                float lenMul = ((k % 6 == 0 || k % 6 == 1) ? 2.55f : 1.72f) + 0.12f * fastSin(eclipse.twinklePhase * 0.4f + k);
+                float x1 = sx + cosf(ang) * (r * 1.02f), y1 = sy + sinf(ang) * (r * 1.02f);
+                float x2 = sx + cosf(ang) * (r * lenMul), y2 = sy + sinf(ang) * (r * lenMul);
+                drawGradLineBlend(fb, W, H, x1, y1, x2, y2, rgb565(228, 240, 255), 0.55f * coronaStr * visAlpha, 0.0f, fmaxf(2.0f, 3.8f * S));
+            }
+        }
+
+        // 2. Solar disc (dims smoothly as totality approaches)
+        float sunGlow = (1.0f - totality * 0.92f) * visAlpha;
+        if (sunGlow > 0.04f) {
+            fillGlowAdd(fb, W, H, sx, sy, r * 2.3f, 255, 195, 60, 0.75f * sunGlow);
+            fillCircleBlend(fb, W, H, sx, sy, r, rgb565(255, 220, 48), sunGlow);
+            fillCircleBlend(fb, W, H, sx, sy, r * 0.85f, rgb565(255, 246, 175), 0.55f * sunGlow);
+        } else {
+            // Thin glowing inner corona ring & rosy solar prominences around the eclipsed limb!
+            fillCircleBlend(fb, W, H, sx, sy, r * 1.05f, rgb565(246, 250, 255), 0.92f * visAlpha);
+            fillCircleBlend(fb, W, H, sx + r * 0.76f, sy - r * 0.68f, 3.2f * S, rgb565(255, 96, 152), 0.85f * totality);
+            fillCircleBlend(fb, W, H, sx - r * 0.88f, sy + r * 0.48f, 2.8f * S, rgb565(255, 108, 162), 0.80f * totality);
+        }
+
+        // 3. Jet-black Moon silhouette eclipsing the Sun!
+        uint16_t darkMoonC = lerp565(skyLut[constrain((int)sy, 0, H - 1)], rgb565(6, 10, 22), 0.78f);
+        fillCircleBlend(fb, W, H, mx, my, r * 1.015f, darkMoonC, visAlpha);
+
+        // 4. DAZZLING DIAMOND RING EFFECT (brilliant white-gold jewel + 6-point star flare right on the limb!)
+        if (diamondStr > 0.04f) {
+            float dAng = (dr1 >= dr2) ? (3.1415926f + 0.21f) : 0.21f; // Leading limb on ingress, trailing limb on egress!
+            float dx = sx + cosf(dAng) * r * 1.01f;
+            float dy = sy + sinf(dAng) * r * 1.01f;
+            float pulse = 0.88f + 0.12f * fastSin(eclipse.twinklePhase * 2.2f);
+            float ds = diamondStr * pulse * visAlpha;
+            fillGlowAdd(fb, W, H, dx, dy, r * 1.55f * ds, 255, 250, 220, 0.92f * ds);
+            fillGlowAdd(fb, W, H, dx, dy, r * 0.68f * ds, 255, 255, 255, 0.98f * ds);
+            fillCircleBlend(fb, W, H, dx, dy, (4.5f + 5.5f * ds) * S, rgb565(255, 255, 248), ds);
+            // 6 crisp diffraction star spikes!
+            for (int sp = 0; sp < 6; ++sp) {
+                float sa = sp * (3.1415926f / 3.0f) + 0.25f;
+                float sLen = r * ((sp & 1) ? 1.05f : 1.75f) * ds;
+                drawGradLineBlend(fb, W, H, dx, dy, dx + cosf(sa) * sLen, dy + sinf(sa) * sLen,
+                                  rgb565(255, 252, 236), 0.95f * ds, 0.0f, fmaxf(1.4f, 2.2f * S));
+                drawGradLineBlend(fb, W, H, dx, dy, dx - cosf(sa) * sLen, dy - sinf(sa) * sLen,
+                                  rgb565(255, 252, 236), 0.95f * ds, 0.0f, fmaxf(1.4f, 2.2f * S));
+            }
+        }
+        return;
+    }
+
     fillGlowAdd(fb, W, H, sx, sy, r * 2.4f, 255, 195, 60, 0.85f * visAlpha);
     fillGlowAdd(fb, W, H, sx, sy, r * 1.4f, 255, 240, 170, 0.65f * visAlpha);
     fillCircleBlend(fb, W, H, sx, sy, r, rgb565(255, 215, 0), visAlpha);
@@ -3866,21 +4001,33 @@ void NatureScene::drawMoon(uint16_t* fb, float hF, float visAlpha) {
         moonPhase = (float)cyc;
     }
 
+    // ULTRA-RARE TOTAL LUNAR ECLIPSE (皆既月食 / COPPER-RED BLOOD MOON)!
+    bool isLunarEc = (eclipse.active && eclipse.isLunar);
+    float effPhase = isLunarEc ? 0.5f : moonPhase;
+
     // Illumination fraction: 0=new moon, 0.5=full moon, 1=new moon
-    float illum = 0.5f * (1.0f - cosf(moonPhase * 6.2831853f));
+    float illum = 0.5f * (1.0f - cosf(effPhase * 6.2831853f));
     if (illum < 0.015f) return; // True New Moon is virtually invisible!
 
     float r = moonRadius;
-    bool waxing = (moonPhase < 0.5f);
+    bool waxing = (effPhase < 0.5f);
+
+    // Earth's curved umbra shadow sweeping across the Full Moon during Total Lunar Eclipse!
+    float umbraX = mx + (0.50f - eclipse.progress) * (r * 4.4f);
+    float umbraY = my + (0.50f - eclipse.progress) * (r * 0.6f);
+    float umbraR = r * 1.38f;
+    float bloodTotality = isLunarEc ? constrain(1.0f - fabsf(eclipse.progress - 0.50f) / 0.22f, 0.0f, 1.0f) : 0.0f;
 
     // Draw ONLY the illuminated lunar phase + atmospheric halo radiating ONLY from the lit limb!
     // Unlit side of the Moon is 100% untouched transparent night sky (zero shadow disc, zero round glow behind dark side!)
     uint16_t moonLit   = rgb565(250, 248, 236);
     uint16_t moonMaria = rgb565(224, 220, 206);
     uint16_t moonTerm  = rgb565(198, 198, 190);
+    uint16_t bloodLit  = rgb565(196, 62, 34);
+    uint16_t bloodDark = rgb565(112, 28, 18);
 
     // Terminator cosine: +1 at new moon, 0 at quarter, -1 at full moon
-    float cosPhase = cosf(moonPhase * 6.2831853f);
+    float cosPhase = cosf(effPhase * 6.2831853f);
     float glowPad = r * (0.45f + 0.45f * illum);
     float rGlow = r + glowPad;
     int irG = (int)ceilf(rGlow);
@@ -3940,6 +4087,16 @@ void NatureScene::drawMoon(uint16_t* fb, float hF, float visAlpha) {
                 float maria = 0.5f + 0.5f * fastSin(nx * 5.2f + ny * 3.1f + 0.8f) * fastSin(nx * 3.4f - ny * 4.8f + 1.5708f);
                 uint16_t col = (maria > 0.66f) ? moonMaria : moonLit;
                 if (termFade < 0.92f) col = lerp565(moonTerm, col, termFade);
+                if (isLunarEc) {
+                    // Earth's curved umbra shadow turns eclipsed portion deep coppery-crimson Blood Moon!
+                    float udx = fx - umbraX, udy = ((float)y + 0.5f) - umbraY;
+                    float uDist = sqrtf(udx * udx + udy * udy);
+                    float inUmbra = constrain((umbraR - uDist) / (r * 0.28f), 0.0f, 1.0f);
+                    if (inUmbra > 0.01f) {
+                        uint16_t bCol = (maria > 0.66f) ? bloodDark : bloodLit;
+                        col = lerp565(col, bCol, inUmbra * 0.94f);
+                    }
+                }
 
                 uint8_t a32 = (uint8_t)constrain((int)(alpha * 32.0f + 0.5f), 0, 32);
                 if (a32 >= 32) row[x] = col;
@@ -3950,9 +4107,11 @@ void NatureScene::drawMoon(uint16_t* fb, float hF, float visAlpha) {
                 if (radial <= 0.0f) continue;
                 float litSideCos = (waxing ? dx : -dx) * invR * 0.72f;
                 float sideMask = constrain((litSideCos - cosPhase * 0.85f) / fmaxf(0.35f, 1.0f - cosPhase * 0.85f), 0.0f, 1.0f);
-                float g = radial * radial * sideMask * (0.14f + 0.24f * illum) * visAlpha;
+                float g = radial * radial * sideMask * (0.14f + 0.24f * illum) * visAlpha * (1.0f - bloodTotality * 0.45f);
                 if (g <= 0.008f) continue;
-                uint8_t ar = (uint8_t)(225.0f * g), ag = (uint8_t)(238.0f * g), ab = (uint8_t)(255.0f * g);
+                uint8_t ar = (uint8_t)((225.0f - 10.0f * bloodTotality) * g);
+                uint8_t ag = (uint8_t)((238.0f - 170.0f * bloodTotality) * g);
+                uint8_t ab = (uint8_t)((255.0f - 210.0f * bloodTotality) * g);
                 uint16_t litC = add565(row[x], ar, ag, ab);
                 row[x] = litC;
                 if (x + 1 <= x1) row[x + 1] = litC;
@@ -5216,7 +5375,51 @@ static ResidentOutfit resolveResidentOutfit(ResidentStyle style, SeasonType seas
     return o;
 }
 
-void NatureScene::drawResidents(uint16_t* fb) {
+void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
+    if (onlyIdx == -2) {
+        // Shared post-pass ONLY: Radio Taiso boombox & Tag sparkle burst!
+        if (house.taisoActive) {
+            float rx = house.taisoRadioX;
+            float ry = house.y + 1.5f * S;
+            float rs = S;
+            fillEllipseRot(fb, W, H, rx, ry + 0.8f * rs, 7.5f * rs, 1.8f * rs, 0.0f, rgb565(12, 22, 16), 0.38f);
+            uint16_t antCol = lerp565(rgb565(216, 224, 234), rgb565(120, 130, 145), nightBlend * 0.6f);
+            drawLineBlend(fb, W, H, rx + 3.5f * rs, ry - 7.5f * rs, rx + 8.5f * rs, ry - 16.5f * rs, antCol, 0.95f, fmaxf(1.0f, 1.1f * rs));
+            fillCircleBlend(fb, W, H, rx + 8.5f * rs, ry - 16.5f * rs, fmaxf(0.9f, 1.1f * rs), antCol, 1.0f);
+            uint16_t hndCol = lerp565(rgb565(75, 82, 92), rgb565(36, 40, 48), nightBlend * 0.6f);
+            drawLineBlend(fb, W, H, rx - 3.5f * rs, ry - 8.2f * rs, rx + 3.5f * rs, ry - 8.2f * rs, hndCol, 1.0f, fmaxf(1.1f, 1.3f * rs));
+            uint16_t bodyCol = lerp565(rgb565(228, 68, 62), rgb565(120, 36, 36), nightBlend * 0.65f);
+            uint16_t trimCol = lerp565(rgb565(244, 238, 222), rgb565(138, 136, 128), nightBlend * 0.65f);
+            fillRectBlend(fb, W, H, (int)(rx - 6.0f * rs), (int)(ry - 7.5f * rs), max(4, (int)(12.0f * rs)), max(4, (int)(7.5f * rs)), bodyCol, 255);
+            fillCircleBlend(fb, W, H, rx - 2.4f * rs, ry - 3.6f * rs, 2.3f * rs, rgb565(46, 42, 42), 0.92f);
+            fillRectBlend(fb, W, H, (int)(rx + 0.8f * rs), (int)(ry - 5.6f * rs), max(2, (int)(4.0f * rs)), max(2, (int)(2.2f * rs)), trimCol, 240);
+            static const uint16_t NOTE_COLS[3] = {
+                rgb565(255, 224, 92), rgb565(125, 228, 255), rgb565(255, 148, 194)
+            };
+            for (int n = 0; n < 3; ++n) {
+                float cyc = fmodf(house.taisoTime * 0.85f + n * 0.333f, 1.0f);
+                float nAlpha = sinf(cyc * 3.1415926f);
+                float nx = rx + sinf(cyc * 6.283f + n * 1.7f) * 5.5f * rs + (n - 1) * 3.5f * rs;
+                float ny = ry - 11.0f * rs - cyc * 24.0f * rs;
+                uint16_t nc = NOTE_COLS[n];
+                fillCircleBlend(fb, W, H, nx, ny, fmaxf(1.2f, 1.65f * rs), nc, nAlpha * 0.95f);
+                drawLineBlend(fb, W, H, nx + 1.2f * rs, ny, nx + 1.2f * rs, ny - 5.2f * rs, nc, nAlpha * 0.95f, fmaxf(1.0f, 1.15f * rs));
+                drawLineBlend(fb, W, H, nx + 1.2f * rs, ny - 5.2f * rs, nx + 3.6f * rs, ny - 4.0f * rs, nc, nAlpha * 0.95f, fmaxf(1.0f, 1.15f * rs));
+            }
+        }
+        if (house.tagSparkleTimer > 0.0f) {
+            float tNorm = house.tagSparkleTimer / 0.60f;
+            float rad = (1.0f - tNorm) * 16.0f * S + 4.0f * S;
+            uint16_t spCol = rgb565(255, 232, 96);
+            for (int k = 0; k < 6; ++k) {
+                float ang = k * (6.2831853f / 6.0f) + (1.0f - tNorm) * 0.8f;
+                drawLineBlend(fb, W, H, house.tagSparkleX + cosf(ang) * (rad * 0.45f), house.tagSparkleY + sinf(ang) * (rad * 0.45f),
+                              house.tagSparkleX + cosf(ang) * rad, house.tagSparkleY + sinf(ang) * rad, spCol, tNorm * 0.9f, fmaxf(1.2f, 1.8f * S));
+            }
+        }
+        return;
+    }
+
     float effTemp = getEffectiveTempC();
     bool wet = isWetWeather();
     uint16_t stickCol = rgb565(58, 52, 48);
@@ -5354,9 +5557,12 @@ void NatureScene::drawResidents(uint16_t* fb) {
     };
 
     // Draw rope BEHIND child when swinging overhead!
-    drawJumpRope(false);
+    if (onlyIdx < 0 || (onlyIdx >= 0 && (size_t)onlyIdx < nRes && house.residents[onlyIdx].action == RES_ACT_ROPE_JUMP)) {
+        drawJumpRope(false);
+    }
 
     for (size_t i = 0; i < nRes; ++i) {
+        if (onlyIdx >= 0 && (int)i != onlyIdx) continue;
         const auto& r = house.residents[i];
         if (!poses[i].valid) continue;
         const ResPose& po = poses[i];
@@ -5822,22 +6028,35 @@ void NatureScene::drawResidents(uint16_t* fb) {
             float reach = r.isChaser ? 2.2f * sc : 0.0f;
             drawArm(shoulderX, shoulderY, shoulderX + armSwing * 1.35f + dir * reach, shoulderY + 4.0f * sc - fabsf(armSwing) * 0.45f, o.top, false);
         } else if (isActing && r.action == RES_ACT_BUILD_SNOWMAN) {
+            // Strictly enforce realistic human arm length (<= 6.4*sc) so arms NEVER stretch unnaturally!
+            auto drawClampedArm = [&](float tx, float ty) {
+                float dx = tx - shoulderX, dy = ty - shoulderY;
+                float len = sqrtf(dx * dx + dy * dy);
+                float maxArm = 6.4f * sc;
+                if (len > maxArm && len > 0.01f) {
+                    float f = maxArm / len;
+                    tx = shoulderX + dx * f;
+                    ty = shoulderY + dy * f;
+                }
+                drawArm(shoulderX, shoulderY, tx, ty, o.top, false);
+            };
             if (snowman.active && snowman.stage == 1) {
-                // Both hands pressed directly against the rolling snowball pushing it forward!
-                float targetBallX = r.isChild ? (snowman.headX - snowman.headR * 0.55f) : (snowman.botX + snowman.botR * 0.55f);
-                float targetBallY = r.isChild ? (snowman.headY - snowman.headR * 0.15f) : (snowman.y - snowman.botR * 1.15f);
-                drawArm(shoulderX, shoulderY, targetBallX, targetBallY, o.top, false);
+                // Natural pushing posture with hands pressed cleanly against snowball side!
+                float targetBallX = r.isChild ? (snowman.headX - snowman.headR * 0.70f) : (snowman.botX + snowman.botR * 0.70f);
+                float targetBallY = r.isChild ? (snowman.headY - snowman.headR * 0.15f) : (snowman.y - snowman.botR * 1.05f);
+                drawClampedArm(targetBallX, targetBallY);
             } else if (snowman.active && snowman.stage == 2) {
-                // Lifting the head snowball UP ("よいしょ！") onto the base!
-                drawArm(shoulderX, shoulderY, snowman.headX - dir * 1.5f * sc, snowman.headY + 1.2f * sc, o.top, false);
+                // Natural bent lifting motion (never stretching across the yard to the airborne snowball!)
+                float liftWave = sinf(snowman.stageT * 3.1415926f);
+                drawClampedArm(shoulderX + dir * 5.2f * sc, shoulderY + (2.4f - 6.8f * liftWave) * sc);
             } else if (snowman.active && snowman.stage == 3) {
-                // Reaching up to decorate scarf, nose, arms & bucket hat!
-                float reachY = shoulderY - 1.5f * sc + sinf(r.animCycle * 1.4f) * 2.2f * sc;
-                drawArm(shoulderX, shoulderY, shoulderX + dir * 6.0f * sc, reachY, o.top, false);
+                // Reaching gently to pat & decorate scarf, carrot nose & bucket hat!
+                float reachY = shoulderY - 1.2f * sc + sinf(r.animCycle * 1.4f) * 2.0f * sc;
+                drawClampedArm(shoulderX + dir * 5.6f * sc, reachY);
             } else {
                 // Finished -> happy cheer!
-                float cheer = sinf(r.animCycle * 2.0f) * 2.5f * sc;
-                drawArm(shoulderX, shoulderY, shoulderX + dir * 4.2f * sc, shoulderY - 5.5f * sc + cheer, o.top, false);
+                float cheer = sinf(r.animCycle * 2.0f) * 2.2f * sc;
+                drawClampedArm(shoulderX + dir * 4.0f * sc, shoulderY - 5.2f * sc + cheer);
             }
         } else if (isActing && r.action == RES_ACT_UFO_WATCH) {
             if (ufo.active && ufo.isAbductionScare && i == 0 && ufo.humanLiftY > 4.0f * S) {
@@ -5969,7 +6188,10 @@ void NatureScene::drawResidents(uint16_t* fb) {
     }
 
     // Draw rope IN FRONT of child when sweeping underfoot!
-    drawJumpRope(true);
+    if (onlyIdx < 0 || (onlyIdx >= 0 && (size_t)onlyIdx < nRes && house.residents[onlyIdx].action == RES_ACT_ROPE_JUMP)) {
+        drawJumpRope(true);
+    }
+    if (onlyIdx >= 0) return;
 
     // Cute retro portable morning radio + floating musical notes during Family Radio Taiso!
     if (house.taisoActive) {
@@ -6819,32 +7041,7 @@ void NatureScene::drawEntities(uint16_t* fb) {
         fillCircleBlend(fb, W, H, f.x, f.y, f.r * 0.6f, rgb565(255, 255, 200), a);
     }
 
-    // 2.5D Depth-sorted Ground Animals (farther animals drawn behind closer ones!) + Startled "!" bubble!
-    if (!animals.empty()) {
-        size_t idxArr[24];
-        size_t nAn = min(animals.size(), (size_t)24);
-        for (size_t i = 0; i < nAn; ++i) idxArr[i] = i;
-        for (size_t i = 1; i < nAn; ++i) {
-            size_t key = idxArr[i];
-            size_t j = i;
-            while (j > 0 && animals[idxArr[j - 1]].y > animals[key].y) {
-                idxArr[j] = idxArr[j - 1];
-                --j;
-            }
-            idxArr[j] = key;
-        }
-        for (size_t i = 0; i < nAn; ++i) {
-            const auto& a = animals[idxArr[i]];
-            if (a.x < -42.0f * S || a.x > W + 42.0f * S) continue;
-            drawGroundAnimal(fb, a);
-            if (a.startleIconTimer > 0.0f) {
-                float mx = a.x, my = a.y - 29.0f * a.scale;
-                fillCircleBlend(fb, W, H, mx, my, 4.4f * S, rgb565(24, 28, 40), 0.78f);
-                drawLineBlend(fb, W, H, mx, my - 2.6f * S, mx, my + 0.4f * S, rgb565(255, 96, 96), 1.0f, fmaxf(1.3f, 1.6f * S));
-                fillCircleBlend(fb, W, H, mx, my + 2.2f * S, fmaxf(0.8f, 1.0f * S), rgb565(255, 96, 96), 1.0f);
-            }
-        }
-    }
+    // Ground animals are now depth-sorted with cars, residents, pets & doghouse in drawGroundStageSorted()!
 
     for (const auto& lv : loveEffects) {
         float fadeIn = fminf(1.0f, lv.age * 4.0f);
@@ -6904,7 +7101,7 @@ void NatureScene::drawPrecipitations(uint16_t* fb) {
 }
 
 bool NatureScene::needsLiveBackground() const {
-    return !fireworks.empty() || aurora.active || !lightnings.empty() ||
+    return !fireworks.empty() || aurora.active || !lightnings.empty() || eclipse.active ||
            fogBlend > 0.05f || rainbow.active || (constellation.active && constellation.alpha > 0.02f);
 }
 
@@ -6926,11 +7123,20 @@ uint32_t NatureScene::getBackgroundStateHash() const {
 
 void NatureScene::drawBackgroundLayer(uint16_t* fb) {
     float cloudOccl = fmaxf(cloudyBlend * 1.15f, fmaxf(rainSkyBlend * 1.45f, fmaxf(snowSkyBlend * 1.35f, stormSkyBlend * 1.6f)));
-    float celestialVis = constrain(1.0f - fmaxf(cloudOccl, fogBlend * 0.90f), 0.0f, 1.0f);
+    // Hide the direct Sun/Moon disc behind cloud cover in Partly Cloudy (薄曇), Cloudy, Drizzle, Rain, Snow, Storm & Fog!
+    float celestialVis = (weather == WEATHER_PARTLY_CLOUDY || cloudyBlend > 0.42f)
+                             ? 0.0f
+                             : constrain(1.0f - fmaxf(cloudOccl, fogBlend * 0.90f), 0.0f, 1.0f);
+    // During Total Solar Eclipse totality, stars magically emerge in the darkened daytime sky!
+    float ecStarBoost = 0.0f;
+    if (eclipse.active && !eclipse.isLunar) {
+        float dTot = fabsf(eclipse.progress - 0.50f);
+        ecStarBoost = constrain(1.0f - dTot / 0.14f, 0.0f, 1.0f) * 0.85f;
+    }
 
     uint32_t ts0 = micros();
     drawSky(fb);
-    drawStars(fb, currentHourFloat, nightBlend * celestialVis);
+    drawStars(fb, currentHourFloat, fmaxf(nightBlend, ecStarBoost) * celestialVis);
     if (celestialVis > 0.15f) drawConstellation(fb);
     if (celestialVis > 0.10f) drawAurora(fb);
     drawSun(fb, currentHourFloat, celestialVis);
@@ -6955,20 +7161,18 @@ void NatureScene::drawForegroundLayer(uint16_t* fb) {
     drawPondAndStream(fb, isN);
     drawPuddles(fb);
     drawSeasonalMeadowFlora(fb, isN);
+    drawOtsukimiMatOnly(fb);
     drawHouse(fb, isN);
     drawHouseDecorations(fb, isN);
     drawSeasonalFestivalDecor(fb, isN);
-    drawCarAndVisitors(fb, isN);
     if (santa.active) drawSantaEvent(fb);
     uint32_t ts3 = micros();
 
     drawTree(fb);
-    drawDoghouseAndPets(fb, isN);
     drawSeasonalParticles(fb, true); // Falling snow clumps, ground puffs & umbrella water droplets!
     if (owl.active) drawOwl(fb);
-    if (snowman.active) drawSnowman(fb);
-    if (!house.residents.empty()) drawResidents(fb);
-    drawFishingAndOtsukimiProps(fb, isN);
+    // Unified 2.5D Painter's Algorithm Ground Stage: cars, humans, visitors, wild animals, pets, doghouse & snowman!
+    drawGroundStageSorted(fb, isN);
     if (ufo.active) drawUfoAndAlien(fb);
     uint32_t ts4 = micros();
 
@@ -7005,7 +7209,7 @@ bool NatureScene::hasLivelyAnimations() const {
            !lightnings.empty() || !airplanes.empty() || !helicopters.empty() || !skywritings.empty() ||
            !birds.empty() || !animals.empty() || !house.residents.empty() ||
            !fireflies.empty() || !loveEffects.empty() || !seasonalParticles.empty() ||
-           !insects.empty() || owl.active || ufo.active || aurora.active ||
+           !insects.empty() || owl.active || ufo.active || aurora.active || eclipse.active ||
            santa.active || house.christmasMorningActive || house.balconyActive ||
            house.doorKnockFxTimer > 0.0f || fabsf(house.curtainCloseAmt - house.curtainTarget) > 0.01f ||
            activeFestival != FEST_NONE;

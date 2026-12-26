@@ -49,20 +49,21 @@ AnimalType NatureScene::pickSeasonalAnimal(bool isNight) const {
 }
 
 static float baseScaleForAnimal(AnimalType t) {
+    // Harmonized real-world biological scale relative to 40px adult human, 76x34px car, 26px Shiba & 18px house cat!
     switch (t) {
-        case ANIMAL_CAT:      return 1.25f;
-        case ANIMAL_TANUKI:   return 1.35f;
-        case ANIMAL_FOX:      return 1.45f;
-        case ANIMAL_DOG:      return 1.42f;
-        case ANIMAL_SHEEP:    return 1.48f;
-        case ANIMAL_GOAT:     return 1.45f;
-        case ANIMAL_HORSE:    return 1.95f;
-        case ANIMAL_CHICKEN:  return 1.05f;
-        case ANIMAL_CHICK:    return 0.62f;
-        case ANIMAL_BEAR:     return 1.92f;
-        case ANIMAL_SQUIRREL: return 0.92f;
-        case ANIMAL_RABBIT:   return 0.96f;
-        default:              return 1.25f;
+        case ANIMAL_CAT:      return 1.00f; // Matches family pet cat (~18px)
+        case ANIMAL_TANUKI:   return 1.12f; // Slightly stockier than cat (~20px)
+        case ANIMAL_FOX:      return 1.22f; // Slender Japanese red fox (~22px)
+        case ANIMAL_DOG:      return 1.32f; // Matches family Shiba dog (~25px)
+        case ANIMAL_SHEEP:    return 1.45f; // Waist-high fluffy sheep (~27px)
+        case ANIMAL_GOAT:     return 1.42f; // Waist-high goat (~26px)
+        case ANIMAL_HORSE:    return 2.18f; // Tall majestic horse taller than a human (~44px)
+        case ANIMAL_CHICKEN:  return 0.84f; // Real farm hen (~15px)
+        case ANIMAL_CHICK:    return 0.46f; // Tiny fluffy baby chick (~8px)
+        case ANIMAL_BEAR:     return 2.02f; // Impressive big wild bear (~38px)
+        case ANIMAL_SQUIRREL: return 0.62f; // Nimble small squirrel (~11px)
+        case ANIMAL_RABBIT:   return 0.78f; // Real meadow rabbit (~14px)
+        default:              return 1.00f;
     }
 }
 
@@ -90,8 +91,8 @@ void NatureScene::spawnGroundAnimal(int typeOverride) {
     // 2.5D depth wandering + personality (shy wildlife flees humans; friendly pets enjoy petting!)
     a.baseScale = baseScaleForAnimal(at);
     a.x = (a.direction == 1) ? -55.0f * S : (float)W + 55.0f * S;
-    a.y = frand(H * 0.70f, H * 0.86f);
-    a.targetY = frand(H * 0.69f, H * 0.87f);
+    a.y = frand(H * 0.678f, H * 0.858f);
+    a.targetY = frand(H * 0.678f, H * 0.858f);
     a.depthTimer = frand(1.5f, 4.0f);
     float depthFrac = constrain((a.y - H * 0.68f) / fmaxf(1.0f, H * 0.20f), 0.0f, 1.0f);
     a.scale = a.baseScale * (0.78f + 0.38f * depthFrac) * S;
@@ -130,7 +131,7 @@ void NatureScene::spawnAnimalFamily(int typeOverride) {
 
     int8_t dir = (frand() < 0.5f) ? 1 : -1;
     float startX = (dir == 1) ? -55.0f * S : (float)W + 55.0f * S;
-    float baseY = frand(H * 0.74f, H * 0.85f);
+    float baseY = frand(H * 0.680f, H * 0.845f);
     uint8_t var = (uint8_t)(esp_random() % 6);
     float spd = ((at == ANIMAL_HORSE) ? 54.0f : (at == ANIMAL_BEAR ? 28.0f : 36.0f)) * S;
 
@@ -148,7 +149,7 @@ void NatureScene::spawnAnimalFamily(int typeOverride) {
     parent.scale = parent.baseScale * S;
     parent.x = startX;
     parent.y = baseY;
-    parent.targetY = frand(H * 0.69f, H * 0.87f);
+    parent.targetY = frand(H * 0.678f, H * 0.858f);
     parent.isShy = (at == ANIMAL_FOX || at == ANIMAL_TANUKI || at == ANIMAL_SQUIRREL || at == ANIMAL_BEAR || at == ANIMAL_CHICKEN);
     parent.baseSpeed = spd;
     parent.animTime = frand(0, 6.28f);
@@ -227,7 +228,7 @@ void NatureScene::spawnAnimalPair(int typeOverride) {
     m.scale = m.baseScale * S;
     m.x = (dir == 1) ? -48.0f * S : (float)W + 48.0f * S;
     m.y = y;
-    m.targetY = frand(H * 0.69f, H * 0.87f);
+    m.targetY = frand(H * 0.678f, H * 0.858f);
     m.isShy = (at == ANIMAL_FOX || at == ANIMAL_TANUKI || at == ANIMAL_SQUIRREL || at == ANIMAL_BEAR);
     m.baseSpeed = spd;
     m.animTime = frand(0, 6.28f);
@@ -642,11 +643,11 @@ void NatureScene::updateWildlifeAndSpecials(float dt, bool isNight) {
                 snowman.headRollAng += dt * 4.8f;
 
                 if (parentPtr) {
-                    parentPtr->x = snowman.botX + snowman.botR + 10.5f * S;
+                    parentPtr->x = snowman.botX + snowman.botR + 5.8f * S;
                     parentPtr->facingLeft = true;
                 }
                 if (childPtr) {
-                    childPtr->x = snowman.headX - snowman.headR - 8.5f * S;
+                    childPtr->x = snowman.headX - snowman.headR - 4.8f * S;
                     childPtr->facingLeft = false;
                 }
                 snowPatSfxTimer -= dt;
@@ -685,8 +686,8 @@ void NatureScene::updateWildlifeAndSpecials(float dt, bool isNight) {
                 float arcLift = sinf(smoothT * 3.14159f) * 14.0f * S;
                 snowman.headX = startX + (snowman.x - startX) * smoothT;
                 snowman.headY = startY + (endY - startY) * smoothT - arcLift;
-                if (childPtr)  { childPtr->x += ((snowman.x - 21.0f * S) - childPtr->x) * fminf(1.0f, dt * 5.0f); childPtr->facingLeft = false; }
-                if (parentPtr) { parentPtr->x += ((snowman.x + 22.0f * S) - parentPtr->x) * fminf(1.0f, dt * 5.0f); parentPtr->facingLeft = true; }
+                if (childPtr)  { childPtr->x += ((snowman.x - 16.0f * S) - childPtr->x) * fminf(1.0f, dt * 5.0f); childPtr->facingLeft = false; }
+                if (parentPtr) { parentPtr->x += ((snowman.x + 14.5f * S) - parentPtr->x) * fminf(1.0f, dt * 5.0f); parentPtr->facingLeft = true; }
                 snowman.buildProgress = 0.45f + smoothT * 0.25f;
                 if (snowman.stageT >= 1.0f) {
                     snowman.stage = 3;
@@ -714,19 +715,33 @@ void NatureScene::updateWildlifeAndSpecials(float dt, bool isNight) {
                 }
             }
         } else {
-            // Stage 4: Finished handmade snowman persists realistically for MANY REAL HOURS and melts slowly when warm!
+            // Stage 4: Realistic physics-driven snowman melting!
+            // - Actively snowing: snow refreshes/preserves the snowman (does NOT melt!)
+            // - Freezing (<= 0C): stays solid (only microscopic sublimation in direct midday sun)
+            // - Sunny & warm: melts noticeably faster proportionally to temperature & direct sunlight!
+            // - Cold/cloudy/night: melts very slowly over many real hours!
             float tempC = getEffectiveTempC();
-            if (weather == WEATHER_SNOW && snowLevel > 0.3f) {
-                snowman.meltProgress = fmaxf(0.0f, snowman.meltProgress - dt * 0.0004f);
-            } else if (tempC > 2.5f || activeSeason != SEASON_WINTER) {
-                // Realistic multi-hour melt (3-10 real hours depending on warmth/rain!)
-                float meltRate = constrain((tempC - 1.5f) * 0.000018f, 0.000025f, 0.00014f);
-                if (weather == WEATHER_RAIN || weather == WEATHER_DRIZZLE) meltRate *= 1.85f;
-                snowman.meltProgress += dt * meltRate;
-                if (snowman.meltProgress >= 1.0f) snowman.active = false;
+            bool isDaySun = (currentHourFloat >= 7.5f && currentHourFloat <= 16.5f) && (weather == WEATHER_CLEAR);
+            bool isRainy  = (weather == WEATHER_RAIN || weather == WEATHER_DRIZZLE || weather == WEATHER_THUNDERSTORM);
+            if (weather == WEATHER_SNOW) {
+                snowman.meltProgress = fmaxf(0.0f, snowman.meltProgress - dt * 0.0005f);
+            } else if (tempC <= 0.0f) {
+                if (isDaySun) snowman.meltProgress += dt * 0.000007f; // freezing clear sun: ~40h
             } else {
-                // Below 2.5C stays nearly frozen (takes >24 real hours to sublimate!)
-                snowman.meltProgress += dt * 0.000006f;
+                // Base thermal rate scaled smoothly by above-freezing temperature
+                float meltRate = tempC * 0.0000065f; // at 5C overcast/night -> ~8.5h; at 2C -> ~21h
+                if (isDaySun) {
+                    // Direct sunshine warms the snow strongly (~2.4x faster on sunny days!)
+                    meltRate = (meltRate + 0.000038f) * 2.25f; // 18C sunny -> ~1.1h, 10C sunny -> ~1.6h, 4C sunny -> ~2.6h
+                } else if (weather == WEATHER_PARTLY_CLOUDY && currentHourFloat >= 8.0f && currentHourFloat <= 16.0f) {
+                    meltRate *= 1.25f;
+                }
+                if (isRainy && tempC > 1.5f) {
+                    meltRate *= 1.90f; // Warm rain washes snow away faster
+                }
+                if (activeSeason == SEASON_SUMMER) meltRate *= 1.35f;
+                meltRate = constrain(meltRate, 0.000008f, 0.00045f);
+                snowman.meltProgress += dt * meltRate;
                 if (snowman.meltProgress >= 1.0f) snowman.active = false;
             }
         }
