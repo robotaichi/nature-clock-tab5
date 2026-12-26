@@ -2851,11 +2851,11 @@ void NatureScene::drawHouseDecorations(uint16_t* fb, bool isNight) {
             }
         }
     } else if (houseDecor.activeDecor == DECOR_CHRISTMAS) {
-        // 🎄 1. Sparkling 2F Balcony, Roof-Eave & Side-Wall Illumination (Horizontal + Vertical Hanging Curtain / Icicle Strands!)
+        // 🎄 1. Sparkling 2F Balcony, Roof-Eave & Side-Wall Illumination
+        // Every single bulb is visibly wired bulb-to-bulb along curved/swaying cords (never floating!)
         float railY = y - 61.5f * s;
         float eaveY = y - 82.0f * s;
         float xStart = x - 44.0f * s, xEnd = x + 44.0f * s;
-        float spanEnd = xStart + (xEnd - xStart) * p;
         static const uint16_t LED_C[4] = { rgb565(255, 224, 96), rgb565(255, 96, 112), rgb565(112, 224, 255), rgb565(128, 246, 148) };
         static const uint8_t  LED_R[4] = { 255, 255, 110, 128 };
         static const uint8_t  LED_G[4] = { 215,  90, 215, 245 };
@@ -2863,53 +2863,86 @@ void NatureScene::drawHouseDecorations(uint16_t* fb, bool isNight) {
         bool lightsLit = (isNight || nightBlend > 0.25f || cloudyBlend > 0.6f);
         float litBoost = 0.35f + 0.48f * nightBlend;
         float windPush = -tanhf(currentWindSpeed * 0.35f) * 2.2f * s;
-        uint16_t wireC = rgb565(36, 44, 52);
+        // Clearly visible illumination wire both by day (dark cord) & night (soft light-catching silver-ivory cord!)
+        uint16_t wireBaseC = lerp565(rgb565(34, 42, 46), rgb565(146, 158, 174), lightsLit ? (0.45f + 0.45f * nightBlend) : 0.15f);
+        uint16_t wireEdgeC = lerp565(rgb565(18, 24, 28), rgb565(58, 66, 78), nightBlend * 0.6f);
+        float wireThick = fmaxf(1.35f, 0.95f * s);
+        auto drawCordSeg = [&](float x0, float y0, float x1, float y1, float a) {
+            drawLineBlend(fb, W, H, x0, y0 + 0.6f, x1, y1 + 0.6f, wireEdgeC, 0.55f * a, wireThick + 0.6f);
+            drawLineBlend(fb, W, H, x0, y0, x1, y1, wireBaseC, 0.92f * a, wireThick);
+        };
+        auto drawBulbWithSocket = [&](float bx, float by, float r, uint16_t col, uint8_t gr, uint8_t gg, uint8_t gb, float tw, float a) {
+            // Tiny lamp socket cap attaching bulb cleanly to the cord
+            fillCircleBlend(fb, W, H, bx, by - r * 0.65f, fmaxf(0.65f, r * 0.52f), wireEdgeC, 0.92f * a);
+            if (lightsLit) {
+                fillGlowAdd(fb, W, H, bx, by, r * 3.8f, gr, gg, gb, tw * litBoost * a);
+            }
+            fillCircleBlend(fb, W, H, bx, by, r, lightsLit ? col : rgb565(172, 180, 190), 0.96f * a);
+        };
 
-        // 1A. Horizontal draped fairy-light string along 2F balcony handrail
-        drawLineBlend(fb, W, H, xStart, railY + 1.0f * s, spanEnd, railY + 1.0f * s, wireC, 0.72f, 1.0f);
+        // 1A. Horizontal scalloped fairy-light cord along 2F balcony handrail (cord curves directly through every bulb!)
+        float spanEnd = xStart + (xEnd - xStart) * p;
+        drawCordSeg(xStart, railY + 1.0f * s, spanEnd, railY + 1.0f * s, 0.90f); // Main feeder cable along railing
         int nBulbs = (int)(12.0f * p);
+        float prevHx = xStart, prevHy = railY + 1.4f * s;
         for (int i = 0; i <= nBulbs; ++i) {
             float t = (float)i / 12.0f;
             float bx = xStart + t * (xEnd - xStart);
-            float sag = fabsf(sinf(t * 3.14159f * 4.0f)) * 3.6f * s;
+            float sag = fabsf(sinf(t * 3.14159f * 4.0f)) * 3.8f * s;
             float by = railY + 1.4f * s + sag;
-            float tw = 0.55f + 0.45f * fastSin(houseDecor.twinklePhase + i * 1.45f);
-            if (lightsLit) {
-                fillGlowAdd(fb, W, H, bx, by, 5.4f * s, LED_R[i & 3], LED_G[i & 3], LED_B[i & 3], tw * litBoost);
+            if (i > 0) {
+                // Smooth 2-step scalloped wire connecting previous bulb directly to this bulb!
+                float mt = ((float)i - 0.5f) / 12.0f;
+                float mx = xStart + mt * (xEnd - xStart);
+                float my = railY + 1.4f * s + fabsf(sinf(mt * 3.14159f * 4.0f)) * 3.8f * s;
+                drawCordSeg(prevHx, prevHy, mx, my, 0.95f);
+                drawCordSeg(mx, my, bx, by, 0.95f);
             }
-            fillCircleBlend(fb, W, H, bx, by, fmaxf(1.0f, 1.35f * s), lightsLit ? LED_C[i & 3] : rgb565(168, 174, 182), 0.95f);
+            prevHx = bx; prevHy = by;
+        }
+        for (int i = 0; i <= nBulbs; ++i) {
+            float t = (float)i / 12.0f;
+            float bx = xStart + t * (xEnd - xStart);
+            float by = railY + 1.4f * s + fabsf(sinf(t * 3.14159f * 4.0f)) * 3.8f * s;
+            float tw = 0.55f + 0.45f * fastSin(houseDecor.twinklePhase + i * 1.45f);
+            drawBulbWithSocket(bx, by, fmaxf(1.0f, 1.35f * s), LED_C[i & 3], LED_R[i & 3], LED_G[i & 3], LED_B[i & 3], tw, 1.0f);
         }
 
-        // 1B. Vertical hanging curtain / icicle strands draping down from the 2F balcony railing!
+        // 1B. Vertical hanging curtain / icicle strands wired segment-by-segment straight off the balcony feeder cable!
         static const uint8_t BALC_DROPS[9] = { 3, 4, 2, 4, 3, 4, 2, 4, 3 };
         for (int d = 0; d < 9; ++d) {
             float fracX = (float)d / 8.0f;
             if (fracX > p) continue;
             float dropP = constrain((p - fracX * 0.65f) / 0.35f, 0.0f, 1.0f);
             float ax = (x - 40.0f * s) + fracX * (80.0f * s);
-            float ay = railY + 1.2f * s;
+            float ay = railY + 1.0f * s;
             int nNodes = BALC_DROPS[d];
             float len = (float)nNodes * 3.8f * s * dropP;
             float sway = (windPush + fastSin(windOffset * 1.85f + d * 0.95f) * (0.45f + currentWindSpeed * 0.65f) * s) * (len / (14.0f * s));
-            drawLineBlend(fb, W, H, ax, ay, ax + sway, ay + len, wireC, 0.62f * dropP, 1.0f);
+            // First draw exact connected curved cord from rail anchor through every bulb position
+            float px = ax, py = ay;
+            for (int k = 1; k <= nNodes; ++k) {
+                float u = (float)k / (float)nNodes;
+                float bx = ax + sway * u * u;
+                float by = ay + len * u;
+                drawCordSeg(px, py, bx, by, dropP);
+                px = bx; py = by;
+            }
+            // Then draw bulbs directly seated on the cord
             for (int k = 1; k <= nNodes; ++k) {
                 float u = (float)k / (float)nNodes;
                 float bx = ax + sway * u * u;
                 float by = ay + len * u;
                 int ci = (d + k) & 3;
-                // Gentle downward cascading twinkle along each hanging vertical strand!
                 float tw = 0.50f + 0.50f * fastSin(houseDecor.twinklePhase * 1.15f - k * 0.85f + d * 1.2f);
-                if (lightsLit) {
-                    fillGlowAdd(fb, W, H, bx, by, 4.4f * s, LED_R[ci], LED_G[ci], LED_B[ci], tw * litBoost * 0.90f * dropP);
-                }
-                fillCircleBlend(fb, W, H, bx, by, fmaxf(0.9f, 1.22f * s), lightsLit ? LED_C[ci] : rgb565(168, 174, 182), 0.95f * dropP);
+                drawBulbWithSocket(bx, by, fmaxf(0.95f, 1.22f * s), LED_C[ci], LED_R[ci], LED_G[ci], LED_B[ci], tw, 0.92f * dropP);
             }
         }
 
-        // 1C. Vertical icicle fairy-light strands hanging down from the 2F roof eaves!
+        // 1C. Roof-eave horizontal feeder cord + vertical icicle drops wired segment-by-segment!
         static const uint8_t EAVE_DROPS[11] = { 2, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2 };
         float eaveSpanEnd = (x - 50.0f * s) + (100.0f * s) * p;
-        drawLineBlend(fb, W, H, x - 50.0f * s, eaveY, eaveSpanEnd, eaveY, wireC, 0.65f, 1.0f);
+        drawCordSeg(x - 50.0f * s, eaveY, eaveSpanEnd, eaveY, 0.92f);
         for (int d = 0; d < 11; ++d) {
             float fracX = (float)d / 10.0f;
             if (fracX > p) continue;
@@ -2918,41 +2951,48 @@ void NatureScene::drawHouseDecorations(uint16_t* fb, bool isNight) {
             int nNodes = EAVE_DROPS[d];
             float len = (float)nNodes * 3.4f * s * dropP;
             float sway = (windPush * 0.7f + fastSin(windOffset * 2.1f + d * 1.1f) * (0.35f + currentWindSpeed * 0.55f) * s) * (len / (10.0f * s));
-            drawLineBlend(fb, W, H, ax, eaveY, ax + sway, eaveY + len, wireC, 0.58f * dropP, 1.0f);
+            float px = ax, py = eaveY;
             for (int k = 1; k <= nNodes; ++k) {
                 float u = (float)k / (float)nNodes;
                 float bx = ax + sway * u * u;
                 float by = eaveY + len * u;
-                // Alternating warm champagne-gold & crisp winter ice-blue icicle sparkle
+                drawCordSeg(px, py, bx, by, dropP);
+                px = bx; py = by;
+            }
+            for (int k = 1; k <= nNodes; ++k) {
+                float u = (float)k / (float)nNodes;
+                float bx = ax + sway * u * u;
+                float by = eaveY + len * u;
                 bool ice = ((d + k) & 1) != 0;
                 uint16_t icCol = ice ? rgb565(198, 236, 255) : rgb565(255, 234, 152);
                 uint8_t ir = ice ? 185 : 255, ig = ice ? 232 : 224, ib = ice ? 255 : 132;
                 float tw = 0.48f + 0.52f * fastSin(houseDecor.twinklePhase * 1.3f - k * 0.95f + d * 1.35f);
-                if (lightsLit) {
-                    fillGlowAdd(fb, W, H, bx, by, 4.0f * s, ir, ig, ib, tw * litBoost * 0.85f * dropP);
-                }
-                fillCircleBlend(fb, W, H, bx, by, fmaxf(0.85f, 1.12f * s), lightsLit ? icCol : rgb565(174, 182, 192), 0.94f * dropP);
+                drawBulbWithSocket(bx, by, fmaxf(0.85f, 1.12f * s), icCol, ir, ig, ib, tw, 0.88f * dropP);
             }
         }
 
-        // 1D. Tall vertical hanging garlands cascading straight down BOTH left & right outer corners of the house!
+        // 1D. Tall vertical hanging garlands cascading straight down BOTH left & right outer corners of the house (wired bulb-to-bulb!)
         for (int side = -1; side <= 1; side += 2) {
             float sx = x + (float)side * 47.4f * s;
-            float topY = eaveY + 1.0f * s;
+            float topY = eaveY;
             float fullLen = 70.0f * s * p;
             float swayBot = windPush * 0.45f + fastSin(windOffset * 1.5f + side) * (0.35f + currentWindSpeed * 0.45f) * s;
-            drawLineBlend(fb, W, H, sx, topY, sx + swayBot * 0.5f, topY + fullLen, wireC, 0.65f * p, 1.0f);
             const int V_BULBS = 7;
+            float px = sx, py = topY;
+            for (int k = 0; k < V_BULBS; ++k) {
+                float u = (float)(k + 1) / (float)V_BULBS;
+                float bx = sx + swayBot * 0.5f * sinf(u * 3.14159f);
+                float by = topY + fullLen * u;
+                drawCordSeg(px, py, bx, by, p);
+                px = bx; py = by;
+            }
             for (int k = 0; k < V_BULBS; ++k) {
                 float u = (float)(k + 1) / (float)V_BULBS;
                 float bx = sx + swayBot * 0.5f * sinf(u * 3.14159f);
                 float by = topY + fullLen * u;
                 int ci = (k + (side > 0 ? 2 : 0)) & 3;
                 float tw = 0.52f + 0.48f * fastSin(houseDecor.twinklePhase * 1.1f - k * 0.75f + side * 1.4f);
-                if (lightsLit) {
-                    fillGlowAdd(fb, W, H, bx, by, 4.6f * s, LED_R[ci], LED_G[ci], LED_B[ci], tw * litBoost * 0.92f * p);
-                }
-                fillCircleBlend(fb, W, H, bx, by, fmaxf(0.95f, 1.25f * s), lightsLit ? LED_C[ci] : rgb565(168, 174, 182), 0.95f * p);
+                drawBulbWithSocket(bx, by, fmaxf(0.95f, 1.25f * s), LED_C[ci], LED_R[ci], LED_G[ci], LED_B[ci], tw, 0.94f * p);
             }
         }
 
@@ -2969,13 +3009,18 @@ void NatureScene::drawHouseDecorations(uint16_t* fb, bool isNight) {
             float py[3] = { baseY, topY, baseY };
             fillPolygonBlend(fb, W, H, px, py, 3, pineC, 0.98f);
         }
-        // Golden Star + twinkling ornaments on the porch tree!
+        // Golden Star + wrapped garland cord & twinkling ornaments on the porch tree!
         if (p > 0.65f) {
+            // Spiral festive cord draped cleanly across the tree boughs linking the ornaments
+            uint16_t garC = lerp565(rgb565(228, 198, 112), rgb565(178, 152, 86), nightBlend * 0.45f);
+            drawLineBlend(fb, W, H, tx - 5.4f * s, ty - 5.8f * s, tx + 4.4f * s, ty - 8.8f * s, garC, 0.88f, fmaxf(1.0f, 1.0f * s));
+            drawLineBlend(fb, W, H, tx + 4.2f * s, ty - 9.2f * s, tx - 3.2f * s, ty - 13.0f * s, garC, 0.88f, fmaxf(1.0f, 1.0f * s));
+            drawLineBlend(fb, W, H, tx - 3.0f * s, ty - 13.2f * s, tx + 1.8f * s, ty - 16.5f * s, garC, 0.88f, fmaxf(1.0f, 1.0f * s));
             if (lightsLit) fillGlowAdd(fb, W, H, tx, ty - th, 8.0f * s, 255, 224, 72, 0.55f);
             fillCircleBlend(fb, W, H, tx, ty - th, fmaxf(1.3f, 2.0f * s), rgb565(255, 226, 76), 1.0f);
-            fillCircleBlend(fb, W, H, tx - 3.2f * s, ty - 7.5f * s, fmaxf(1.0f, 1.25f * s), rgb565(242, 62, 72), 0.98f);
-            fillCircleBlend(fb, W, H, tx + 2.8f * s, ty - 11.5f * s, fmaxf(1.0f, 1.25f * s), rgb565(96, 206, 255), 0.98f);
-            fillCircleBlend(fb, W, H, tx - 1.0f * s, ty - 15.0f * s, fmaxf(1.0f, 1.25f * s), rgb565(255, 224, 92), 0.98f);
+            fillCircleBlend(fb, W, H, tx - 3.2f * s, ty - 7.0f * s, fmaxf(1.0f, 1.25f * s), rgb565(242, 62, 72), 0.98f);
+            fillCircleBlend(fb, W, H, tx + 2.8f * s, ty - 10.6f * s, fmaxf(1.0f, 1.25f * s), rgb565(96, 206, 255), 0.98f);
+            fillCircleBlend(fb, W, H, tx - 1.2f * s, ty - 14.4f * s, fmaxf(1.0f, 1.25f * s), rgb565(255, 224, 92), 0.98f);
         }
     } else if (houseDecor.activeDecor == DECOR_NEWYEAR_KADOMATSU) {
         // 🎍 Traditional Twin New Year Kadomatsu (門松) flanking the front entrance door!
