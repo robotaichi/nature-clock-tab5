@@ -763,6 +763,30 @@ struct HeliLandingState {
     float greetAnimT = 0.0f;
 };
 
+// Serene Drifting Airship / Blimp (飛行船!)
+struct AirshipEnt {
+    bool alive = false;
+    float x = 0, y = 0, baseY = 0, speed = 0, bobPhase = 0, propPhase = 0;
+    int8_t direction = 1;
+    uint8_t colorIdx = 0;
+};
+
+// Rare Halloween Event: Flying Witch on Broomstick with tiny Black Cat & Magic Sparkles!
+struct WitchSparkle {
+    bool active = false;
+    float x = 0, y = 0, vx = 0, vy = 0, age = 0, maxAge = 0.8f;
+    uint8_t colIdx = 0;
+};
+
+struct WitchEnt {
+    bool active = false;
+    float x = 0, y = 0, baseY = 0, speed = 0, wavePhase = 0;
+    int8_t dir = 1;
+    float sparkleAccum = 0.0f;
+    float cooldown = 0.0f;
+    WitchSparkle sparkles[20];
+};
+
 class NatureScene {
 public:
     void init(int w, int h);
@@ -809,6 +833,8 @@ public:
     void spawnNightAirplane();
     void spawnHelicopter();
     void triggerHeliLanding(int rideMode = -1); // -1:random, 0:pilot greeting visit, 1:family scenic helicopter ride!
+    void spawnAirship();
+    void spawnHalloweenWitch();
     void spawnShootingStar();
     void spawnAurora();
     void spawnFireflies(int count);
@@ -969,6 +995,8 @@ private:
     PetCatState petCat;
     CarEventState carEvent;
     HeliLandingState heliLanding;
+    AirshipEnt airship;
+    WitchEnt witch;
     uint32_t nextAnimalId = 1;
     float snowPatSfxTimer = 0.0f;
 
@@ -1050,6 +1078,8 @@ private:
     void drawForegroundGrass(uint16_t* fb);
     void drawPlaneSprite(uint16_t* fb, float x, float y, float angle, bool flipX, bool isNightPlane);
     void drawHelicopter(uint16_t* fb, const HelicopterEnt& h);
+    void drawAirship(uint16_t* fb, bool isNight);
+    void drawHalloweenWitch(uint16_t* fb);
     void drawCloud(uint16_t* fb, const CloudEnt& c);
     void drawBird(uint16_t* fb, const BirdEnt& b);
     void drawOwl(uint16_t* fb);

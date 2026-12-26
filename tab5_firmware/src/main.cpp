@@ -454,6 +454,16 @@ void setup() {
     g_sound.begin(&g_settings);
     g_scene.setSoundEngine(&g_sound);
     applySceneResolution(false);
+    // Restore previous persisted weather immediately on boot so reboot/flash never abruptly resets to Clear!
+    if (g_settings.hasSavedWeather) {
+        g_scene.setWeather((WeatherType)constrain((int)g_settings.savedWeather, 0, 9), g_settings.realWeatherEnabled);
+        g_scene.setRealTemperatureC(g_settings.savedTempC);
+        g_scene.setRealWindSpeedKmh(g_settings.savedWindKmh);
+        Serial.printf("[Weather] Restored saved weather=%u (%s) temp=%.1fC wind=%.1fkm/h\n",
+                      (unsigned)g_settings.savedWeather,
+                      weatherLabelJa((WeatherType)g_settings.savedWeather),
+                      g_settings.savedTempC, g_settings.savedWindKmh);
+    }
     g_ui.begin(&g_settings, &g_scene, &g_timeWifi, &g_sound);
 
     g_lastTouchMs = millis();
@@ -574,6 +584,27 @@ void loop() {
         g_scene.setWeather(rw.weather, true);
         g_scene.setRealWindSpeedKmh(rw.windSpeedKmh);
         g_scene.setRealTemperatureC(rw.temperatureC);
+        bool changed = !g_settings.hasSavedWeather ||
+                       g_settings.savedWeather != (uint8_t)rw.weather ||
+                       fabsf(g_settings.savedTempC - rw.temperatureC) >= 1.0f ||
+                       fabsf(g_settings.savedWindKmh - rw.windSpeedKmh) >= 3.0f;
+        if (changed) {
+            g_settings.hasSavedWeather = true;
+            g_settings.savedWeather = (uint8_t)rw.weather;
+            g_settings.savedTempC = rw.temperatureC;
+            g_settings.savedWindKmh = rw.windSpeedKmh;
+            g_settings.save();
+        }
+    }
+    // Also remember active weather if changed manually / before next reboot (writes ONLY on actual change!)
+    {
+        uint8_t curW = (uint8_t)g_scene.getWeather();
+        if (!g_settings.hasSavedWeather || g_settings.savedWeather != curW) {
+            g_settings.hasSavedWeather = true;
+            g_settings.savedWeather = curW;
+            g_settings.savedTempC = g_scene.getEffectiveTempC();
+            g_settings.save();
+        }
     }
 
     float hourFloat = g_timeWifi.getHourFloat();

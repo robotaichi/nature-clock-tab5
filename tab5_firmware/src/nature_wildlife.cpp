@@ -67,21 +67,21 @@ AnimalType NatureScene::pickSeasonalAnimal(bool isNight) const {
 }
 
 static float baseScaleForAnimal(AnimalType t) {
-    // Harmonized real-world biological scale relative to 40px adult human, 76x34px car, 26px Shiba & 18px house cat!
+    // EXACT 1:1 biological scale matched pixel-for-pixel with family Pet Cat (~18.5*S) & Pet Shiba Dog (~28*S)!
     switch (t) {
-        case ANIMAL_CAT:      return 1.00f; // Matches family pet cat (~18px)
-        case ANIMAL_TANUKI:   return 1.12f; // Slightly stockier than cat (~20px)
-        case ANIMAL_FOX:      return 1.22f; // Slender Japanese red fox (~22px)
-        case ANIMAL_DOG:      return 1.32f; // Matches family Shiba dog (~25px)
-        case ANIMAL_SHEEP:    return 1.45f; // Waist-high fluffy sheep (~27px)
-        case ANIMAL_GOAT:     return 1.42f; // Waist-high goat (~26px)
-        case ANIMAL_HORSE:    return 2.18f; // Tall majestic horse taller than a human (~44px)
-        case ANIMAL_CHICKEN:  return 0.84f; // Real farm hen (~15px)
-        case ANIMAL_CHICK:    return 0.46f; // Tiny fluffy baby chick (~8px)
-        case ANIMAL_BEAR:     return 2.02f; // Impressive big wild bear (~38px)
-        case ANIMAL_SQUIRREL: return 0.62f; // Nimble small squirrel (~11px)
-        case ANIMAL_RABBIT:   return 0.78f; // Real meadow rabbit (~14px)
-        default:              return 1.00f;
+        case ANIMAL_CAT:      return 0.66f; // Exact match with family Pet Cat (18.5*S tall, 7.6*S torso!)
+        case ANIMAL_TANUKI:   return 0.76f; // Slightly stockier than cat (~21*S)
+        case ANIMAL_FOX:      return 0.86f; // Slender Japanese red fox (~23*S, between cat & Shiba dog)
+        case ANIMAL_DOG:      return 1.04f; // Exact match with family Pet Shiba Dog (~27-29*S, 12.7*S torso!)
+        case ANIMAL_SHEEP:    return 1.14f; // Fluffy meadow sheep (~31*S)
+        case ANIMAL_GOAT:     return 1.12f; // Countryside goat (~30*S)
+        case ANIMAL_HORSE:    return 1.68f; // Majestic horse taller than adult human (~46*S)
+        case ANIMAL_CHICKEN:  return 0.56f; // Realistic farm hen smaller than cat (~15*S)
+        case ANIMAL_CHICK:    return 0.32f; // Tiny fluffy baby chick (~8.5*S)
+        case ANIMAL_BEAR:     return 1.56f; // Impressive wild bear (~42*S)
+        case ANIMAL_SQUIRREL: return 0.42f; // Nimble small squirrel (~11*S)
+        case ANIMAL_RABBIT:   return 0.54f; // Realistic meadow rabbit (~14.5*S)
+        default:              return 0.72f;
     }
 }
 

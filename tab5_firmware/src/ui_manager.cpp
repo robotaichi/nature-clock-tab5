@@ -433,8 +433,8 @@ static const DebugEventDef DBG_FAMILY[10] = {
 };
 static const DebugEventDef DBG_RARE[12] = {
     {"家の装飾 (順切替)",0xFACC15U},{"秋のお月見 (団子)",0xFDE047U},{"花見 / こいのぼり",0xF472B6U}, {"七夕 / バレンタイン",0x818CF8U},
-    {"ハロウィン (10月)", 0xFB923CU},{"サンタ (25日0時)", 0xEF4444U}, {"クリスマスの朝",  0x22C55EU}, {"花火大会",        0xEC4899U},
-    {"UFO (宇宙人と遊ぶ)",0xA3E635U},{"UFO (連れ去り未遂)",0xFACC15U},{"飛行機 (円を描く)",0x38BDF8U},{"飛行機/ヘリ着陸",0x60A5FAU}
+    {"ハロウィン/魔女", 0xFB923CU},{"サンタ (25日0時)", 0xEF4444U}, {"クリスマスの朝",  0x22C55EU}, {"花火大会",        0xEC4899U},
+    {"UFO (宇宙人と遊ぶ)",0xA3E635U},{"UFO (連れ去り未遂)",0xFACC15U},{"飛行機 (円を描く)",0x38BDF8U},{"飛行機/ヘリ/飛行船",0x60A5FAU}
 };
 static const DebugEventDef DBG_ANIMALS[15] = {
     {"ねこ (野良)",  0xFB923CU}, {"たぬき",       0xA16207U}, {"きつね",       0xEA580CU}, {"いぬ (野良)",  0xF59E0BU}, {"ひつじ・やぎ", 0xE2E8F0U},
@@ -2032,12 +2032,19 @@ bool UiManager::handleDebugTouch(int tx, int ty) {
                         }
                         break;
                     }
-                    case 4:
-                        timeWifi->setDebugTime(19.5f, 0.0f);
+                    case 4: {
+                        static uint8_t hwMode = 0;
+                        timeWifi->setDebugTime(20.0f, 0.0f);
                         settings->seasonOverride = SEASON_AUTUMN;
-                        scene->triggerSeasonalFestival(FEST_HALLOWEEN);
-                        showToast("ハロウィン (カボチャ＆おばけ!)", 2.2f);
+                        if ((hwMode++ & 1) == 0) {
+                            scene->spawnHalloweenWitch();
+                            showToast("ハロウィンレア: 空飛ぶ魔女＆黒猫!", 2.5f);
+                        } else {
+                            scene->triggerSeasonalFestival(FEST_HALLOWEEN);
+                            showToast("ハロウィン (カボチャ＆おばけ!)", 2.2f);
+                        }
                         break;
+                    }
                     case 5:
                         timeWifi->setDebugTime(0.0f, 0.0f);
                         settings->seasonOverride = SEASON_WINTER;
@@ -2057,17 +2064,20 @@ bool UiManager::handleDebugTouch(int tx, int ty) {
                     case 10: scene->spawnCircleSkywriting(); showToast("実行: 飛行機 (円を描く)"); break;
                     case 11: {
                         static uint8_t airMode = 0;
-                        uint8_t m = airMode++ % 5;
+                        uint8_t m = airMode++ % 6;
                         if (m == 0) {
+                            scene->spawnAirship();
+                            showToast("実行: 飛行船 (ゆったり空中散歩!)", 2.4f);
+                        } else if (m == 1) {
                             scene->triggerHeliLanding(0);
                             showToast("レア: ヘリ着陸 (パイロット挨拶!)", 2.5f);
-                        } else if (m == 1) {
+                        } else if (m == 2) {
                             scene->triggerHeliLanding(1);
                             showToast("レア: ヘリ着陸 (家族で遊覧飛行!)", 2.5f);
-                        } else if (m == 2) {
+                        } else if (m == 3) {
                             scene->spawnHelicopter();
                             showToast("実行: ヘリコプター通過 (ローター音付!)");
-                        } else if (m == 3) {
+                        } else if (m == 4) {
                             scene->spawnAirplane();
                             showToast("実行: 飛行機・昼 (通過音付)");
                         } else {

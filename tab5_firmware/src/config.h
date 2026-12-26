@@ -142,6 +142,11 @@ struct AppSettings {
     float cachedLat = 35.6812f;
     float cachedLon = 139.7671f;
     String cachedLocName = "";
+    // Persisted last-known weather across reboots / firmware flashes (restored before first Wi-Fi sync!)
+    bool hasSavedWeather = false;
+    uint8_t savedWeather = WEATHER_CLEAR;
+    float savedTempC = 18.0f;
+    float savedWindKmh = 6.0f;
 
     void load() {
         Preferences prefs;
@@ -176,6 +181,10 @@ struct AppSettings {
         cachedLat          = prefs.getFloat("rw_lat", 35.6812f);
         cachedLon          = prefs.getFloat("rw_lon", 139.7671f);
         cachedLocName      = prefs.getString("rw_city", "");
+        hasSavedWeather    = prefs.getBool("rw_has", false);
+        savedWeather       = constrain(prefs.getUChar("rw_w", WEATHER_CLEAR), 0, 9);
+        savedTempC         = prefs.getFloat("rw_tmp", 18.0f);
+        savedWindKmh       = prefs.getFloat("rw_wnd", 6.0f);
         prefs.end();
     }
 
@@ -210,6 +219,10 @@ struct AppSettings {
         prefs.putFloat("rw_lat", cachedLat);
         prefs.putFloat("rw_lon", cachedLon);
         prefs.putString("rw_city", cachedLocName);
+        prefs.putBool("rw_has", hasSavedWeather);
+        prefs.putUChar("rw_w", savedWeather);
+        prefs.putFloat("rw_tmp", savedTempC);
+        prefs.putFloat("rw_wnd", savedWindKmh);
         prefs.end();
     }
 };

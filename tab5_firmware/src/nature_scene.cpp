@@ -1799,6 +1799,11 @@ void NatureScene::checkRandomEvents() {
             spawnUfoEvent(frand() < 0.30f);
             ufoCooldown = 86400.0f;
         }
+        // RARE HALLOWEEN EVENT: Flying Witch on Broomstick cruising across the moonlit sky!
+        bool isHalloweenNight = (curMonth == 10 && curDay >= 25 && curDay <= 31) || (activeFestival == FEST_HALLOWEEN);
+        if (isHalloweenNight && !witch.active && witch.cooldown <= 0.0f && !isSevereWeather() && frand() < 0.0028f) {
+            spawnHalloweenWitch();
+        }
     } else {
         // Birds ONLY fly in non-rainy, non-snowy weather (realistic calm cadence!)
         if (!rainy && !snowy) {
@@ -1812,6 +1817,10 @@ void NatureScene::checkRandomEvents() {
         }
         if (!isSevereWeather() && frand() < (rainy ? 0.0035f : 0.0055f)) {
             spawnHelicopter();
+        }
+        // Peaceful Drifting Airship / Blimp on calm clear or partly-cloudy days!
+        if (!airship.alive && !rainy && !snowy && !isSevereWeather() && weather <= WEATHER_PARTLY_CLOUDY && frand() < 0.0014f) {
+            spawnAirship();
         }
         // RARE EVENT: Friendly Helicopter descends & lands on the meadow (Pilot greeting visit OR Family scenic ride!)
         if (!heliLanding.active && heliLanding.cooldown <= 0.0f && !isWetWeather() && !isSevereWeather() &&
@@ -7525,6 +7534,12 @@ void NatureScene::drawEntities(uint16_t* fb) {
 
     for (const auto& h : helicopters) {
         drawHelicopter(fb, h);
+    }
+    if (airship.alive) {
+        drawAirship(fb, currentHourFloat < 6.0f || currentHourFloat >= 18.0f);
+    }
+    if (witch.active) {
+        drawHalloweenWitch(fb);
     }
     if (heliLanding.active && heliLanding.y < H * 0.56f) {
         drawLandedHelicopter(fb, currentHourFloat < 6.0f || currentHourFloat >= 18.0f);

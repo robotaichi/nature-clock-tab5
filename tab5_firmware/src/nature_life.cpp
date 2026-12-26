@@ -90,11 +90,14 @@ void NatureScene::initCountrysideLife() {
     carEvent.familyCarParked = true;
     carEvent.eventCooldown = frand(1200.0f, 2400.0f);
 
-    // 5. Rare Helicopter Landing Event state
+    // 5. Rare Helicopter Landing Event + Airship + Halloween Witch states
     heliLanding = HeliLandingState{};
     heliLanding.padX = W * 0.445f;
     heliLanding.padY = house.y + 25.0f * S;
     heliLanding.cooldown = frand(3600.0f, 7200.0f);
+
+    airship = AirshipEnt{};
+    witch = WitchEnt{};
 }
 
 bool NatureScene::isPointInPondWater(float wx, float wy) const {
@@ -2682,6 +2685,57 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
             }
         }
     }
+
+    // =========================================================================
+    // 10. SERENE DRIFTING AIRSHIP / BLIMP (飛行船) & RARE HALLOWEEN FLYING WITCH (空飛ぶ魔女!)
+    // =========================================================================
+    if (airship.alive) {
+        airship.bobPhase += dt * 1.15f;
+        airship.propPhase += dt * 28.0f;
+        airship.x += airship.speed * (float)airship.direction * dt;
+        airship.y = airship.baseY + sinf(airship.bobPhase) * 4.2f * S;
+        if ((airship.direction == 1 && airship.x > W + 115.0f * S) ||
+            (airship.direction == -1 && airship.x < -115.0f * S)) {
+            airship.alive = false;
+        }
+    }
+
+    if (!witch.active) {
+        if (witch.cooldown > 0.0f) witch.cooldown = fmaxf(0.0f, witch.cooldown - dt);
+    } else {
+        witch.wavePhase += dt * 2.35f;
+        witch.x += witch.speed * (float)witch.dir * dt;
+        witch.y = witch.baseY + sinf(witch.wavePhase) * 14.0f * S;
+        witch.sparkleAccum += dt;
+        if (witch.sparkleAccum >= 0.055f) {
+            witch.sparkleAccum = 0.0f;
+            for (int i = 0; i < 20; ++i) {
+                if (!witch.sparkles[i].active) {
+                    witch.sparkles[i] = {
+                        true,
+                        witch.x - witch.dir * 22.0f * S + frand(-2.5f, 2.5f) * S,
+                        witch.y + 3.0f * S + frand(-2.5f, 2.5f) * S,
+                        -witch.dir * frand(12.0f, 24.0f) * S,
+                        frand(-8.0f, 12.0f) * S,
+                        0.0f, frand(0.55f, 1.05f), (uint8_t)(esp_random() % 3)
+                    };
+                    break;
+                }
+            }
+        }
+        for (int i = 0; i < 20; ++i) {
+            auto& sp = witch.sparkles[i];
+            if (!sp.active) continue;
+            sp.age += dt;
+            sp.x += sp.vx * dt;
+            sp.y += sp.vy * dt;
+            if (sp.age >= sp.maxAge) sp.active = false;
+        }
+        if ((witch.dir == 1 && witch.x > W + 100.0f * S) ||
+            (witch.dir == -1 && witch.x < -100.0f * S)) {
+            witch.active = false;
+        }
+    }
 }
 
 // =========================================================================
@@ -3054,6 +3108,17 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
         }
         if ((h.isNightHeli || nightBlend > 0.35f) && inWater(rxp + d * 16.0f * s, ryp - 2.5f * s)) {
             fillGlowAdd(fb, W, H, rxp + d * 16.0f * s + wTop, ryp - 2.5f * s, 14.0f * s, 255, 244, 192, 0.26f);
+        }
+    }
+    // Upside-down wave-rippled Airship reflection when gliding over the pond!
+    if (airship.alive && airship.x >= cx - rx * 1.15f && airship.x <= cx + rx * 1.15f) {
+        float altFrac = constrain((H * 0.66f - airship.y) / fmaxf(1.0f, H * 0.62f), 0.0f, 1.0f);
+        float rxp = airship.x + fastSin(wp * 1.1f + airship.y * 0.05f) * 2.4f * S;
+        float ryp = cy - ry * 0.46f + altFrac * ry * 0.94f;
+        if (inWater(rxp, ryp)) {
+            float s = 0.96f * S;
+            fillEllipseRot(fb, W, H, rxp, ryp, 26.0f * s, 8.2f * s, 0.0f, refLite, 0.26f);
+            fillEllipseRot(fb, W, H, rxp + airship.direction * 2.0f * s, ryp - 10.5f * s, 7.5f * s, 2.2f * s, 0.0f, refDark, 0.22f);
         }
     }
 
@@ -3886,7 +3951,9 @@ void NatureScene::drawPetDogOnly(uint16_t* fb) {
     // 2. Family Pet Dog (Smooth 3D-perspective continuous rotation — ZERO instant left/right flip during spins or turns!)
     const auto& d = petDog;
     if (d.state == 0) return;
-    float ds = 1.50f * S;
+    // Match EXACT same 2.5D depth scaling as wild dogs so Pet Dog & Wild Dog are 100% identical in size at same Y!
+    float depthFrac = constrain((d.y - H * 0.68f) / fmaxf(1.0f, H * 0.20f), 0.0f, 1.0f);
+    float ds = 1.48f * (0.78f + 0.38f * depthFrac) * S;
     float dir = constrain(d.faceDir, -1.0f, 1.0f); // Continuous -1..0..+1 perspective rotation!
     float absD = fabsf(dir);
     bool isSpinning = (d.state == 7 && d.trickStage == 2);
@@ -4020,7 +4087,9 @@ void NatureScene::drawPetCatOnly(uint16_t* fb) {
     // 3. Family Pet Cat (100% solid plump Cream-Orange Tabby wearing BLUE COLLAR + GOLDEN BELL — zero see-through gaps!)
     if (!petCat.indoors) {
         const auto& c = petCat;
-        float cs = 1.06f * S;
+        // Match EXACT same 2.5D depth scaling as wild cats so Pet Cat & Wild Cat are 100% identical in size at same Y!
+        float depthFrac = constrain((c.y - H * 0.68f) / fmaxf(1.0f, H * 0.20f), 0.0f, 1.0f);
+        float cs = 1.06f * (0.78f + 0.38f * depthFrac) * S;
         float dir = (c.faceDir >= 0.0f) ? 1.0f : -1.0f;
         uint16_t furC   = lerp565(rgb565(246, 194, 118), rgb565(102, 82, 54), nightBlend * 0.70f);
         uint16_t shadeC = lerp565(rgb565(214, 158, 86),  rgb565(82, 64, 42),  nightBlend * 0.70f);
@@ -4993,4 +5062,156 @@ void NatureScene::drawHeliLandingPerson(uint16_t* fb, int idx) {
         fillCircleBlend(fb, W, H, fx + 1.1f * ps, fy, 1.25f * ps, spCol, a);
         fillCircleBlend(fb, W, H, fx, fy + 1.0f * ps, 1.15f * ps, spCol, a);
     }
+}
+
+// =========================================================================
+// SERENE DRIFTING AIRSHIP / BLIMP (飛行船) & RARE HALLOWEEN FLYING WITCH!
+// =========================================================================
+void NatureScene::spawnAirship() {
+    if (airship.alive) return;
+    bool fromLeft = (frand() < 0.5f);
+    airship.alive = true;
+    airship.direction = fromLeft ? 1 : -1;
+    airship.x = fromLeft ? -95.0f * S : (float)W + 95.0f * S;
+    airship.baseY = frand(H * 0.14f, H * 0.27f);
+    airship.y = airship.baseY;
+    airship.speed = frand(17.0f, 25.0f) * S; // Calm, stately majestic drift across the sky!
+    airship.bobPhase = frand(0.0f, 6.283f);
+    airship.propPhase = 0.0f;
+    airship.colorIdx = (uint8_t)(esp_random() % 3);
+}
+
+void NatureScene::drawAirship(uint16_t* fb, bool isNight) {
+    if (!airship.alive) return;
+    float d = (float)airship.direction;
+    float cx = airship.x, cy = airship.y;
+    float s = 1.12f * S;
+
+    static const uint16_t BODY_HI[3]  = { rgb565(244, 248, 254), rgb565(250, 242, 224), rgb565(234, 242, 250) };
+    static const uint16_t BODY_LO[3]  = { rgb565(178, 198, 220), rgb565(212, 192, 162), rgb565(168, 186, 208) };
+    static const uint16_t STRIPE_C[3] = { rgb565(46, 134, 218),  rgb565(216, 62, 58),   rgb565(238, 178, 52) };
+    float dim = isNight ? 0.54f : (nightBlend * 0.54f);
+    uint16_t topC   = lerp565(BODY_HI[airship.colorIdx % 3], rgb565(52, 62, 84), dim);
+    uint16_t botC   = lerp565(BODY_LO[airship.colorIdx % 3], rgb565(30, 38, 56), dim);
+    uint16_t strC   = lerp565(STRIPE_C[airship.colorIdx % 3], rgb565(74, 82, 108), dim * 0.85f);
+    uint16_t gondC  = lerp565(rgb565(78, 88, 104), rgb565(26, 32, 46), dim);
+    uint16_t winC   = (isNight || nightBlend > 0.30f) ? rgb565(255, 228, 124) : rgb565(152, 214, 244);
+
+    // 1. Upper, lower & side tail stabilizer fins at rear of envelope
+    float tailX = cx - d * 24.5f * s;
+    float ufX[4] = { tailX + d * 7.5f * s, tailX - d * 4.5f * s, tailX - d * 6.5f * s, tailX + d * 2.0f * s };
+    float ufY[4] = { cy - 6.5f * s, cy - 15.0f * s, cy - 13.8f * s, cy - 3.5f * s };
+    fillPolygonBlend(fb, W, H, ufX, ufY, 4, strC, 0.98f);
+    float lfX[4] = { tailX + d * 7.5f * s, tailX - d * 4.5f * s, tailX - d * 6.5f * s, tailX + d * 2.0f * s };
+    float lfY[4] = { cy + 6.5f * s, cy + 14.5f * s, cy + 13.4f * s, cy + 3.5f * s };
+    fillPolygonBlend(fb, W, H, lfX, lfY, 4, lerp565(strC, rgb565(20, 26, 38), 0.28f), 0.98f);
+
+    // 2. Underside passenger gondola cabin + tiny spinning rear prop + glowing night windows!
+    float gx = cx + d * 2.0f * s, gy = cy + 13.8f * s;
+    drawLineBlend(fb, W, H, gx - 5.5f * s, cy + 9.2f * s, gx - 4.2f * s, gy - 1.5f * s, gondC, 0.9f, 1.0f);
+    drawLineBlend(fb, W, H, gx + 5.5f * s, cy + 9.2f * s, gx + 4.2f * s, gy - 1.5f * s, gondC, 0.9f, 1.0f);
+    fillEllipseRot(fb, W, H, gx, gy, 8.8f * s, 3.0f * s, 0.0f, gondC, 0.98f);
+    for (int w = -2; w <= 2; ++w) {
+        fillRectBlend(fb, W, H, (int)(gx + w * 2.4f * s - 0.8f * s), (int)(gy - 1.2f * s), max(1, (int)(1.5f * s)), max(1, (int)(1.6f * s)), winC, 240);
+    }
+    // Tiny spinning rear gondola prop
+    float pSpin = fabsf(fastSin(airship.propPhase)) * 3.0f * s;
+    drawLineBlend(fb, W, H, gx - d * 9.2f * s, gy - pSpin, gx - d * 9.2f * s, gy + pSpin, rgb565(210, 220, 232), 0.75f, 1.0f);
+
+    // 3. Plump 3D-shaded aerodynamic gas envelope + sunlit top highlight + classic racing band!
+    fillEllipseRot(fb, W, H, cx, cy, 31.0f * s, 11.8f * s, 0.0f, botC, 1.0f);
+    fillEllipseRot(fb, W, H, cx, cy - 2.2f * s, 29.2f * s, 8.6f * s, 0.0f, topC, 0.96f);
+    // Sunlit upper specular sheen
+    fillEllipseRot(fb, W, H, cx + d * 3.0f * s, cy - 6.6f * s, 18.5f * s, 2.5f * s, 0.0f, rgb565(254, 255, 255), isNight ? 0.14f : 0.36f);
+    // Horizontal decorative livery stripe + mid-fin
+    drawLineBlend(fb, W, H, cx - 28.5f * s, cy + 0.6f * s, cx + 28.5f * s, cy + 0.6f * s, strC, 0.96f, fmaxf(1.8f, 2.8f * s));
+    drawLineBlend(fb, W, H, tailX + d * 4.0f * s, cy + 0.6f * s, tailX - d * 7.0f * s, cy + 0.6f * s, strC, 0.98f, fmaxf(1.5f, 2.2f * s));
+    // Nose cone cap
+    fillCircleBlend(fb, W, H, cx + d * 30.2f * s, cy, 2.2f * s, strC, 0.98f);
+
+    // Subtle blinking red belly navigation beacon at dusk/night
+    if (sinf(airship.bobPhase * 3.4f) > 0.45f) {
+        fillGlowAdd(fb, W, H, gx, gy + 3.2f * s, 5.2f * s, 255, 68, 68, isNight ? 0.78f : 0.35f);
+        fillCircleBlend(fb, W, H, gx, gy + 3.2f * s, 1.2f * s, rgb565(255, 132, 132), 1.0f);
+    }
+}
+
+void NatureScene::spawnHalloweenWitch() {
+    if (witch.active) return;
+    bool fromLeft = (frand() < 0.5f);
+    witch = WitchEnt{};
+    witch.active = true;
+    witch.dir = fromLeft ? 1 : -1;
+    witch.x = fromLeft ? -72.0f * S : (float)W + 72.0f * S;
+    witch.baseY = frand(H * 0.16f, H * 0.30f);
+    witch.y = witch.baseY;
+    witch.speed = frand(74.0f, 94.0f) * S;
+    witch.wavePhase = frand(0.0f, 6.283f);
+    witch.cooldown = 1500.0f; // 25-minute rare Halloween cooldown
+    if (sound) sound->triggerSfx(SFX_WIND_CHIME, 0.58f);
+}
+
+void NatureScene::drawHalloweenWitch(uint16_t* fb) {
+    if (!witch.active) return;
+    float d = (float)witch.dir;
+    float cx = witch.x, cy = witch.y;
+    float s = 1.25f * S;
+    float pitch = cosf(witch.wavePhase) * 0.16f * d;
+
+    // 1. Glittering violet / gold / starlight magic dust trail behind the broom!
+    static const uint8_t SP_R[3] = { 218, 255, 186 };
+    static const uint8_t SP_G[3] = { 112, 224, 152 };
+    static const uint8_t SP_B[3] = { 255,  88, 255 };
+    static const uint16_t SP_C[3]= { rgb565(228, 132, 255), rgb565(255, 232, 108), rgb565(212, 186, 255) };
+    for (int i = 0; i < 20; ++i) {
+        const auto& sp = witch.sparkles[i];
+        if (!sp.active) continue;
+        float life = 1.0f - sp.age / fmaxf(0.1f, sp.maxAge);
+        float tw = 0.55f + 0.45f * fastSin(sp.age * 16.0f + i);
+        fillGlowAdd(fb, W, H, sp.x, sp.y, (3.2f + 2.0f * life) * S, SP_R[sp.colIdx % 3], SP_G[sp.colIdx % 3], SP_B[sp.colIdx % 3], life * tw * 0.65f);
+        fillCircleBlend(fb, W, H, sp.x, sp.y, fmaxf(0.8f, 1.3f * life * S), SP_C[sp.colIdx % 3], life * 0.92f);
+    }
+
+    uint16_t cloakC = rgb565(26, 18, 42);
+    uint16_t trimC  = rgb565(132, 64, 198);
+    uint16_t woodC  = rgb565(128, 76, 36);
+    uint16_t strawC = rgb565(204, 158, 72);
+    uint16_t goldC  = rgb565(252, 212, 72);
+    uint16_t skinC  = rgb565(238, 216, 204);
+
+    // 2. Wooden flying broomstick + swept golden straw bristles!
+    float bx0 = cx - d * 22.0f * s, by0 = cy + 4.8f * s - pitch * 14.0f * s;
+    float bx1 = cx + d * 18.0f * s, by1 = cy + 2.0f * s + pitch * 14.0f * s;
+    drawLineBlend(fb, W, H, bx0, by0, bx1, by1, woodC, 1.0f, fmaxf(1.6f, 2.2f * s));
+    float brX[3] = { bx0 + d * 3.5f * s, bx0 - d * 9.5f * s, bx0 - d * 8.0f * s };
+    float brY[3] = { by0, by0 - 4.2f * s, by0 + 5.0f * s };
+    fillPolygonBlend(fb, W, H, brX, brY, 3, strawC, 0.98f);
+    drawLineBlend(fb, W, H, bx0 + d * 2.5f * s, by0 - 1.5f * s, bx0 + d * 2.5f * s, by0 + 1.8f * s, goldC, 0.95f, fmaxf(1.2f, 1.5f * s));
+
+    // 3. Cute tiny Black Cat perched on the rear broomstick with glowing golden eyes!
+    float catX = cx - d * 12.2f * s, catY = cy + 1.2f * s - pitch * 7.0f * s;
+    fillEllipseRot(fb, W, H, catX, catY, 2.6f * s, 2.0f * s, 0.0f, rgb565(18, 16, 24), 1.0f);
+    fillCircleBlend(fb, W, H, catX + d * 1.6f * s, catY - 2.2f * s, 1.9f * s, rgb565(18, 16, 24), 1.0f);
+    drawLineBlend(fb, W, H, catX - d * 2.2f * s, catY, catX - d * 5.0f * s, catY - 3.6f * s + sinf(witch.wavePhase * 2.4f) * 1.5f * s, rgb565(18, 16, 24), 1.0f, fmaxf(1.0f, 1.2f * s));
+    fillCircleBlend(fb, W, H, catX + d * 2.3f * s, catY - 2.4f * s, fmaxf(0.65f, 0.65f * s), goldC, 1.0f);
+
+    // 4. Witch leaning forward on broom: fluttering dark violet cloak, hands gripping stick, iconic pointed hat!
+    float flutter = sinf(witch.wavePhase * 3.8f) * 2.6f * s;
+    float clX[4] = { cx + d * 2.5f * s, cx - d * 12.5f * s, cx - d * 15.5f * s, cx + d * 1.0f * s };
+    float clY[4] = { cy - 7.5f * s, cy - 3.5f * s + flutter, cy + 4.5f * s + flutter, cy + 4.2f * s };
+    fillPolygonBlend(fb, W, H, clX, clY, 4, cloakC, 0.98f);
+    drawLineBlend(fb, W, H, cx - d * 12.5f * s, cy - 3.5f * s + flutter, cx - d * 15.5f * s, cy + 4.5f * s + flutter, trimC, 0.85f, fmaxf(1.1f, 1.3f * s));
+    // Torso & forward-reaching arm holding broomstick
+    fillEllipseRot(fb, W, H, cx + d * 1.5f * s, cy - 3.0f * s, 3.6f * s, 5.2f * s, d * 0.25f, cloakC, 1.0f);
+    drawLineBlend(fb, W, H, cx + d * 2.5f * s, cy - 5.2f * s, cx + d * 9.5f * s, cy + 1.8f * s, cloakC, 1.0f, fmaxf(1.5f, 1.9f * s));
+    fillCircleBlend(fb, W, H, cx + d * 9.8f * s, cy + 2.0f * s, 1.2f * s, skinC, 1.0f);
+    // Head + Pointed Witch Hat with wide brim & golden buckle!
+    float hx = cx + d * 4.2f * s, hy = cy - 9.8f * s;
+    fillCircleBlend(fb, W, H, hx, hy, 2.8f * s, skinC, 0.98f);
+    drawLineBlend(fb, W, H, hx - d * 6.5f * s, hy - 1.8f * s, hx + d * 6.5f * s, hy - 2.6f * s, cloakC, 1.0f, fmaxf(1.8f, 2.2f * s));
+    float htX[3] = { hx - d * 3.8f * s, hx - d * 2.2f * s, hx + d * 3.4f * s };
+    float htY[3] = { hy - 2.2f * s, hy - 13.0f * s, hy - 2.4f * s };
+    fillPolygonBlend(fb, W, H, htX, htY, 3, cloakC, 1.0f);
+    drawLineBlend(fb, W, H, hx - d * 3.2f * s, hy - 3.2f * s, hx + d * 3.0f * s, hy - 3.4f * s, trimC, 0.96f, fmaxf(1.2f, 1.5f * s));
+    fillRectBlend(fb, W, H, (int)(hx + d * 0.4f * s - 0.8f * s), (int)(hy - 4.1f * s), max(2, (int)(1.8f * s)), max(2, (int)(1.6f * s)), goldC, 250);
 }
