@@ -2035,21 +2035,22 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                     if (sound) sound->triggerSfx(SFX_CAR_DOOR, 0.80f);
                 }
             } else if (ce.subPhase == 1) {
-                // Car door opens visibly -> visitors step out & door shuts!
+                // Car door opens visibly on the near (driver) side -> visitors step straight out of open door(s)!
                 ce.doorOpenAmt = fminf(1.0f, ce.doorOpenAmt + dt * 2.8f);
                 if (ce.subTimer >= 0.55f) {
                     ce.seatedMask = 0;
                     for (int v = 0; v < ce.visitorCount; ++v) {
                         ce.visitorVisible[v] = true;
-                        ce.visitorX[v] = ce.carX + (v == 0 ? 10.0f : -10.0f) * S;
-                        ce.visitorY[v] = ce.carY - 3.0f * S;
+                        // v==0 (driver) steps out of exact open near-side front door; v==1 steps out of open near-side rear door!
+                        ce.visitorX[v] = ce.carX + ce.carDir * ((v == 0) ? 10.0f : -10.8f) * S;
+                        ce.visitorY[v] = ce.carY + 3.2f * S;
                         ce.visitorFacingLeft[v] = false;
                         ce.visitorIsChild[v] = false;
                     }
                     ce.subPhase = 2; ce.subTimer = 0.0f;
                 }
             } else if (ce.subPhase == 2) {
-                ce.doorOpenAmt = fmaxf(0.0f, ce.doorOpenAmt - dt * 2.8f);
+                if (ce.subTimer > 0.22f) ce.doorOpenAmt = fmaxf(0.0f, ce.doorOpenAmt - dt * 2.4f);
                 for (int v = 0; v < ce.visitorCount; ++v) {
                     float goalX = house.x - (v * 10.0f) * S;
                     if (ce.visitorX[v] < goalX) {
@@ -2098,8 +2099,9 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                 bool allIn = true;
                 for (int v = 0; v < ce.visitorCount; ++v) {
                     if (!ce.visitorVisible[v]) continue;
-                    float goalX = ce.carX + (v == 0 ? 10.0f : -8.0f) * S;
-                    if (fabsf(ce.visitorX[v] - goalX) < 28.0f * S) ce.doorOpenAmt = fminf(1.0f, ce.doorOpenAmt + dt * 3.0f);
+                    // Walk cleanly to exact open near-side front door (v==0) or open near-side rear door (v==1)!
+                    float goalX = ce.carX + ce.carDir * ((v == 0) ? 10.0f : -10.8f) * S;
+                    if (fabsf(ce.visitorX[v] - goalX) < 30.0f * S) ce.doorOpenAmt = fminf(1.0f, ce.doorOpenAmt + dt * 3.0f);
                     if (ce.visitorX[v] > goalX) {
                         ce.visitorX[v] -= 26.0f * S * dt;
                         ce.visitorWalk[v] += dt * 7.5f;
@@ -2150,8 +2152,8 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                 bool allBoarded = true;
                 for (int v = 0; v < 3; ++v) {
                     if (!ce.visitorVisible[v]) continue;
-                    // Dad & Mom board front door (+10*S), Child boards REAR door (-12*S)!
-                    float goalX = ce.carX + ((v == 2) ? -12.0f : (v == 0 ? 10.0f : 4.0f)) * S;
+                    // Dad & Mom board open near-side front door (+10*S / +6.5*S), Child boards open near-side REAR door (-10.8*S)!
+                    float goalX = ce.carX + ce.carDir * ((v == 2) ? -10.8f : (v == 0 ? 10.0f : 6.5f)) * S;
                     if (fabsf(ce.visitorX[v] - goalX) < 32.0f * S) ce.doorOpenAmt = fminf(1.0f, ce.doorOpenAmt + dt * 2.8f);
                     if (ce.visitorX[v] > goalX) {
                         ce.visitorX[v] -= 28.0f * S * dt;
@@ -2223,14 +2225,15 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                     ce.visitorCount = 3;
                     for (int v = 0; v < 3; ++v) {
                         ce.visitorVisible[v] = true;
-                        ce.visitorX[v] = ce.carX + ((v == 2) ? -12.0f : (v == 0 ? 10.0f : 2.0f)) * S;
+                        ce.visitorX[v] = ce.carX + ce.carDir * ((v == 2) ? -10.8f : (v == 0 ? 10.0f : 6.5f)) * S;
+                        ce.visitorY[v] = ce.carY + 3.2f * S;
                         ce.visitorFacingLeft[v] = false;
                         ce.visitorIsChild[v] = (v == 2);
                     }
                     ce.subPhase = 2; ce.subTimer = 0.0f;
                 }
             } else if (ce.subPhase == 2) {
-                ce.doorOpenAmt = fmaxf(0.0f, ce.doorOpenAmt - dt * 2.8f);
+                if (ce.subTimer > 0.22f) ce.doorOpenAmt = fmaxf(0.0f, ce.doorOpenAmt - dt * 2.4f);
                 bool allHome = true;
                 for (int v = 0; v < 3; ++v) {
                     if (!ce.visitorVisible[v]) continue;
@@ -3612,11 +3615,16 @@ void NatureScene::drawSingleCar(uint16_t* fb, bool isNight, bool isVisitorCar) {
             float frontX = cx + dir * 4.4f * cs * sx;
             float rearX  = cx - dir * 5.2f * cs * sx;
             if (seatedMask & 0x02) {
-                // Front passenger (slightly behind driver)
-                float px = frontX - dir * 2.2f * cs * sx;
+                // On visitor car, 2nd guest sits in near-side rear seat (matching open rear door!); on family car, Mom sits in front passenger seat
+                float px = isVisitorCar ? rearX : (frontX - dir * 2.2f * cs * sx);
                 fillCircleBlend(fb, W, H, px, y0 - 17.4f * cs, 2.0f * cs, skinC, 0.94f);
                 fillUpperSemiCircle(fb, W, H, px, y0 - 18.0f * cs, 2.1f * cs, hairM, 0.95f);
                 fillRectBlend(fb, W, H, (int)(px - 1.8f * cs), (int)(y0 - 15.6f * cs), max(3, (int)(3.6f * cs)), max(2, (int)(2.8f * cs)), rgb565(212, 118, 138), 220);
+                if (isVisitorCar && beltProg > 0.08f) {
+                    float bx0 = px - dir * 1.5f * cs * sx, by0 = y0 - 15.8f * cs;
+                    float bx1 = bx0 + dir * 3.0f * cs * sx * beltProg, by1 = by0 + 2.6f * cs * beltProg;
+                    drawLineBlend(fb, W, H, bx0, by0, bx1, by1, beltC, 0.95f, fmaxf(1.0f, 1.15f * cs));
+                }
             }
             if (seatedMask & 0x01) {
                 // Driver in front seat + steering wheel!
@@ -3663,12 +3671,13 @@ void NatureScene::drawSingleCar(uint16_t* fb, bool isNight, bool isVisitorCar) {
             float swingY = y0 - 8.2f * cs + doorOpen * 2.2f * cs;
             drawLineBlend(fb, W, H, hingeX, y0 - 12.0f * cs, swingX, swingY - 3.6f * cs, bodyCol, 0.98f, fmaxf(1.6f, 2.2f * cs));
             drawLineBlend(fb, W, H, hingeX, y0 - 5.2f * cs,  swingX, swingY + 3.2f * cs, shadeC,  0.98f, fmaxf(1.6f, 2.2f * cs));
-            // Rear door also opens for Child on family car!
-            if (!isVisitorCar) {
+            // Rear door also opens for Child on family car OR 2nd guest on visitor car!
+            if (!isVisitorCar || ce.visitorCount >= 2) {
                 fillRectBlend(fb, W, H, (int)(rDoorX - dw * 0.5f), (int)(y0 - 12.2f * cs), dw, dh, cabInC, (uint8_t)(doorOpen * 235));
                 float rHingeX = rDoorX + dir * 4.0f * cs * sx;
                 float rSwingX = rHingeX - dir * (8.0f * (1.0f - doorOpen * 0.62f)) * cs * sx;
                 drawLineBlend(fb, W, H, rHingeX, y0 - 12.0f * cs, rSwingX, swingY - 3.6f * cs, bodyCol, 0.98f, fmaxf(1.6f, 2.2f * cs));
+                drawLineBlend(fb, W, H, rHingeX, y0 - 5.2f * cs,  rSwingX, swingY + 3.2f * cs, shadeC,  0.98f, fmaxf(1.6f, 2.2f * cs));
             }
         }
 
@@ -3693,39 +3702,101 @@ void NatureScene::drawSingleCar(uint16_t* fb, bool isNight, bool isVisitorCar) {
         uint16_t rearCol = braking ? rgb565(255, 36, 36) : (tailLightsOn ? rgb565(238, 44, 44) : rgb565(132, 34, 34));
         fillCircleBlend(fb, W, H, rearX, y0 - 8.5f * cs, (braking ? 2.4f : 1.9f) * cs, rearCol, 0.98f);
         if (headLightsOn) {
-            // Realistic volumetric additive low-beam headlights angled gently downward onto the road ahead (ZERO hard triangle cut-off!)
+            // Single seamless per-pixel volumetric additive low-beam cone radiating directly from the headlight lens!
+            // (ZERO disconnected round circles, ZERO detached ground ovals, ZERO hard polygon cut-off!)
             float str = isNight ? 1.0f : (0.45f + 0.55f * nightBlend);
             float lampY = y0 - 8.5f * cs;
-            // 1. Crisp lens core halo right at the headlight housing
-            fillGlowAdd(fb, W, H, frontX + dir * 1.2f * cs, lampY, 6.2f * cs, 255, 252, 224, 0.55f * str);
-            // 2. Smoothly fading atmospheric low-beam air scatter (multi-step inverse-distance additive falloff -> ZERO hard edge!)
-            for (int st = 0; st < 7; ++st) {
-                float u = (float)st / 6.0f; // 0 (at lamp) .. 1 (far fade-out)
-                float dist = (4.5f + u * 44.0f) * cs;
-                float gx = frontX + dir * dist;
-                float gy = lampY + u * 7.8f * cs; // Real low-beam aims gently downward toward the road!
-                float rad = (4.5f + u * 11.5f) * cs;
-                float falloff = (1.0f - u) * (1.0f - u);
-                fillGlowAdd(fb, W, H, gx, gy, rad, 255, 246, 206, 0.17f * falloff * str);
-            }
-            // 3. Soft realistic illuminated light pool cast across the ground/meadow ahead of the front wheels!
-            for (int gp = 0; gp < 4; ++gp) {
-                float u = (float)gp / 3.0f;
-                float px = frontX + dir * (14.0f + u * 34.0f) * cs;
-                float py = cy + 0.6f * cs;
-                float prx = (12.0f + u * 14.0f) * cs;
-                float pry = (2.6f + u * 2.2f) * cs;
-                float ga = (1.0f - u * 0.72f) * 0.14f * str;
-                fillEllipseRot(fb, W, H, px, py, prx, pry, 0.0f, rgb565(255, 244, 198), ga);
+            // Tight bulb-housing core glare hugging the lens itself
+            fillGlowAdd(fb, W, H, frontX + dir * 0.4f * cs, lampY, 3.8f * cs, 255, 252, 226, 0.52f * str);
+
+            float beamLen = 72.0f * cs;
+            int bx0 = max(0, (int)floorf((dir > 0) ? frontX : (frontX - beamLen)));
+            int bx1 = min(W - 1, (int)ceilf((dir > 0) ? (frontX + beamLen) : frontX));
+            int by0 = max(0, (int)floorf(lampY - 8.5f * cs));
+            int by1 = min(H - 1, (int)ceilf(cy + 3.2f * cs));
+            int spanW = bx1 - bx0 + 1;
+            if (spanW > 0 && by0 <= by1) {
+                // Precompute per-column beam geometry once (max ~260 cols) -> ultra-fast cache-friendly row loop!
+                const int MAX_COLS = 320;
+                int clampedW = min(spanW, MAX_COLS);
+                float colMidY[MAX_COLS];
+                float colInvHalf[MAX_COLS];
+                float colDistF[MAX_COLS];
+                float colU[MAX_COLS];
+                float invLen = 1.0f / fmaxf(1.0f, beamLen);
+                for (int i = 0; i < clampedW; ++i) {
+                    float px = (float)(bx0 + i) + 0.5f;
+                    float u = constrain((px - frontX) * (float)dir * invLen, 0.0f, 1.0f);
+                    // Real low-beam: gentle upper cutoff + angled downward expansion onto the road surface!
+                    float topY = lampY - (1.8f + u * 5.2f) * cs;
+                    float botY = lampY + (1.8f + u * 16.8f) * cs;
+                    float halfH = fmaxf(1.0f, 0.5f * (botY - topY));
+                    colMidY[i] = 0.5f * (topY + botY);
+                    colInvHalf[i] = 1.0f / halfH;
+                    float om = 1.0f - u;
+                    colDistF[i] = om * om * (1.0f + 0.35f * u) * str;
+                    colU[i] = u;
+                }
+                float roadCenterY = cy + 0.6f * cs;
+                float roadCutY = cy + 2.6f * cs;
+                for (int y = by0; y <= by1; ++y) {
+                    float py = (float)y + 0.5f;
+                    // Smooth ground-plane termination so the beam rests cleanly on the road surface!
+                    float groundFade = (py <= roadCenterY) ? 1.0f : constrain(1.0f - (py - roadCenterY) / fmaxf(1.0f, roadCutY - roadCenterY), 0.0f, 1.0f);
+                    if (groundFade <= 0.01f) continue;
+                    // Subtle grazing road reflection ONLY right where the continuous beam cone meets the ground!
+                    float rd = fabsf(py - (cy + 0.2f * cs)) / (2.4f * cs);
+                    float roadSheen = (rd < 1.0f) ? ((1.0f - rd * rd) * 0.20f) : 0.0f;
+                    uint16_t* row = fb + y * W + bx0;
+                    for (int i = 0; i < clampedW; ++i) {
+                        float v = (py - colMidY[i]) * colInvHalf[i];
+                        if (v <= -1.0f || v >= 1.0f) continue;
+                        float e = 1.0f - v * v;
+                        float air = e * e * 0.42f;
+                        // Blend in road grazing sheen seamlessly where the beam meets the ground ahead of the bumper
+                        float gBoost = (roadSheen > 0.0f && colU[i] > 0.08f) ? (roadSheen * e * fminf(1.0f, (colU[i] - 0.08f) * 3.5f)) : 0.0f;
+                        float inten = (air + gBoost) * colDistF[i] * groundFade;
+                        if (inten <= 0.012f) continue;
+                        uint8_t ar = (uint8_t)min(255, (int)(255.0f * inten));
+                        uint8_t ag = (uint8_t)min(255, (int)(244.0f * inten));
+                        uint8_t ab = (uint8_t)min(255, (int)(196.0f * inten));
+                        row[i] = add565(row[i], ar, ag, ab);
+                    }
+                }
             }
         }
         if (tailLightsOn || braking) {
             float rStr = braking ? 1.0f : (isNight ? 0.65f : 0.42f);
-            fillGlowAdd(fb, W, H, rearX - dir * 1.5f * cs, y0 - 8.5f * cs,
-                        (braking ? 9.5f : 6.0f) * cs, 255, 42, 42, 0.55f * rStr);
-            // Subtle warm red glow reflected on the ground directly behind the rear bumper!
-            fillEllipseRot(fb, W, H, rearX - dir * 6.5f * cs, cy + 0.6f * cs,
-                           (braking ? 11.0f : 7.5f) * cs, 2.2f * cs, 0.0f, rgb565(224, 38, 38), 0.15f * rStr);
+            float lampY = y0 - 8.5f * cs;
+            // Crisp bulb core + short continuous rear red glow cone radiating directly backward from the taillight housing!
+            fillGlowAdd(fb, W, H, rearX - dir * 0.5f * cs, lampY, (braking ? 4.4f : 3.4f) * cs, 255, 42, 42, 0.58f * rStr);
+            float rLen = (braking ? 20.0f : 13.0f) * cs;
+            int rx0 = max(0, (int)floorf((dir > 0) ? (rearX - rLen) : rearX));
+            int rx1 = min(W - 1, (int)ceilf((dir > 0) ? rearX : (rearX + rLen)));
+            int ry0 = max(0, (int)floorf(lampY - 5.5f * cs));
+            int ry1 = min(H - 1, (int)ceilf(cy + 2.2f * cs));
+            float invRLen = 1.0f / fmaxf(1.0f, rLen);
+            for (int y = ry0; y <= ry1; ++y) {
+                float py = (float)y + 0.5f;
+                float gFade = (py <= cy) ? 1.0f : constrain(1.0f - (py - cy) / (2.4f * cs), 0.0f, 1.0f);
+                if (gFade <= 0.01f) continue;
+                uint16_t* row = fb + y * W;
+                for (int x = rx0; x <= rx1; ++x) {
+                    float u = constrain((rearX - ((float)x + 0.5f)) * (float)dir * invRLen, 0.0f, 1.0f);
+                    float topY = lampY - (1.8f + u * 3.8f) * cs;
+                    float botY = lampY + (1.8f + u * 10.5f) * cs;
+                    float halfH = fmaxf(1.0f, 0.5f * (botY - topY));
+                    float v = (py - 0.5f * (topY + botY)) / halfH;
+                    if (v <= -1.0f || v >= 1.0f) continue;
+                    float e = 1.0f - v * v;
+                    float om = 1.0f - u;
+                    float inten = e * e * om * om * 0.34f * rStr * gFade;
+                    if (inten <= 0.015f) continue;
+                    row[x] = add565(row[x], (uint8_t)min(255, (int)(255.0f * inten)),
+                                    (uint8_t)min(255, (int)(40.0f * inten)),
+                                    (uint8_t)min(255, (int)(36.0f * inten)));
+                }
+            }
         }
 
         // 8. Two wheels with visible front-wheel steering cut (Ackermann angle during turns!)
@@ -3761,14 +3832,24 @@ void NatureScene::drawSingleCar(uint16_t* fb, bool isNight, bool isVisitorCar) {
     }
 }
 
+static float calcCarOccupantGroundY(float carX, float carY, float houseX, float houseY, float S, float vx) {
+    // Stay strictly on the camera-facing NEAR side (in front of the open door!) until clearing the front bumper,
+    // then curve smoothly up to the house front doorstep!
+    float nearY = carY + 3.2f * S;
+    float endY  = houseY + 1.0f * S;
+    float noseClearX = carX + 46.0f * S;
+    if (noseClearX > houseX - 18.0f * S) noseClearX = carX + (houseX - carX) * 0.35f;
+    if (vx <= noseClearX) return nearY;
+    float u = constrain((vx - noseClearX) / fmaxf(12.0f * S, houseX - noseClearX), 0.0f, 1.0f);
+    float ease = u * u * (3.0f - 2.0f * u);
+    return nearY + (endY - nearY) * ease;
+}
+
 void NatureScene::drawSingleCarVisitor(uint16_t* fb, int v) {
     const auto& ce = carEvent;
     if (v < 0 || v >= 3 || !ce.visitorVisible[v]) return;
     float vx = ce.visitorX[v];
-    float tDoor = constrain((vx - ce.carX) / fmaxf(10.0f * S, house.x - ce.carX), 0.0f, 1.0f);
-    float startY = ce.carY - 3.5f * S;
-    float endY   = house.y + 1.0f * S;
-    float vy = startY + (endY - startY) * tDoor;
+    float vy = calcCarOccupantGroundY(ce.carX, ce.carY, house.x, house.y, S, vx);
 
     bool isKid = ce.visitorIsChild[v];
     float vs = (isKid ? 1.22f : 1.62f) * S;
@@ -3849,8 +3930,7 @@ void NatureScene::drawGroundStageSorted(uint16_t* fb, bool isNight) {
     }
     for (int v = 0; v < 3; ++v) {
         if (!ce.visitorVisible[v]) continue;
-        float tDoor = constrain((ce.visitorX[v] - ce.carX) / fmaxf(10.0f * S, house.x - ce.carX), 0.0f, 1.0f);
-        float vy = (ce.carY - 3.5f * S) + ((house.y + 1.0f * S) - (ce.carY - 3.5f * S)) * tDoor;
+        float vy = calcCarOccupantGroundY(ce.carX, ce.carY, house.x, house.y, S, ce.visitorX[v]);
         pushItem(vy, GK_CAR_VISITOR, (uint8_t)v);
     }
 
