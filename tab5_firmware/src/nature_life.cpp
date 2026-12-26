@@ -1757,9 +1757,9 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                     d.faceDir = (intr.x >= d.x) ? 1.0f : -1.0f;
                 }
                 if (d.barkTimer <= 0.0f) {
-                    d.barkTimer = 1.6f;
+                    d.barkTimer = isNight ? 5.0f : 1.6f;
                     d.barkIconTimer = 0.9f;
-                    if (sound) sound->triggerSfx(SFX_DOG_BARK, 0.85f);
+                    if (sound && (!isNight || frand() < 0.20f)) sound->triggerSfx(SFX_DOG_BARK, isNight ? 0.45f : 0.85f);
                     intr.actionState = 4;
                     intr.fleeTimer = frand(2.8f, 4.5f);
                     intr.startleIconTimer = 1.3f;
@@ -1885,7 +1885,7 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                         c.hissTimer = 1.4f;
                         a.actionState = 4; a.fleeTimer = 2.6f; a.startleIconTimer = 1.1f;
                         a.direction = (a.x < c.x) ? -1 : 1;
-                        if (sound) sound->triggerSfx(SFX_CAT_MEOW, 0.78f);
+                        if (sound && (!isNight || frand() < 0.25f)) sound->triggerSfx(SFX_CAT_MEOW, isNight ? 0.42f : 0.78f);
                         break;
                     }
                 }
@@ -1940,7 +1940,7 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                     // Arrived at closed front door -> sit politely, meow to be let in, and wait for door to open!
                     c.state = 8;
                     c.restTimer = 0.45f;
-                    if (sound) sound->triggerSfx(SFX_CAT_MEOW, 0.72f);
+                    if (sound && (!isNight || frand() < 0.30f)) sound->triggerSfx(SFX_CAT_MEOW, isNight ? 0.40f : 0.72f);
                 } else {
                     if (frand() < 0.52f) {
                         c.state = 3;

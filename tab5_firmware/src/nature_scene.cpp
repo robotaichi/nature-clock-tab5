@@ -1772,7 +1772,7 @@ void NatureScene::checkRandomEvents() {
         }
         // Rainy weather: animals stay sheltered (ZERO ground animals or owls in rain!)
         if (!rainy) {
-            float animalProb = snowy ? 0.006f : 0.014f;
+            float animalProb = snowy ? 0.004f : 0.008f;
             if (frand() < animalProb) {
                 float ar = frand();
                 if (ar < 0.08f)      spawnAnimalPair();

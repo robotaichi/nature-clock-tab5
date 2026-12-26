@@ -10,6 +10,16 @@ using namespace gfx;
 // =========================================================================
 void NatureScene::playAnimalVoice(AnimalType type, float gain) {
     if (!sound) return;
+    // Keep calm nights peaceful & healing: wild ground animals vocalize much more rarely & softly at night!
+    bool isNightNow = (currentHourFloat < 5.5f || currentHourFloat >= 19.0f);
+    if (isNightNow) {
+        static uint32_t s_lastNightCryMs = 0;
+        uint32_t nowMs = millis();
+        // Enforce >=22s quiet gap & low 24% chance so cats/foxes/tanukis don't interrupt sleep/relaxation!
+        if ((nowMs - s_lastNightCryMs) < 22000UL || frand() > 0.24f) return;
+        s_lastNightCryMs = nowMs;
+        gain *= 0.65f;
+    }
     switch (type) {
         case ANIMAL_CAT:      sound->triggerSfx(SFX_CAT_MEOW,       gain); break;
         case ANIMAL_TANUKI:   sound->triggerSfx(SFX_TANUKI,         gain); break;

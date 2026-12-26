@@ -1133,19 +1133,29 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
     st = sharedState;
     taskEXIT_CRITICAL(&stateMux);
 
-    // Drain any queued one-shot SFX triggers
+    // Drain any queued one-shot SFX triggers (keep non-healing animal cries soft & non-jarring at night!)
     while (sfxTail.load(std::memory_order_relaxed) != sfxHead.load(std::memory_order_acquire)) {
         uint8_t tail = sfxTail.load(std::memory_order_relaxed);
         SfxCmd cmd = sfxQueue[tail];
         sfxTail.store((uint8_t)((tail + 1) % SFX_QUEUE_CAP), std::memory_order_release);
-        spawnVoice(cmd.id, cmd.gain);
+        float g = cmd.gain;
+        if (st.isNight) {
+            bool isNonHealingAnimal = (cmd.id == SFX_CAT_MEOW || cmd.id == SFX_DOG_BARK ||
+                                       cmd.id == SFX_FOX_YIP  || cmd.id == SFX_TANUKI   ||
+                                       cmd.id == SFX_BEAR_GROWL || cmd.id == SFX_ANIMAL_STARTLE ||
+                                       cmd.id == SFX_SHEEP_BAA || cmd.id == SFX_HORSE_NEIGH ||
+                                       cmd.id == SFX_CHICKEN_CLUCK || cmd.id == SFX_SQUIRREL_CHIRP);
+            if (isNonHealingAnimal) g *= 0.52f;
+        }
+        spawnVoice(cmd.id, g);
     }
 
     const float dt = 1.0f / (float)SAMPLE_RATE;
     const float chunkDt = (float)nSamples * dt;
     bool en = enabledAtom.load(std::memory_order_relaxed) && (volumeAtom.load(std::memory_order_relaxed) > 0);
-    // Slightly fuller overall output + extra warm nighttime boost for deeply soothing sleep/healing ambience at the same %!
-    float targetMaster = en ? (st.isNight ? 1.38f : 1.12f) : 0.0f;
+    // Keep normal master gain consistent so sudden animal cries are NEVER loud at night;
+    // boost ONLY the soothing healing night soundscape channels (brook, breeze/grass, insects, owl, frogs)!
+    float targetMaster = en ? 1.12f : 0.0f;
 
     // Autonomous seasonal / time-of-day natural ambience calls (Owl at night, Higurashi on summer dusk, occasional daytime birds!)
     if (en) {
@@ -1157,7 +1167,7 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
             autoCallTimerOwl -= chunkDt;
             if (autoCallTimerOwl <= 0.0f) {
                 autoCallTimerOwl = 5.5f + (float)(esp_random() % 7);
-                spawnVoice(SFX_OWL_HOOT, 0.64f);
+                spawnVoice(SFX_OWL_HOOT, 0.84f);
             }
         }
         // 2. Higurashi evening cicada ("カナカナカナ…") on Summer dusk/dawn, OR Daytime Min-min cicada in Summer midday (NEVER in rain/drizzle!)
@@ -1210,7 +1220,7 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
             if (autoCallTimerFrog <= 0.0f) {
                 autoCallTimerFrog = frogRain ? (3.5f + (float)(esp_random() % 5))
                                              : (3.6f + (float)(esp_random() % 5));
-                spawnVoice(SFX_FROG_CROAK, frogRain ? 0.60f : 0.54f);
+                spawnVoice(SFX_FROG_CROAK, frogRain ? 0.62f : 0.68f);
             }
         }
         // 5. Summer Furin Wind Chime ("チリーン…") gently swaying in summer breeze!
@@ -1218,7 +1228,7 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
             autoCallTimerChime -= chunkDt;
             if (autoCallTimerChime <= 0.0f) {
                 autoCallTimerChime = fmaxf(5.5f, 18.0f - st.windSpeed * 5.0f) + (float)(esp_random() % 10);
-                spawnVoice(SFX_WIND_CHIME, st.isNight ? 0.34f : 0.48f);
+                spawnVoice(SFX_WIND_CHIME, st.isNight ? 0.42f : 0.48f);
             }
         }
         // 6. Continuous Healing Night Insect Chorus (鈴虫 & コオロギ) on ALL calm nights for deep relaxation!
@@ -1230,17 +1240,17 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
                 if (st.season == SEASON_AUTUMN) {
                     autoCallTimerInsect = 1.7f + (float)(r % 220) * 0.01f;
                     SoundEffectId insId = ((r >> 8) % 100 < 58) ? SFX_SUZUMUSHI : SFX_CRICKET;
-                    spawnVoice(insId, 0.78f);
+                    spawnVoice(insId, 0.96f);
                 } else if (st.season == SEASON_WINTER && !st.hasNightCrickets) {
                     // Gentle serene distant crickets even on winter nights so the healing soundscape stays continuous!
                     autoCallTimerInsect = 2.6f + (float)(r % 240) * 0.01f;
                     SoundEffectId insId = ((r >> 8) % 100 < 40) ? SFX_SUZUMUSHI : SFX_CRICKET;
-                    spawnVoice(insId, 0.56f);
+                    spawnVoice(insId, 0.74f);
                 } else {
                     autoCallTimerInsect = 1.9f + (float)(r % 230) * 0.01f;
                     SoundEffectId insId = ((r >> 8) % 100 < 45) ? SFX_SUZUMUSHI : SFX_CRICKET;
-                    float g = (st.season == SEASON_SUMMER) ? 0.72f : 0.64f;
-                    if (st.hasFireflies || st.hasNightCrickets) g = fminf(0.82f, g + 0.10f);
+                    float g = (st.season == SEASON_SUMMER) ? 0.90f : 0.82f;
+                    if (st.hasFireflies || st.hasNightCrickets) g = fminf(1.02f, g + 0.12f);
                     spawnVoice(insId, g);
                 }
             }
@@ -1328,10 +1338,10 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
             grassHp = hp;
             grassBp += 0.24f * (hp - grassBp);
             float grassWave = 0.38f + 0.62f * (0.5f + 0.5f * fastSinA(lfoPhase * (0.75f + smWind * 1.35f)));
-            float grassGain = st.isNight ? 0.165f : 0.078f;
-            float grassSound = grassBp * grassWave * fmaxf(0.32f, smWind) * grassGain;
+            float grassGain = st.isNight ? 0.225f : 0.080f;
+            float grassSound = grassBp * grassWave * fmaxf(0.34f, smWind) * grassGain;
 
-            mix += (breeze + howl) * smWind * (st.isNight ? 0.42f : 0.34f) + grassSound;
+            mix += (breeze + howl) * smWind * (st.isNight ? 0.54f : 0.34f) + grassSound;
         }
 
         // 2. RAIN & DRIZZLE ("雨・小雨・雷雨・台風の音")
@@ -1424,7 +1434,8 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
                 bub = fastSinA(streamBubPhase) * streamBubEnv * 0.22f;
                 streamBubEnv *= 0.985f;
             }
-            mix += (streamLow * 0.26f * flowMod1 + streamHigh * 0.085f * flowMod2 + bub) * smStream;
+            float nightStreamBoost = st.isNight ? 1.34f : 1.0f;
+            mix += (streamLow * 0.26f * flowMod1 + streamHigh * 0.085f * flowMod2 + bub) * smStream * nightStreamBoost;
         }
 
         // 5d. GENTLE PASSING/PARKING CAR ENGINE PURR
