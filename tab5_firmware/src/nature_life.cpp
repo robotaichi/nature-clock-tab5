@@ -157,7 +157,10 @@ void NatureScene::steerAroundGroundObstacles(float x, float& y, float& targetY, 
         if (y < minFrontY) y = fminf(minFrontY, y + pushStep);
     }
     // 6. Pond & River Water (walk across the wooden bridge on the left lane, NEVER walk on open water!)
-    bool onWoodenBridge = (x >= -10.0f * S && x <= W * 0.135f && y >= house.y + 13.0f * S && y <= house.y + 30.0f * S);
+    float brFrac = constrain((y - (house.y + 20.5f * S)) / fmaxf(1.0f, 17.0f * S), 0.0f, 1.0f);
+    float brMinX = (-4.0f + brFrac * 20.0f) * S;
+    float brMaxX = (86.0f + brFrac * 30.0f) * S;
+    bool onWoodenBridge = (x >= brMinX && x <= brMaxX && y >= house.y + 17.5f * S && y <= house.y + 39.5f * S);
     if (!onWoodenBridge && !allowShallowEdge && isPointInPondWater(x, y)) {
         // Steer cleanly north onto the dry meadow bank above the pond/river!
         float dryY = fmaxf(H * 0.682f, fminf(pond.cy - pond.ry * 1.06f, house.y + 22.0f * S));
@@ -3274,35 +3277,125 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
         if (pond.ducks[i].y >= pond.centerRockY + 2.0f * S) drawSingleDuck(i);
     }
 
-    // 7. Cozy Wooden Countryside Bridge ("木の橋") spanning the upper-left river along the car & meadow lane!
-    // Cars & animals entering from the left physically cross OVER this real timber bridge instead of water!
+    // 7. Cozy Wooden Countryside Bridge ("木の橋") spanning COMPLETELY across the upper-left river from left bank to right bank!
+    // Aligned dynamically to evalRiverPt() so BOTH abutments sit solidly on dry meadow grass on opposite banks!
     {
-        float brX = W * 0.056f;
-        float brY = house.y + 22.0f * S;
-        float brW = 58.0f * S;
-        float brH = 15.0f * S;
-        uint16_t woodMain  = lerp565(rgb565(146, 102, 62), rgb565(42, 30, 22), nb * 0.85f);
-        uint16_t woodDark  = lerp565(rgb565(98, 66, 38),  rgb565(24, 18, 14), nb * 0.85f);
-        uint16_t woodLight = lerp565(rgb565(178, 134, 86), rgb565(56, 42, 30), nb * 0.85f);
-        // Dark bridge shadow cast on river water directly below planks
-        fillRectBlend(fb, W, H, (int)(brX - brW * 0.48f), (int)(brY + brH * 0.30f), (int)(brW * 0.96f), max(3, (int)(5.0f * S)), rgb565(12, 22, 34), 120);
-        // Solid wooden bridge deck + individual transverse planks
-        fillRectBlend(fb, W, H, (int)(brX - brW * 0.5f), (int)(brY - brH * 0.5f), (int)brW, (int)brH, woodMain, 250);
-        for (int p = 0; p <= 8; ++p) {
-            float px = (brX - brW * 0.46f) + ((float)p / 8.0f) * (brW * 0.92f);
-            drawLineBlend(fb, W, H, px, brY - brH * 0.46f, px, brY + brH * 0.46f, woodDark, 0.72f, 1.0f);
+        float yTop = house.y + 20.5f * S;
+        float yBot = house.y + 37.5f * S;
+        auto findRiverAtY = [&](float targetY, float& outX, float& outBw) {
+            float lo = 0.0f, hi = 0.90f;
+            for (int it = 0; it < 12; ++it) {
+                float mid = 0.5f * (lo + hi);
+                float ox, oy, obw, obh;
+                evalRiverPt(mid, ox, oy, obw, obh);
+                if (oy < targetY) lo = mid; else hi = mid;
+            }
+            float ox, oy, obw, obh;
+            evalRiverPt(0.5f * (lo + hi), ox, oy, obw, obh);
+            outX = ox;
+            outBw = fminf(obw, rx * 0.62f);
+        };
+        float rCxT, rBwT, rCxB, rBwB;
+        findRiverAtY(yTop, rCxT, rBwT);
+        findRiverAtY(yBot, rCxB, rBwB);
+
+        // Extend firmly past BOTH left and right water banks onto dry green grass!
+        float xTopL = rCxT - rBwT * 0.94f - 10.0f * S;
+        float xTopR = rCxT + rBwT * 0.94f + 12.0f * S;
+        float xBotL = rCxB - rBwB * 0.94f - 11.0f * S;
+        float xBotR = rCxB + rBwB * 0.94f + 13.0f * S;
+
+        uint16_t woodMain  = lerp565(rgb565(150, 106, 64), rgb565(44, 32, 24), nb * 0.85f);
+        uint16_t woodDark  = lerp565(rgb565(94, 62, 36),   rgb565(24, 18, 14), nb * 0.85f);
+        uint16_t woodLight = lerp565(rgb565(184, 140, 92), rgb565(58, 44, 32), nb * 0.85f);
+        uint16_t stoneAbut = lerp565(rgb565(126, 128, 130), rgb565(32, 36, 44), nb * 0.85f);
+        uint16_t shadowCol = lerp565(rgb565(14, 32, 52),   rgb565(4, 8, 16), nb * 0.85f);
+
+        auto archLift = [&](float u) -> float {
+            return -2.2f * S * sinf(u * 3.1415926f);
+        };
+
+        // 7a. Dark bridge shadow cast on river water beneath the deck
+        {
+            float sx[4] = {
+                rCxT - rBwT * 0.86f, rCxT + rBwT * 0.86f,
+                rCxB + rBwB * 0.92f, rCxB - rBwB * 0.92f
+            };
+            float sy[4] = { yTop + 3.5f * S, yTop + 3.5f * S, yBot + 5.2f * S, yBot + 5.2f * S };
+            fillPolygonBlend(fb, W, H, sx, sy, 4, shadowCol, 0.48f);
         }
-        // Upper (far-side) & lower (near-side) wooden guardrails + timber posts
-        drawLineBlend(fb, W, H, brX - brW * 0.50f, brY - brH * 0.58f, brX + brW * 0.50f, brY - brH * 0.58f, woodLight, 0.95f, fmaxf(1.4f, 1.8f * S));
-        drawLineBlend(fb, W, H, brX - brW * 0.50f, brY + brH * 0.46f, brX + brW * 0.50f, brY + brH * 0.46f, woodDark, 0.95f, fmaxf(1.4f, 1.8f * S));
-        for (int p = 0; p < 4; ++p) {
-            float px = (brX - brW * 0.44f) + ((float)p / 3.0f) * (brW * 0.88f);
-            drawLineBlend(fb, W, H, px, brY - brH * 0.78f, px, brY - brH * 0.36f, woodDark, 0.96f, fmaxf(1.5f, 2.0f * S));
-            drawLineBlend(fb, W, H, px, brY + brH * 0.25f, px, brY + brH * 0.62f, woodDark, 0.96f, fmaxf(1.5f, 2.0f * S));
+        // 7b. Submerged timber bridge piers (橋脚) anchored into the riverbed + gentle water ripples around them
+        for (int p = 0; p < 2; ++p) {
+            float u = (p == 0) ? 0.30f : 0.70f;
+            float px = xBotL + u * (xBotR - xBotL);
+            float pyTop = yBot + archLift(u);
+            float pyBot = pyTop + 5.5f * S;
+            drawLineBlend(fb, W, H, px, pyTop, px, pyBot, woodDark, 0.95f, fmaxf(2.0f, 2.8f * S));
+            drawLineBlend(fb, W, H, px - 3.0f * S, pyBot, px + 4.5f * S, pyBot + 1.2f * S, foamWhite, 0.42f * nightMute, fmaxf(1.0f, 1.2f * S));
         }
-        if (snowLevel > 0.25f) {
-            uint16_t snC = lerp565(rgb565(242, 248, 255), rgb565(120, 138, 162), nb * 0.75f);
-            drawLineBlend(fb, W, H, brX - brW * 0.48f, brY - brH * 0.66f, brX + brW * 0.48f, brY - brH * 0.66f, snC, 0.85f, fmaxf(1.2f, 1.5f * S));
+        // 7c. Stone/earth bank abutments (橋台) firmly seating BOTH ends into dry meadow grass!
+        for (int side = 0; side < 2; ++side) {
+            float xt = (side == 0) ? xTopL : xTopR;
+            float xb = (side == 0) ? xBotL : xBotR;
+            float dir = (side == 0) ? -1.0f : 1.0f;
+            float ax[4] = { xt, xt + dir * 4.5f * S, xb + dir * 4.5f * S, xb };
+            float ay[4] = { yTop + 1.0f * S, yTop + 2.2f * S, yBot + 2.6f * S, yBot + 1.5f * S };
+            fillPolygonBlend(fb, W, H, ax, ay, 4, stoneAbut, 0.92f);
+        }
+        // 7d. Gently arched solid wooden bridge deck (6 smooth segments spanning bank-to-bank)
+        const int DECK_SEGS = 6;
+        for (int s = 0; s < DECK_SEGS; ++s) {
+            float u0 = (float)s / DECK_SEGS;
+            float u1 = (float)(s + 1) / DECK_SEGS;
+            float l0 = archLift(u0), l1 = archLift(u1);
+            float px[4] = {
+                xTopL + u0 * (xTopR - xTopL), xTopL + u1 * (xTopR - xTopL),
+                xBotL + u1 * (xBotR - xBotL), xBotL + u0 * (xBotR - xBotL)
+            };
+            float py[4] = { yTop + l0, yTop + l1, yBot + l1, yBot + l0 };
+            fillPolygonBlend(fb, W, H, px, py, 4, woodMain, 0.98f);
+            // Front deck thickness rim (wooden side beam / 桁)
+            drawLineBlend(fb, W, H, px[3], py[3] + 1.6f * S, px[2], py[2] + 1.6f * S, woodDark, 0.96f, fmaxf(1.6f, 2.2f * S));
+        }
+        // 7e. Transverse wooden planks (橋板) running parallel to the riverbanks
+        for (int p = 0; p <= 10; ++p) {
+            float u = (float)p / 10.0f;
+            float lift = archLift(u);
+            float tx = xTopL + u * (xTopR - xTopL);
+            float bx = xBotL + u * (xBotR - xBotL);
+            drawLineBlend(fb, W, H, tx, yTop + lift + 0.5f * S, bx, yBot + lift - 0.4f * S, woodDark, 0.76f, fmaxf(1.0f, 1.1f * S));
+            if (p < 10) {
+                float uH = u + 0.04f;
+                float lH = archLift(uH);
+                drawLineBlend(fb, W, H, xTopL + uH * (xTopR - xTopL), yTop + lH + 1.0f * S,
+                              xBotL + uH * (xBotR - xBotL), yBot + lH - 1.0f * S, woodLight, 0.24f, 1.0f);
+            }
+        }
+        // 7f. Upper (far-side) & lower (near-side) arched wooden guardrails (欄干) + 5 sturdy timber posts each!
+        for (int s = 0; s < DECK_SEGS; ++s) {
+            float u0 = (float)s / DECK_SEGS, u1 = (float)(s + 1) / DECK_SEGS;
+            float l0 = archLift(u0), l1 = archLift(u1);
+            float tx0 = xTopL + u0 * (xTopR - xTopL), tx1 = xTopL + u1 * (xTopR - xTopL);
+            float bx0 = xBotL + u0 * (xBotR - xBotL), bx1 = xBotL + u1 * (xBotR - xBotL);
+            // Far-side handrail (top bar + mid bar)
+            drawLineBlend(fb, W, H, tx0, yTop + l0 - 5.2f * S, tx1, yTop + l1 - 5.2f * S, woodLight, 0.96f, fmaxf(1.4f, 1.9f * S));
+            drawLineBlend(fb, W, H, tx0, yTop + l0 - 2.4f * S, tx1, yTop + l1 - 2.4f * S, woodDark,  0.88f, fmaxf(1.0f, 1.2f * S));
+            // Near-side handrail (top bar + mid bar)
+            drawLineBlend(fb, W, H, bx0, yBot + l0 - 4.6f * S, bx1, yBot + l1 - 4.6f * S, woodMain,  0.96f, fmaxf(1.5f, 2.0f * S));
+            drawLineBlend(fb, W, H, bx0, yBot + l0 - 1.8f * S, bx1, yBot + l1 - 1.8f * S, woodDark,  0.88f, fmaxf(1.0f, 1.2f * S));
+            if (snowLevel > 0.25f) {
+                uint16_t snC = lerp565(rgb565(242, 248, 255), rgb565(120, 138, 162), nb * 0.75f);
+                drawLineBlend(fb, W, H, tx0, yTop + l0 - 6.0f * S, tx1, yTop + l1 - 6.0f * S, snC, 0.88f, fmaxf(1.2f, 1.6f * S));
+                drawLineBlend(fb, W, H, bx0, yBot + l0 - 5.4f * S, bx1, yBot + l1 - 5.4f * S, snC, 0.82f, fmaxf(1.1f, 1.4f * S));
+            }
+        }
+        for (int p = 0; p < 5; ++p) {
+            float u = (float)p / 4.0f;
+            float lift = archLift(u);
+            float tx = xTopL + u * (xTopR - xTopL);
+            float bx = xBotL + u * (xBotR - xBotL);
+            drawLineBlend(fb, W, H, tx, yTop + lift - 6.4f * S, tx, yTop + lift + 0.5f * S, woodDark, 0.98f, fmaxf(1.6f, 2.1f * S));
+            drawLineBlend(fb, W, H, bx, yBot + lift - 5.8f * S, bx, yBot + lift + 2.2f * S, woodDark, 0.98f, fmaxf(1.6f, 2.2f * S));
         }
     }
 
