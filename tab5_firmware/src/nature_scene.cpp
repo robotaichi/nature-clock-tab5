@@ -937,9 +937,9 @@ void NatureScene::spawnBirdSpecies(uint8_t species, int countOverride) {
             b.species = BIRD_SWAN;
             if (wantPondSwim && i < 2) {
                 b.flightState = 1; // Glide smoothly down to splash-land ON the pond water!
-                b.landMode = 3;    // Swan pond-swimming mode!
-                b.landX = pond.cx + (i == 0 ? -pond.rx * 0.18f : pond.rx * 0.24f);
-                b.landY = pond.cy + (i == 0 ? pond.ry * 0.12f : -pond.ry * 0.16f);
+                b.landMode = 3;    // Swan pond-swimming mode (clears central pond boulder!)
+                b.landX = pond.cx + (i == 0 ? -pond.rx * 0.34f : pond.rx * 0.32f);
+                b.landY = pond.cy + (i == 0 ? pond.ry * 0.42f : -pond.ry * 0.44f);
                 b.forageTimer = frand(18.0f, 30.0f);
             }
             b.isNight = isN;
@@ -3431,10 +3431,18 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
                 }
                 continue;
             } else if (b.landMode == 3) {
-                // Swan swimming serenely back & forth across the pond surface!
+                // Swan swimming serenely back & forth across the pond surface, steering smoothly around the central boulder!
                 b.x += b.speed * dt;
                 if (b.x < pond.cx - pond.rx * 0.54f && b.speed < 0.0f) b.speed = -b.speed;
                 if (b.x > pond.cx + pond.rx * 0.52f && b.speed > 0.0f) b.speed = -b.speed;
+                float rRx = 27.0f * S, rRy = 14.5f * S;
+                float sdx = b.x - pond.centerRockX, sdy = b.y - pond.centerRockY;
+                float snx = sdx / rRx, sny = sdy / rRy;
+                if (snx * snx + sny * sny < 1.10f) {
+                    float side = (sdy < 0.0f) ? -1.0f : 1.0f;
+                    float needY = sqrtf(fmaxf(0.0f, 1.12f - fminf(0.98f, snx * snx))) * rRy;
+                    b.y = constrain(pond.centerRockY + side * needY, pond.cy - pond.ry * 0.72f, pond.cy + pond.ry * 0.72f);
+                }
             } else if (b.landMode == 1 || b.landMode == 2) {
                 // Perched cleanly on central pond rock OR sipping water at the pond bank (stays put!)
                 if (b.landMode == 2) b.speed = -8.0f * S;

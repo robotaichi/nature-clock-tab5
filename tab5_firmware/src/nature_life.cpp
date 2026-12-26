@@ -28,9 +28,9 @@ void NatureScene::initCountrysideLife() {
     pond.centerRockX = pond.cx - pond.rx * 0.06f;
     pond.centerRockY = pond.cy - pond.ry * 0.06f;
     pond.duckCount = 2;
-    pond.ducks[0] = { pond.cx - pond.rx * 0.25f, pond.cy - pond.ry * 0.14f, 0, pond.cx + pond.rx * 0.38f, 0.0f, 5.0f, 0.0f, 0.0f, pond.cx - pond.rx * 0.12f, pond.cy - pond.ry * 0.14f, 1, false };
-    pond.ducks[1] = { pond.cx + pond.rx * 0.24f, pond.cy + pond.ry * 0.22f, 0, pond.cx - pond.rx * 0.34f, 2.1f, 8.5f, 0.0f, 0.0f, pond.cx + pond.rx * 0.22f, pond.cy + pond.ry * 0.22f, -1, false };
-    pond.ducks[2] = { pond.cx - pond.rx * 0.38f, pond.cy - pond.ry * 0.06f, 0, pond.cx + pond.rx * 0.22f, 1.0f, 9.0f, 0.0f, 0.0f, pond.cx - pond.rx * 0.25f, pond.cy - pond.ry * 0.06f, 1, true };
+    pond.ducks[0] = { pond.cx - pond.rx * 0.34f, pond.cy - pond.ry * 0.42f, 0, pond.cx + pond.rx * 0.38f, 0.0f, 5.0f, 0.0f, 0.0f, pond.cx - pond.rx * 0.28f, pond.cy - pond.ry * 0.42f, 1, false };
+    pond.ducks[1] = { pond.cx + pond.rx * 0.28f, pond.cy + pond.ry * 0.38f, 0, pond.cx - pond.rx * 0.36f, 2.1f, 8.5f, 0.0f, 0.0f, pond.cx + pond.rx * 0.26f, pond.cy + pond.ry * 0.38f, -1, false };
+    pond.ducks[2] = { pond.cx - pond.rx * 0.42f, pond.cy - pond.ry * 0.36f, 0, pond.cx + pond.rx * 0.22f, 1.0f, 9.0f, 0.0f, 0.0f, pond.cx - pond.rx * 0.32f, pond.cy - pond.ry * 0.36f, 1, true };
     for (int k = 0; k < 4; ++k) {
         pond.kois[k].x = pond.cx + frand(-pond.rx * 0.60f, pond.rx * 0.60f);
         pond.kois[k].y = pond.cy + frand(-pond.ry * 0.50f, pond.ry * 0.50f);
@@ -689,7 +689,35 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
         gl.y += gl.vy * dt;
         if (gl.age >= gl.maxAge) gl.active = false;
     }
-    // Ducks swimming calmly across the pond (flee swiftly from splash when Child tosses a prank pebble, then calm down & drift back!)
+    // Ducks swimming calmly across the pond — smoothly steering AROUND the central boulder (NEVER climbing onto the rock!)
+    auto avoidCenterRock = [&](float& wx, float& wy, float prefY, float dtStep) {
+        float rockRx = 25.0f * S, rockRy = 13.5f * S;
+        float dx = wx - pond.centerRockX;
+        float dy = wy - pond.centerRockY;
+        float nx = dx / rockRx, ny = dy / rockRy;
+        float d2 = nx * nx + ny * ny;
+        // Look ahead slightly along X so duck starts curving smoothly BEFORE touching the rock!
+        if (fabsf(dx) < rockRx * 1.45f) {
+            float passSide = (prefY <= pond.centerRockY) ? -1.0f : 1.0f;
+            float clearY = pond.centerRockY + passSide * (rockRy * 1.12f);
+            clearY = constrain(clearY, pond.cy - pond.ry * 0.68f, pond.cy + pond.ry * 0.68f);
+            wy += (clearY - wy) * fminf(1.0f, dtStep * 3.8f);
+        } else {
+            wy += (prefY - wy) * fminf(1.0f, dtStep * 1.4f);
+        }
+        // Hard elliptical push-out guarantee so a duck can NEVER overlap the central boulder!
+        dx = wx - pond.centerRockX;
+        dy = wy - pond.centerRockY;
+        nx = dx / rockRx; ny = dy / rockRy;
+        d2 = nx * nx + ny * ny;
+        if (d2 < 1.02f) {
+            float sideY = (dy < 0.0f) ? -1.0f : 1.0f;
+            float neededY = sqrtf(fmaxf(0.0f, 1.04f - fminf(0.98f, nx * nx))) * rockRy;
+            wy = pond.centerRockY + sideY * neededY;
+            wy = constrain(wy, pond.cy - pond.ry * 0.72f, pond.cy + pond.ry * 0.72f);
+        }
+    };
+
     for (int i = 0; i < pond.duckCount; ++i) {
         auto& dk = pond.ducks[i];
         dk.bobPhase += dt * (dk.scareTimer > 0.0f ? 6.4f : 3.2f);
@@ -702,9 +730,9 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                 dk.dir = (diff >= 0.0f) ? 1 : -1;
                 dk.x += dk.dir * spd * dt;
             } else if (dk.scareTimer <= 4.0f) {
-                // Calmed down -> drift back gently toward original favorite spot!
                 dk.targetX = dk.homeX;
             }
+            avoidCenterRock(dk.x, dk.y, dk.homeY, dt);
             continue;
         }
         if (dk.dipProgress > 0.0f) {
@@ -725,14 +753,23 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                 dk.x += dk.dir * spd * dt;
             }
         }
+        avoidCenterRock(dk.x, dk.y, dk.homeY, dt);
     }
 
-    // Koi fish gliding smoothly beneath translucent pond surface
+    // Koi fish gliding smoothly beneath translucent pond surface (steering around central boulder too!)
     for (int k = 0; k < 4; ++k) {
         auto& koi = pond.kois[k];
         koi.swimPhase += dt * 5.8f;
         koi.x += koi.vx * dt;
         koi.y += koi.vy * dt;
+        // Gently steer koi around the central pond boulder
+        float kdx = koi.x - pond.centerRockX, kdy = koi.y - pond.centerRockY;
+        float knx = kdx / (19.0f * S), kny = kdy / (10.0f * S);
+        if (knx * knx + kny * kny < 1.0f) {
+            float klen = fmaxf(0.5f, sqrtf(kdx * kdx + kdy * kdy));
+            koi.vx += (kdx / klen) * 24.0f * S * dt;
+            koi.vy += (kdy / klen) * 14.0f * S * dt;
+        }
         float nx = (koi.x - pond.cx) / fmaxf(4.0f, pond.rx * 0.72f);
         float ny = (koi.y - pond.cy) / fmaxf(3.0f, pond.ry * 0.65f);
         if (nx * nx + ny * ny > 0.92f) {
@@ -2271,22 +2308,13 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
         drawLineBlend(fb, W, H, rxp - 18.0f * S, ryp + 4.5f * S, rxp + 18.0f * S, ryp + 4.5f * S, refLite, 0.24f, fmaxf(1.0f, 1.4f * S));
     }
 
-    // 3. Smooth basking stone, LARGE CENTRAL POND BOULDER ("池の真ん中の大きな岩" for birds & basking turtle!), & bank skipping pebbles!
+    // 3. Bank stones & skipping pebbles first, then underwater Koi, then true Y-sorted Ducks <-> Central Pond Boulder!
     uint16_t stoneCol  = lerp565(rgb565(128, 134, 140), rgb565(46, 52, 62), nightBlend * 0.72f);
     uint16_t stoneDark = lerp565(rgb565(88, 94, 102),   rgb565(32, 36, 44), nightBlend * 0.72f);
     uint16_t stoneHi   = lerp565(rgb565(172, 178, 184), rgb565(68, 76, 88), nightBlend * 0.72f);
     uint16_t mossCol   = lerp565(rgb565(74, 126, 62),   rgb565(24, 46, 26), nightBlend * 0.72f);
     fillEllipseRot(fb, W, H, pond.rockX, pond.rockY, 10.5f * S, 4.4f * S, 0.0f, stoneCol, 0.95f);
     fillEllipseRot(fb, W, H, pond.rockX - 1.5f * S, pond.rockY - 1.0f * S, 6.2f * S, 2.2f * S, 0.0f, stoneHi, 0.70f);
-    // Larger natural central pond boulder with subtle water-line ripple ring & mossy shoulder!
-    {
-        float crx = pond.centerRockX, cry = pond.centerRockY;
-        fillEllipseRot(fb, W, H, crx, cry + 2.8f * S, 18.0f * S, 6.2f * S, 0.0f, sheenCol, 0.34f); // Gentle lapping water ring
-        fillEllipseRot(fb, W, H, crx, cry + 1.0f * S, 15.2f * S, 7.2f * S, -0.06f, stoneDark, 0.96f);
-        fillEllipseRot(fb, W, H, crx - 1.2f * S, cry - 1.6f * S, 13.4f * S, 6.0f * S, -0.04f, stoneCol, 0.98f);
-        fillEllipseRot(fb, W, H, crx - 3.0f * S, cry - 3.6f * S, 7.8f * S, 3.0f * S, -0.08f, stoneHi, 0.75f);
-        fillEllipseRot(fb, W, H, crx + 5.2f * S, cry - 2.6f * S, 4.4f * S, 1.8f * S, 0.15f, mossCol, 0.72f);
-    }
     // Cute small shore stones & flat skipping pebbles along the right bank ("石切り用の小石")!
     fillEllipseRot(fb, W, H, cx + rx * 0.78f, cy - ry * 0.45f, 5.2f * S, 2.4f * S, 0.0f, stoneCol, 0.90f);
     fillEllipseRot(fb, W, H, cx - rx * 0.72f, cy + ry * 0.55f, 4.4f * S, 2.0f * S, 0.0f, stoneCol, 0.88f);
@@ -2316,7 +2344,46 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
         drawLineBlend(fb, W, H, koi.x - dir * 4.2f * ks, koi.y, koi.x - dir * 7.6f * ks, koi.y + wag, mc, 0.70f, fmaxf(1.0f, 1.3f * ks));
     }
 
-    // 5. Pond Turtle (basking on rock or swimming!)
+    // Helper to draw a single duck (split cleanly behind vs in front of the central pond rock!)
+    auto drawSingleDuck = [&](int i) {
+        const auto& dk = pond.ducks[i];
+        float ds = S * (dk.isDuckling ? 0.65f : 1.0f);
+        float bob = sinf(dk.bobPhase) * 0.7f * ds;
+        float dy = dk.y + bob;
+        uint16_t bodyC = lerp565(rgb565(132, 108, 86), rgb565(46, 40, 38), nightBlend * 0.72f);
+        uint16_t headC = (i == 0) ? lerp565(rgb565(28, 104, 68), rgb565(12, 42, 32), nightBlend * 0.72f) : bodyC;
+        uint16_t beakC = lerp565(rgb565(242, 178, 38), rgb565(112, 82, 24), nightBlend * 0.72f);
+        drawLineBlend(fb, W, H, dk.x - dk.dir * 12.0f * ds, dy + 1.5f * ds, dk.x + dk.dir * 6.0f * ds, dy + 1.5f * ds, sheenCol, 0.48f, 1.0f);
+        if (dk.dipProgress > 0.15f && dk.dipProgress < 0.85f) {
+            fillEllipseRot(fb, W, H, dk.x, dy - 2.0f * ds, 4.4f * ds, 3.6f * ds, dk.dir * 0.6f, bodyC, 0.96f);
+        } else {
+            fillEllipseRot(fb, W, H, dk.x, dy - 1.8f * ds, 6.2f * ds, 3.0f * ds, 0.0f, bodyC, 0.96f);
+            fillCircleBlend(fb, W, H, dk.x + dk.dir * 5.0f * ds, dy - 5.2f * ds, 2.4f * ds, headC, 0.98f);
+            drawLineBlend(fb, W, H, dk.x + dk.dir * 6.8f * ds, dy - 5.0f * ds, dk.x + dk.dir * 9.6f * ds, dy - 4.4f * ds, beakC, 0.98f, fmaxf(1.2f, 1.6f * ds));
+        }
+        if (dk.scareTimer > 8.2f) {
+            float ex = dk.x, ey = dy - 13.0f * ds;
+            drawLineBlend(fb, W, H, ex, ey - 3.2f * S, ex, ey, rgb565(255, 110, 92), 0.98f, fmaxf(1.3f, 1.7f * S));
+            fillCircleBlend(fb, W, H, ex, ey + 2.0f * S, fmaxf(0.9f, 1.1f * S), rgb565(255, 110, 92), 0.98f);
+        }
+    };
+
+    // 5a. Ducks swimming BEHIND the central pond boulder!
+    for (int i = 0; i < pond.duckCount; ++i) {
+        if (pond.ducks[i].y < pond.centerRockY + 2.0f * S) drawSingleDuck(i);
+    }
+
+    // 5b. LARGE CENTRAL POND BOULDER ("池の真ん中の大きな岩" for birds & basking turtle!)
+    {
+        float crx = pond.centerRockX, cry = pond.centerRockY;
+        fillEllipseRot(fb, W, H, crx, cry + 2.8f * S, 18.0f * S, 6.2f * S, 0.0f, sheenCol, 0.34f);
+        fillEllipseRot(fb, W, H, crx, cry + 1.0f * S, 15.2f * S, 7.2f * S, -0.06f, stoneDark, 0.96f);
+        fillEllipseRot(fb, W, H, crx - 1.2f * S, cry - 1.6f * S, 13.4f * S, 6.0f * S, -0.04f, stoneCol, 0.98f);
+        fillEllipseRot(fb, W, H, crx - 3.0f * S, cry - 3.6f * S, 7.8f * S, 3.0f * S, -0.08f, stoneHi, 0.75f);
+        fillEllipseRot(fb, W, H, crx + 5.2f * S, cry - 2.6f * S, 4.4f * S, 1.8f * S, 0.15f, mossCol, 0.72f);
+    }
+
+    // 5c. Pond Turtle (basking on rock or swimming!)
     if (pond.turtle.visible) {
         const auto& tu = pond.turtle;
         float ts = S;
@@ -2329,31 +2396,9 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
         }
     }
 
-    // 6. Swimming Ducks (カモ) with gentle V-ripples & head-foraging dips!
+    // 6. Ducks swimming IN FRONT OF the central pond boulder!
     for (int i = 0; i < pond.duckCount; ++i) {
-        const auto& dk = pond.ducks[i];
-        float ds = S * (dk.isDuckling ? 0.65f : 1.0f);
-        float bob = sinf(dk.bobPhase) * 0.7f * ds;
-        float dy = dk.y + bob;
-        uint16_t bodyC = lerp565(rgb565(132, 108, 86), rgb565(46, 40, 38), nightBlend * 0.72f);
-        uint16_t headC = (i == 0) ? lerp565(rgb565(28, 104, 68), rgb565(12, 42, 32), nightBlend * 0.72f) : bodyC;
-        uint16_t beakC = lerp565(rgb565(242, 178, 38), rgb565(112, 82, 24), nightBlend * 0.72f);
-        // Subtle water wake ripple
-        drawLineBlend(fb, W, H, dk.x - dk.dir * 12.0f * ds, dy + 1.5f * ds, dk.x + dk.dir * 6.0f * ds, dy + 1.5f * ds, sheenCol, 0.48f, 1.0f);
-        if (dk.dipProgress > 0.15f && dk.dipProgress < 0.85f) {
-            // Cute duck tail sticking up while dipping head underwater!
-            fillEllipseRot(fb, W, H, dk.x, dy - 2.0f * ds, 4.4f * ds, 3.6f * ds, dk.dir * 0.6f, bodyC, 0.96f);
-        } else {
-            fillEllipseRot(fb, W, H, dk.x, dy - 1.8f * ds, 6.2f * ds, 3.0f * ds, 0.0f, bodyC, 0.96f);
-            fillCircleBlend(fb, W, H, dk.x + dk.dir * 5.0f * ds, dy - 5.2f * ds, 2.4f * ds, headC, 0.98f);
-            drawLineBlend(fb, W, H, dk.x + dk.dir * 6.8f * ds, dy - 5.0f * ds, dk.x + dk.dir * 9.6f * ds, dy - 4.4f * ds, beakC, 0.98f, fmaxf(1.2f, 1.6f * ds));
-        }
-        // Startled "!" icon when Child playfully tossed a pebble nearby!
-        if (dk.scareTimer > 8.2f) {
-            float ex = dk.x, ey = dy - 13.0f * ds;
-            drawLineBlend(fb, W, H, ex, ey - 3.2f * S, ex, ey, rgb565(255, 110, 92), 0.98f, fmaxf(1.3f, 1.7f * S));
-            fillCircleBlend(fb, W, H, ex, ey + 2.0f * S, fmaxf(0.9f, 1.1f * S), rgb565(255, 110, 92), 0.98f);
-        }
+        if (pond.ducks[i].y >= pond.centerRockY + 2.0f * S) drawSingleDuck(i);
     }
 
     // 7. Gentle pond bank grass/reeds along front edge so pond is grounded naturally!
