@@ -3647,16 +3647,39 @@ void NatureScene::drawSingleCar(uint16_t* fb, bool isNight, bool isVisitorCar) {
         uint16_t rearCol = braking ? rgb565(255, 36, 36) : (tailLightsOn ? rgb565(238, 44, 44) : rgb565(132, 34, 34));
         fillCircleBlend(fb, W, H, rearX, y0 - 8.5f * cs, (braking ? 2.4f : 1.9f) * cs, rearCol, 0.98f);
         if (headLightsOn) {
-            // Visible forward headlight beam cone at night / dusk / rain!
-            float beamLen = 28.0f * cs;
-            float bx[3] = { frontX, frontX + dir * beamLen, frontX + dir * beamLen };
-            float by[3] = { y0 - 8.5f * cs, y0 - 14.0f * cs, y0 - 1.5f * cs };
-            fillPolygonBlend(fb, W, H, bx, by, 3, rgb565(255, 244, 174), isNight ? 0.26f : 0.16f);
-            fillGlowAdd(fb, W, H, frontX + dir * 10.0f * cs, y0 - 7.5f * cs, 16.0f * cs, 255, 238, 164, isNight ? 0.42f : 0.24f);
+            // Realistic volumetric additive low-beam headlights angled gently downward onto the road ahead (ZERO hard triangle cut-off!)
+            float str = isNight ? 1.0f : (0.45f + 0.55f * nightBlend);
+            float lampY = y0 - 8.5f * cs;
+            // 1. Crisp lens core halo right at the headlight housing
+            fillGlowAdd(fb, W, H, frontX + dir * 1.2f * cs, lampY, 6.2f * cs, 255, 252, 224, 0.55f * str);
+            // 2. Smoothly fading atmospheric low-beam air scatter (multi-step inverse-distance additive falloff -> ZERO hard edge!)
+            for (int st = 0; st < 7; ++st) {
+                float u = (float)st / 6.0f; // 0 (at lamp) .. 1 (far fade-out)
+                float dist = (4.5f + u * 44.0f) * cs;
+                float gx = frontX + dir * dist;
+                float gy = lampY + u * 7.8f * cs; // Real low-beam aims gently downward toward the road!
+                float rad = (4.5f + u * 11.5f) * cs;
+                float falloff = (1.0f - u) * (1.0f - u);
+                fillGlowAdd(fb, W, H, gx, gy, rad, 255, 246, 206, 0.17f * falloff * str);
+            }
+            // 3. Soft realistic illuminated light pool cast across the ground/meadow ahead of the front wheels!
+            for (int gp = 0; gp < 4; ++gp) {
+                float u = (float)gp / 3.0f;
+                float px = frontX + dir * (14.0f + u * 34.0f) * cs;
+                float py = cy + 0.6f * cs;
+                float prx = (12.0f + u * 14.0f) * cs;
+                float pry = (2.6f + u * 2.2f) * cs;
+                float ga = (1.0f - u * 0.72f) * 0.14f * str;
+                fillEllipseRot(fb, W, H, px, py, prx, pry, 0.0f, rgb565(255, 244, 198), ga);
+            }
         }
         if (tailLightsOn || braking) {
-            fillGlowAdd(fb, W, H, rearX - dir * 3.0f * cs, y0 - 8.5f * cs,
-                        (braking ? 11.5f : 7.5f) * cs, 255, 38, 38, braking ? 0.65f : 0.38f);
+            float rStr = braking ? 1.0f : (isNight ? 0.65f : 0.42f);
+            fillGlowAdd(fb, W, H, rearX - dir * 1.5f * cs, y0 - 8.5f * cs,
+                        (braking ? 9.5f : 6.0f) * cs, 255, 42, 42, 0.55f * rStr);
+            // Subtle warm red glow reflected on the ground directly behind the rear bumper!
+            fillEllipseRot(fb, W, H, rearX - dir * 6.5f * cs, cy + 0.6f * cs,
+                           (braking ? 11.0f : 7.5f) * cs, 2.2f * cs, 0.0f, rgb565(224, 38, 38), 0.15f * rStr);
         }
 
         // 8. Two wheels with visible front-wheel steering cut (Ackermann angle during turns!)
