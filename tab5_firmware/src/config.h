@@ -138,7 +138,7 @@ struct AppSettings {
     // Real-time current-location weather settings
     bool realWeatherEnabled = true;
     bool useAutoLocation = true;    // true = IP auto-detect current location, false = selected city coords
-    uint16_t weatherIntervalMin = 60; // 30, 60, 180
+    uint16_t weatherIntervalMin = 15; // 15, 30, 60
     float cachedLat = 35.6812f;
     float cachedLon = 139.7671f;
     String cachedLocName = "";
@@ -171,8 +171,8 @@ struct AppSettings {
         if (ntpIntervalHours != 6 && ntpIntervalHours != 12 && ntpIntervalHours != 24) ntpIntervalHours = 12;
         realWeatherEnabled = prefs.getBool("rw_en", true);
         useAutoLocation    = prefs.getBool("rw_loc", true);
-        weatherIntervalMin = prefs.getUShort("rw_int", 60);
-        if (weatherIntervalMin != 30 && weatherIntervalMin != 60 && weatherIntervalMin != 180) weatherIntervalMin = 60;
+        weatherIntervalMin = prefs.getUShort("rw_int2", 15);
+        if (weatherIntervalMin != 15 && weatherIntervalMin != 30 && weatherIntervalMin != 60) weatherIntervalMin = 15;
         cachedLat          = prefs.getFloat("rw_lat", 35.6812f);
         cachedLon          = prefs.getFloat("rw_lon", 139.7671f);
         cachedLocName      = prefs.getString("rw_city", "");
@@ -206,7 +206,7 @@ struct AppSettings {
         prefs.putUChar("ntpi", ntpIntervalHours);
         prefs.putBool("rw_en", realWeatherEnabled);
         prefs.putBool("rw_loc", useAutoLocation);
-        prefs.putUShort("rw_int", weatherIntervalMin);
+        prefs.putUShort("rw_int2", weatherIntervalMin);
         prefs.putFloat("rw_lat", cachedLat);
         prefs.putFloat("rw_lon", cachedLon);
         prefs.putString("rw_city", cachedLocName);

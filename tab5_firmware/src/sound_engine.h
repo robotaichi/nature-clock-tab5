@@ -44,7 +44,12 @@ enum SoundEffectId : uint8_t {
     SFX_PUDDLE_SPLASH,
     SFX_ANIMAL_STARTLE,
     SFX_PIGEON_COO,
-    SFX_DOOR_KNOCK
+    SFX_DOOR_KNOCK,
+    SFX_FROG_CROAK,
+    SFX_WIND_CHIME,
+    SFX_BOBBER_PLOP,
+    SFX_CAR_DOOR,
+    SFX_FRISBEE_THROW
 };
 
 struct AmbientAudioState {
@@ -56,8 +61,12 @@ struct AmbientAudioState {
     bool umbrellaActive = false;    // Resident outside holding umbrella in wet weather
     float airplaneIntensity = 0.0f; // 0.0 .. 1.0 based on airplane proximity to center
     float airplaneDoppler = 0.0f;   // -1.0 (receding) .. +1.0 (approaching)
+    float helicopterIntensity = 0.0f;// 0.0 .. 1.0 based on helicopter proximity ("バタバタバタ…")
+    float helicopterDoppler = 0.0f;  // -1.0 (receding) .. +1.0 (approaching)
     float ufoBeamIntensity = 0.0f;  // 0.0 .. 1.0 active UFO yellow tractor beam ("ういーん")
     float ufoBeamPitch = 1.0f;      // 1.0 normal, >1.0 pulling human up!
+    float carEngineIntensity = 0.0f;// 0.0 .. 1.0 gentle approaching/departing car engine
+    bool hasFurinChime = false;     // Summer porch wind chime swaying
     bool hasFireflies = false;
     bool hasSummerCicada = false;
     bool hasNightCrickets = false;
@@ -158,12 +167,18 @@ private:
     // Smoothed continuous gains
     float smWind = 0.0f, smRain = 0.0f, smDrizzle = 0.0f, smStorm = 0.0f;
     float smUmbRain = 0.0f, smInsect = 0.0f, smPlane = 0.0f, smUfoBeam = 0.0f, smMaster = 0.0f;
+    float smStream = 0.0f, smCar = 0.0f, smHeli = 0.0f;
+    float streamLp = 0.0f, streamBp = 0.0f, streamBubEnv = 0.0f, streamBubPhase = 0.0f, streamBubFreq = 720.0f;
+    float carLp = 0.0f, carPhase = 0.0f;
+    float heliRotorPhase = 0.0f, heliTurbPhase = 0.0f, heliLp = 0.0f, heliBp = 0.0f;
     float lfoPhase = 0.0f;
     float insectPhase1 = 0.0f, insectPhase2 = 0.0f, insectEnvPhase = 0.0f;
-    float autoCallTimerOwl = 38.0f;
+    float autoCallTimerOwl = 16.0f;
     float autoCallTimerHigurashi = 4.0f;
-    float autoCallTimerBird = 9.0f;
+    float autoCallTimerBird = 11.0f;
     float autoCallTimerInsect = 2.5f;
+    float autoCallTimerFrog = 5.0f;
+    float autoCallTimerChime = 9.0f;
     float planeTurbineLp = 0.0f;
     float planeTurbineBp = 0.0f;
 

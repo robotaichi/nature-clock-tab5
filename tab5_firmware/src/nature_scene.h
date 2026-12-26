@@ -16,7 +16,8 @@ enum AnimalType : uint8_t {
     ANIMAL_CHICK = 8,
     ANIMAL_BEAR = 9,
     ANIMAL_SQUIRREL = 10,
-    ANIMAL_TYPE_COUNT = 11
+    ANIMAL_RABBIT = 11,
+    ANIMAL_TYPE_COUNT = 12
 };
 enum CatColor   : uint8_t { CAT_WHITE = 0, CAT_BLACK = 1, CAT_CALICO = 2 };
 
@@ -37,7 +38,16 @@ enum ResidentAction : uint8_t {
     RES_ACT_ROPE_TURN_L, RES_ACT_ROPE_TURN_R, RES_ACT_ROPE_JUMP,
     RES_ACT_TAG_PLAY, RES_ACT_BUILD_SNOWMAN, RES_ACT_UFO_WATCH,
     RES_ACT_WATCH_FIREWORKS, RES_ACT_RADIO_TAISO,
-    RES_ACT_PUDDLE_SPLASH, RES_ACT_VALENTINE, RES_ACT_HANAMI
+    RES_ACT_PUDDLE_SPLASH, RES_ACT_VALENTINE, RES_ACT_HANAMI,
+    RES_ACT_OTSUKIMI, RES_ACT_FISHING, RES_ACT_DOG_WALK, RES_ACT_FRISBEE, RES_ACT_DECOR_TASK
+};
+
+enum HouseDecorType : uint8_t {
+    DECOR_NONE = 0,
+    DECOR_SUMMER_FURIN,
+    DECOR_HALLOWEEN,
+    DECOR_CHRISTMAS,
+    DECOR_NEWYEAR_KADOMATSU
 };
 
 enum BirdSpecies : uint8_t {
@@ -132,10 +142,21 @@ struct PuddleEnt {
 struct ShootingStarEnt {
     float x, y, len, speed, angle;
     bool alive = true;
+    uint8_t colorIdx = 0; // 0:white, 1:warm gold, 2:cyan-ice, 3:rose-gold
+    float thickness = 2.2f;
 };
 
 struct MeteorShowerEnt {
     float duration, spawnTimer;
+    bool alive = true;
+    float radiantAngle = 0.58f; // Shared parallel meteor-shower radiant angle!
+};
+
+struct HelicopterEnt {
+    float x, y, speed, rotorPhase, blinkPhase;
+    int8_t direction;
+    uint8_t colorIdx; // 0:rescue red-white, 1:sky blue-white, 2:forest green
+    bool isNightHeli;
     bool alive = true;
 };
 
@@ -189,13 +210,14 @@ struct GroundAnimalEnt {
     float targetY = 0.0f;    // 2.5D depth wandering target Y!
     float vy = 0.0f;
     float depthTimer = 2.0f;
-    float fleeTimer = 0.0f;  // >0: startled by human -> runs away quickly!
+    float fleeTimer = 0.0f;  // >0: startled by human or predator -> runs away quickly!
     float petTimer = 0.0f;   // >0: being petted ("なでなで") happily by a human!
+    float tussleTimer = 0.0f;// >0: brief wildlife scuffle/warning spark!
     float startleIconTimer = 0.0f;
     bool isShy = false;      // Shy wildlife flees from humans; friendly animals enjoy petting!
     float walkBlend = 1.0f;  // Smooth 0=standing .. 1=walking so legs plant naturally!
     float tailPhase = 0.0f;
-    uint8_t actionState;     // 0: walk, 1: stop, 2: turn, 3: nuzzle/play, 4: flee, 5: being petted!
+    uint8_t actionState;     // 0: walk, 1: stop, 2: turn, 3: nuzzle/play, 4: flee, 5: being petted, 6: chase/tussle!
     float actionTimer;
     bool alive = true;
 };
@@ -465,6 +487,145 @@ struct GrassBlade {
     float staticLean;
 };
 
+// Left-meadow Pond / Brook & Aquatic Life (Ducks, Koi, Turtle, Rain Frogs & Snails!)
+struct DuckEnt {
+    float x = 0, y = 0, vx = 0, targetX = 0;
+    float bobPhase = 0, dipTimer = 0, dipProgress = 0;
+    int8_t dir = 1;
+    bool isDuckling = false;
+};
+
+struct KoiEnt {
+    float x = 0, y = 0, vx = 0, vy = 0, swimPhase = 0, scale = 1.0f;
+    uint8_t colorIdx = 0; // 0:Kohaku red-white, 1:Gold Yamabuki, 2:Sanke tricolor, 3:Orange-black
+};
+
+struct TurtleEnt {
+    bool visible = false;
+    uint8_t state = 0; // 0:hidden underwater, 1:climbing rock, 2:sun-basking on rock, 3:swimming across pond
+    float x = 0, y = 0, targetX = 0, timer = 18.0f, animT = 0;
+    int8_t dir = 1;
+};
+
+struct RainCritterEnt {
+    bool alive = false;
+    bool isSnail = false; // false=Frog, true=Snail
+    float x = 0, y = 0, baseY = 0, vx = 0, hopPhase = 0, hopTimer = 0, life = 0, maxLife = 35.0f;
+    int8_t dir = 1;
+    uint8_t colorIdx = 0;
+};
+
+struct PondState {
+    float cx = 0, cy = 0, rx = 0, ry = 0;
+    float rockX = 0, rockY = 0;
+    float ripplePhase = 0;
+    DuckEnt ducks[3];
+    int duckCount = 2;
+    KoiEnt kois[4];
+    TurtleEnt turtle;
+    RainCritterEnt critters[5];
+    float critterSpawnTimer = 4.0f;
+};
+
+// Realistic multi-stage Pond Fishing Event!
+struct FishingState {
+    bool active = false;
+    // 0:walking to pond, 1:baiting hook, 2:casting, 3:waiting, 4:bite! bobber plunges,
+    // 5:reeling fish, 6:celebrating catch, 7:unhooking into bucket, 8:no-bite shrug, 9:packing & walking home
+    uint8_t stage = 0;
+    float timer = 0.0f;
+    float bobberX = 0, bobberY = 0, bobberSubmerge = 0;
+    float rippleT = 0.0f;
+    float fishX = 0, fishY = 0, fishWiggle = 0;
+    float bucketX = 0, bucketY = 0;
+    bool lineInWater = false;
+    bool willBite = false;
+    bool fishOnHook = false;
+    uint8_t fishInBucket = 0;
+    uint8_t castsLeft = 2;
+    uint8_t caughtColorIdx = 0;
+};
+
+// Seasonal House Decorations (Furin, Halloween Pumpkins, Christmas Lights+Tree, New Year Kadomatsu) + Setup/Teardown Anim!
+struct HouseDecorState {
+    HouseDecorType activeDecor = DECOR_NONE;
+    HouseDecorType targetDecor = DECOR_NONE;
+    HouseDecorType debugDecor  = DECOR_NONE; // DECOR_NONE = auto from calendar/season
+    float progress = 0.0f;     // 0.0..1.0 animated placement/removal progress!
+    uint8_t animState = 0;     // 0:idle, 1:setting up, 2:tearing down
+    float animTimer = 0.0f;
+    float twinklePhase = 0.0f;
+};
+
+// Autumn Full-Moon Viewing (お月見) with Dango & Susuki!
+struct OtsukimiState {
+    bool active = false;
+    bool debugForce = false;
+    float timer = 0.0f;
+    float dangoCount = 6.0f;
+    float matX = 0, matY = 0;
+};
+
+// Family Pets: Guard/Playful Pet Dog (with Doghouse, Walks & Frisbee!) & Indoor/Outdoor Pet Cat (with bell collar!)
+struct PetDogState {
+    float homeX = 0, homeY = 0;
+    float x = 0, y = 0, vx = 0, targetX = 0, targetY = 0;
+    float faceDir = -1.0f, walkBlend = 0.0f, animTime = 0.0f, tailPhase = 0.0f;
+    // 0:resting inside doghouse, 1:sitting/guarding by doghouse, 2:yard patrol,
+    // 3:barking/chasing wild intruder, 4:playing friendly with pet cat/friendly animal,
+    // 5:on leash walk with family, 6:frisbee play!
+    uint8_t state = 1;
+    float stateTimer = 8.0f;
+    float barkTimer = 0.0f;
+    float barkIconTimer = 0.0f;
+    float heartTimer = 0.0f;
+    int targetAnimalIdx = -1;
+    // Frisbee game sub-state
+    bool frisbeeActive = false;
+    uint8_t frisPhase = 0; // 0:ready, 1:in flight, 2:dog leaps/catches, 3:dog returns frisbee to human
+    float frisX = 0, frisY = 0, frisVx = 0, frisVy = 0, frisSpin = 0, frisGroundY = 0;
+    float dogJumpY = 0.0f;
+    uint8_t frisThrowsLeft = 0;
+};
+
+struct PetCatState {
+    bool indoors = true;
+    int8_t indoorRoom = 1; // 1:1F L windowsill, 2:1F R windowsill
+    float x = 0, y = 0, vx = 0, targetX = 0, targetY = 0;
+    float faceDir = 1.0f, walkBlend = 0.0f, animTime = 0.0f, tailPhase = 0.0f;
+    // 0:indoors napping on sunny windowsill, 1:exiting house, 2:yard stroll,
+    // 3:napping in yard, 4:affectionately greeting pet dog, 5:sparring/warning stray wild cat, 6:returning into house
+    uint8_t state = 0;
+    float stateTimer = 18.0f;
+    float heartTimer = 0.0f;
+    float hissTimer = 0.0f;
+};
+
+// Realistic Long-Duration Car Events (Visitors coming to chat for real hours, OR 3-person Family Road Trip!)
+struct CarEventState {
+    // 0:idle (family car parked neatly near house), 1:visitor driving in & entering,
+    // 2:visitor inside chatting with family (1.5-3 real hours!), 3:visitor leaving & driving away,
+    // 4:family boarding car & driving away, 5:family away on trip (2-5 real hours!), 6:family driving back & entering
+    uint8_t mode = 0;
+    uint8_t subPhase = 0;
+    float carX = 0, carY = 0, parkX = 0;
+    float carSpeed = 0.0f;
+    int8_t carDir = 1;
+    uint8_t carColorIdx = 0; // Visitor car color (family car is warm cream-teal)
+    bool familyCarParked = true;
+    float stayHoursTimer = 0.0f; // Real-time seconds remaining for realistic multi-hour stay/trip!
+    float subTimer = 0.0f;
+    float eventCooldown = 900.0f;
+    // Animated visitors walking between parked car and front door
+    bool visitorVisible[2] = { false, false };
+    float visitorX[2] = { 0, 0 };
+    float visitorWalk[2] = { 0, 0 };
+    bool visitorFacingLeft[2] = { false, false };
+    uint8_t visitorCount = 1;
+    bool visitorInside = false;
+    float engineAudioLevel = 0.0f;
+};
+
 class NatureScene {
 public:
     void init(int w, int h);
@@ -507,6 +668,7 @@ public:
     void spawnCircleSkywriting();
     void spawnAirplane();
     void spawnNightAirplane();
+    void spawnHelicopter();
     void spawnShootingStar();
     void spawnAurora();
     void spawnFireflies(int count);
@@ -531,6 +693,16 @@ public:
     void spawnBalconyVisit();
     void triggerBalconyLaundry();
     void toggleCurtainsDebug();
+    void triggerPondFishing();
+    void triggerOtsukimi();
+    void triggerDogWalk();
+    void triggerDogFrisbee();
+    void triggerPetCatToggle();
+    void triggerVisitorCar();
+    void triggerFamilyCarTrip();
+    void triggerDecorDebug(HouseDecorType dec);
+    void spawnRainCritters(bool forceNow = true);
+    void spawnPondTurtle();
     bool isDoorHit1280(int tx, int ty) const;
     bool handleDoorKnockTap();
     void clearAllEvents();
@@ -623,6 +795,7 @@ private:
     std::vector<CloudEnt> clouds;
     std::vector<ContrailEnt> contrails;
     std::vector<AirplaneEnt> airplanes;
+    std::vector<HelicopterEnt> helicopters;
     std::vector<CircleSkywritingEnt> skywritings;
     std::vector<BirdEnt> birds;
     std::vector<ShootingStarEnt> shootingStars;
@@ -640,6 +813,13 @@ private:
     UfoEventState ufo;
     SnowmanState snowman;
     SantaEventState santa;
+    PondState pond;
+    FishingState fishing;
+    HouseDecorState houseDecor;
+    OtsukimiState otsukimi;
+    PetDogState petDog;
+    PetCatState petCat;
+    CarEventState carEvent;
     uint32_t nextAnimalId = 1;
     float snowPatSfxTimer = 0.0f;
 
@@ -655,6 +835,8 @@ private:
     bool isSevereWeather() const {
         return weather == WEATHER_THUNDERSTORM || weather == WEATHER_TYPHOON;
     }
+    bool canFormRealRainbow(bool justClearedRain) const;
+    void spawnShowerMeteor(float radiantAngle);
 
     void precomputeTerrain();
     void checkRandomEvents();
@@ -664,6 +846,10 @@ private:
     void updateSantaEvent(float dt);
     void updateSeasonalParticles(float dt);
     void updateWildlifeAndSpecials(float dt, bool isNight);
+    void initCountrysideLife();
+    void updateCountrysideLife(float dt, bool isNight);
+    void updateWildlifeInteractions(float dt);
+    bool isFamilyAwayByCar() const { return carEvent.mode == 5; }
     void spawnRandomResidents();
     void playAnimalVoice(AnimalType type, float gain = 0.72f);
     AnimalType pickSeasonalAnimal(bool isNight) const;
@@ -680,6 +866,12 @@ private:
     void drawFireworks(uint16_t* fb);
     void drawTerrain(uint16_t* fb);
     void drawPuddles(uint16_t* fb);
+    void drawPondAndStream(uint16_t* fb, bool isNight);
+    void drawSeasonalMeadowFlora(uint16_t* fb, bool isNight);
+    void drawDoghouseAndPets(uint16_t* fb, bool isNight);
+    void drawHouseDecorations(uint16_t* fb, bool isNight);
+    void drawFishingAndOtsukimiProps(uint16_t* fb, bool isNight);
+    void drawCarAndVisitors(uint16_t* fb, bool isNight);
     void drawSeasonalFestivalDecor(uint16_t* fb, bool isNight);
     void drawFogLayers(uint16_t* fb, bool foregroundPass);
     void drawHouse(uint16_t* fb, bool isNight);
@@ -689,6 +881,7 @@ private:
     void drawSantaEvent(uint16_t* fb);
     void drawForegroundGrass(uint16_t* fb);
     void drawPlaneSprite(uint16_t* fb, float x, float y, float angle, bool flipX, bool isNightPlane);
+    void drawHelicopter(uint16_t* fb, const HelicopterEnt& h);
     void drawCloud(uint16_t* fb, const CloudEnt& c);
     void drawBird(uint16_t* fb, const BirdEnt& b);
     void drawOwl(uint16_t* fb);

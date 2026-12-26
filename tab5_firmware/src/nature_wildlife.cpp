@@ -35,17 +35,17 @@ AnimalType NatureScene::pickSeasonalAnimal(bool isNight) const {
     }
     // Daytime seasonal pool
     if (activeSeason == SEASON_WINTER) {
-        // Bears hibernate in winter; foxes, cats, dogs, sheep, goats, horses & squirrels visit!
-        static const AnimalType WIN_POOL[7] = {
-            ANIMAL_FOX, ANIMAL_CAT, ANIMAL_DOG, ANIMAL_SHEEP, ANIMAL_GOAT, ANIMAL_HORSE, ANIMAL_SQUIRREL
+        // Bears hibernate in winter; foxes, rabbits, cats, dogs, sheep, goats, horses & squirrels visit!
+        static const AnimalType WIN_POOL[8] = {
+            ANIMAL_FOX, ANIMAL_RABBIT, ANIMAL_CAT, ANIMAL_DOG, ANIMAL_SHEEP, ANIMAL_GOAT, ANIMAL_HORSE, ANIMAL_SQUIRREL
         };
-        return WIN_POOL[esp_random() % 7];
+        return WIN_POOL[esp_random() % 8];
     }
-    static const AnimalType DAY_POOL[10] = {
+    static const AnimalType DAY_POOL[11] = {
         ANIMAL_CAT, ANIMAL_TANUKI, ANIMAL_FOX, ANIMAL_DOG, ANIMAL_SHEEP,
-        ANIMAL_GOAT, ANIMAL_HORSE, ANIMAL_CHICKEN, ANIMAL_BEAR, ANIMAL_SQUIRREL
+        ANIMAL_GOAT, ANIMAL_HORSE, ANIMAL_CHICKEN, ANIMAL_BEAR, ANIMAL_SQUIRREL, ANIMAL_RABBIT
     };
-    return DAY_POOL[esp_random() % 10];
+    return DAY_POOL[esp_random() % 11];
 }
 
 static float baseScaleForAnimal(AnimalType t) {
@@ -61,6 +61,7 @@ static float baseScaleForAnimal(AnimalType t) {
         case ANIMAL_CHICK:    return 0.62f;
         case ANIMAL_BEAR:     return 1.92f;
         case ANIMAL_SQUIRREL: return 0.92f;
+        case ANIMAL_RABBIT:   return 0.96f;
         default:              return 1.25f;
     }
 }
@@ -95,9 +96,9 @@ void NatureScene::spawnGroundAnimal(int typeOverride) {
     float depthFrac = constrain((a.y - H * 0.68f) / fmaxf(1.0f, H * 0.20f), 0.0f, 1.0f);
     a.scale = a.baseScale * (0.78f + 0.38f * depthFrac) * S;
     a.isShy = (at == ANIMAL_FOX || at == ANIMAL_TANUKI || at == ANIMAL_SQUIRREL || at == ANIMAL_BEAR ||
-               at == ANIMAL_CHICKEN || at == ANIMAL_CHICK || (at == ANIMAL_CAT && frand() < 0.35f));
+               at == ANIMAL_CHICKEN || at == ANIMAL_CHICK || at == ANIMAL_RABBIT || (at == ANIMAL_CAT && frand() < 0.35f));
     a.baseSpeed = ((at == ANIMAL_HORSE) ? frand(52.0f, 74.0f)
-                 : ((at == ANIMAL_SQUIRREL) ? frand(48.0f, 68.0f)
+                 : ((at == ANIMAL_SQUIRREL || at == ANIMAL_RABBIT) ? frand(44.0f, 64.0f)
                  : ((at == ANIMAL_BEAR) ? frand(24.0f, 36.0f) : frand(30.0f, 50.0f)))) * S;
     a.animTime = frand(0, 6.28f);
     a.walkBlend = 1.0f;
@@ -282,9 +283,9 @@ void NatureScene::spawnOwl(int modeOverride) {
         owl.vy = 0.0f;
         owl.maxLife = 24.0f;
     } else {
-        // Perched cozily on an outer bough of the big tree!
-        owl.x = W * 0.91f - 26.0f * S;
-        owl.y = H * 0.60f - 34.0f * S;
+        // Perched cozily on an outer bough of the enlarged big tree!
+        owl.x = W * 0.90f - 34.0f * S;
+        owl.y = H * 0.56f - 44.0f * S;
         owl.vx = 0.0f;
         owl.vy = 0.0f;
         owl.maxLife = frand(18.0f, 30.0f);
@@ -355,17 +356,17 @@ void NatureScene::spawnInsect(int typeOverride) {
             break;
         case INSECT_BEETLE:
         case INSECT_STAG:
-            // Perched on the big tree trunk (occasionally flies briefly!)
-            ins.x = W * 0.91f + frand(-7.0f, 7.0f) * S;
-            ins.y = H * 0.60f + frand(-4.0f, 18.0f) * S;
+            // Perched clearly on the enlarged right-side tree trunk!
+            ins.x = W * 0.90f + frand(-8.5f, 8.5f) * S;
+            ins.y = H * 0.56f + frand(-4.0f, 24.0f) * S;
             ins.baseY = ins.y;
             ins.vx = 0.0f;
-            ins.vy = frand(-4.0f, 4.0f) * S;
+            ins.vy = frand(-4.5f, 4.5f) * S;
             ins.state = 1; // crawling on tree trunk!
             break;
         case INSECT_CICADA:
-            ins.x = W * 0.91f + frand(-6.0f, 6.0f) * S;
-            ins.y = H * 0.60f + frand(-10.0f, 12.0f) * S;
+            ins.x = W * 0.90f + frand(-8.0f, 8.0f) * S;
+            ins.y = H * 0.56f + frand(-10.0f, 16.0f) * S;
             ins.baseY = ins.y;
             ins.state = 1;
             if (sound) {
@@ -562,9 +563,9 @@ void NatureScene::updateWildlifeAndSpecials(float dt, bool isNight) {
                 break;
             case INSECT_BEETLE:
             case INSECT_STAG:
-                // Slowly crawl up and down the tree trunk!
+                // Slowly crawl up and down the enlarged tree trunk!
                 ins.y += ins.vy * dt;
-                if (ins.y < H * 0.54f || ins.y > H * 0.68f) ins.vy = -ins.vy;
+                if (ins.y < H * 0.48f || ins.y > H * 0.69f) ins.vy = -ins.vy;
                 break;
             case INSECT_CICADA:
                 // Vibrates on tree trunk; sometimes buzzes away near end of life!
@@ -713,17 +714,19 @@ void NatureScene::updateWildlifeAndSpecials(float dt, bool isNight) {
                 }
             }
         } else {
-            // Stage 4: Finished handmade snowman stays persistently and gradually melts when warm!
+            // Stage 4: Finished handmade snowman persists realistically for MANY REAL HOURS and melts slowly when warm!
             float tempC = getEffectiveTempC();
             if (weather == WEATHER_SNOW && snowLevel > 0.3f) {
-                snowman.meltProgress = fmaxf(0.0f, snowman.meltProgress - dt * 0.002f);
+                snowman.meltProgress = fmaxf(0.0f, snowman.meltProgress - dt * 0.0004f);
             } else if (tempC > 2.5f || activeSeason != SEASON_WINTER) {
-                float meltRate = constrain((tempC - 1.5f) * 0.00045f, 0.0005f, 0.012f);
-                if (weather == WEATHER_RAIN || weather == WEATHER_DRIZZLE) meltRate *= 1.8f;
+                // Realistic multi-hour melt (3-10 real hours depending on warmth/rain!)
+                float meltRate = constrain((tempC - 1.5f) * 0.000018f, 0.000025f, 0.00014f);
+                if (weather == WEATHER_RAIN || weather == WEATHER_DRIZZLE) meltRate *= 1.85f;
                 snowman.meltProgress += dt * meltRate;
                 if (snowman.meltProgress >= 1.0f) snowman.active = false;
             } else {
-                snowman.meltProgress += dt * 0.00025f;
+                // Below 2.5C stays nearly frozen (takes >24 real hours to sublimate!)
+                snowman.meltProgress += dt * 0.000006f;
                 if (snowman.meltProgress >= 1.0f) snowman.active = false;
             }
         }
@@ -882,7 +885,7 @@ void NatureScene::drawNewGroundAnimal(uint16_t* fb, const GroundAnimalEnt& a) {
     bool isNuzzling = (a.actionState == 3 && a.nuzzleTimer > 0.0f);
     float nuzzleRub = isNuzzling ? sinf(a.tailPhase * 2.2f) * 1.8f * s : 0.0f;
 
-    float bounce = fabsf(sinf(a.animTime)) * ((a.type == ANIMAL_SQUIRREL || a.type == ANIMAL_CHICK) ? 3.2f : 1.8f) * s * wb;
+    float bounce = fabsf(sinf(a.animTime)) * ((a.type == ANIMAL_RABBIT) ? 4.8f : ((a.type == ANIMAL_SQUIRREL || a.type == ANIMAL_CHICK) ? 3.2f : 1.8f)) * s * wb;
     float ox = a.x;
     float groundY = a.y;
     float bodyY = groundY - bounce;
@@ -1112,7 +1115,119 @@ void NatureScene::drawNewGroundAnimal(uint16_t* fb, const GroundAnimalEnt& a) {
             fillCircleBlend(fb, W, H, tx(9.5f * s + nuzzleRub), ty(-14.2f * s), fmaxf(0.9f, 1.05f * s), rgb565(22, 18, 18), 1.0f);
             break;
         }
+        case ANIMAL_RABBIT: {
+            // Adorable hopping Japanese meadow Rabbit (うさぎ — snow-white, warm cream, or soft brown!)
+            uint8_t rv = a.variant % 3;
+            uint16_t fur   = (rv == 0) ? rgb565(250, 248, 244) : ((rv == 1) ? rgb565(238, 218, 186) : rgb565(178, 138, 102));
+            uint16_t shade = (rv == 0) ? rgb565(214, 212, 216) : ((rv == 1) ? rgb565(198, 174, 142) : rgb565(136, 102, 72));
+            uint16_t earIn = rgb565(246, 174, 184);
+            uint16_t eyeC  = (rv == 0) ? rgb565(188, 48, 56) : rgb565(28, 22, 22);
+            // Fluffy cotton puff tail!
+            fillCircleBlend(fb, W, H, tx(-8.8f * s), ty(-8.8f * s), 3.4f * s, rgb565(252, 252, 252), 1.0f);
+            // Strong springy hind leg + dainty front paw
+            float hopKick = sinf(a.animTime) * 2.8f * s * wb;
+            drawLineBlend(fb, W, H, tx(-4.2f * s), ty(-5.8f * s), tx(-6.4f * s - hopKick), groundY, shade, 1.0f, fmaxf(1.5f, 2.3f * s));
+            drawLineBlend(fb, W, H, tx( 4.6f * s), ty(-5.5f * s), tx( 5.8f * s + hopKick * 0.7f), groundY, fur, 1.0f, fmaxf(1.3f, 1.8f * s));
+            // Plump rounded rabbit body
+            fillEllipseRot(fb, W, H, tx(0), ty(-8.4f * s), 8.2f * s, 5.6f * s, -0.14f * dir, fur, 1.0f);
+            // Long expressive rabbit ears (gently bouncing with hops!)
+            float earTilt = (-0.28f - 0.14f * wb) * dir;
+            fillEllipseRot(fb, W, H, tx(4.2f * s + nuzzleRub), ty(-20.5f * s), 2.0f * s, 6.4f * s, earTilt, shade, 1.0f);
+            fillEllipseRot(fb, W, H, tx(6.8f * s + nuzzleRub), ty(-21.2f * s), 2.1f * s, 6.8f * s, earTilt * 0.65f, fur, 1.0f);
+            fillEllipseRot(fb, W, H, tx(6.9f * s + nuzzleRub), ty(-21.0f * s), 1.0f * s, 4.6f * s, earTilt * 0.65f, earIn, 0.85f);
+            // Round cute head + twitching pink nose + bright eye
+            fillCircleBlend(fb, W, H, tx(7.5f * s + nuzzleRub), ty(-13.4f * s), 4.8f * s, fur, 1.0f);
+            fillCircleBlend(fb, W, H, tx(11.6f * s + nuzzleRub), ty(-12.8f * s), fmaxf(0.8f, 1.1f * s), rgb565(246, 152, 166), 0.98f);
+            fillCircleBlend(fb, W, H, tx(9.5f * s + nuzzleRub), ty(-14.2f * s), fmaxf(0.8f, 1.0f * s), eyeC, 1.0f);
+            break;
+        }
         default: break;
+    }
+
+    // Brief playful/territorial scuffle dust puff & sparks when two wild animals spar!
+    if (a.tussleTimer > 0.0f) {
+        float px = a.x + dir * 10.0f * s;
+        float py = a.y - 10.0f * s;
+        float pulse = 0.6f + 0.4f * sinf(a.tussleTimer * 24.0f);
+        fillCircleBlend(fb, W, H, px, py, 6.5f * s * pulse, rgb565(238, 230, 212), 0.55f);
+        drawLineBlend(fb, W, H, px - 5.0f * s, py - 4.0f * s, px + 5.0f * s, py + 4.0f * s, rgb565(255, 224, 92), 0.85f, 1.3f);
+        drawLineBlend(fb, W, H, px + 5.0f * s, py - 4.0f * s, px - 5.0f * s, py + 4.0f * s, rgb565(255, 224, 92), 0.85f, 1.3f);
+    }
+}
+
+// =========================================================================
+// REALISTIC WILDLIFE HOSTILITY & FRIENDSHIP AI (Predator/Prey, Rivals, Friends!)
+// =========================================================================
+void NatureScene::updateWildlifeInteractions(float dt) {
+    for (auto& a : animals) {
+        if (a.tussleTimer > 0.0f) a.tussleTimer = fmaxf(0.0f, a.tussleTimer - dt);
+    }
+    size_t n = animals.size();
+    if (n < 2) return;
+
+    for (size_t i = 0; i < n; ++i) {
+        auto& a = animals[i];
+        if (!a.alive || a.actionState == 4 || a.actionState == 5) continue;
+        for (size_t j = i + 1; j < n; ++j) {
+            auto& b = animals[j];
+            if (!b.alive || b.actionState == 4 || b.actionState == 5) continue;
+            float dx = b.x - a.x;
+            float dy = b.y - a.y;
+            if (fabsf(dx) > 48.0f * S || fabsf(dy) > 22.0f * S) continue;
+
+            // 1. Predator / Prey Fear (Bear scares smaller wildlife; Fox chases Rabbit/Chicken/Squirrel!)
+            auto scaresOther = [](AnimalType pred, AnimalType prey) -> bool {
+                if (pred == ANIMAL_BEAR && prey != ANIMAL_BEAR && prey != ANIMAL_HORSE) return true;
+                if (pred == ANIMAL_FOX && (prey == ANIMAL_RABBIT || prey == ANIMAL_CHICKEN || prey == ANIMAL_CHICK || prey == ANIMAL_SQUIRREL)) return true;
+                if (pred == ANIMAL_DOG && (prey == ANIMAL_RABBIT || prey == ANIMAL_SQUIRREL || prey == ANIMAL_CHICKEN || prey == ANIMAL_FOX || prey == ANIMAL_TANUKI)) return true;
+                return false;
+            };
+            if (scaresOther(a.type, b.type)) {
+                b.actionState = 4; b.fleeTimer = frand(2.6f, 4.2f);
+                b.startleIconTimer = 1.25f;
+                b.direction = (b.x >= a.x) ? 1 : -1;
+                if (a.type == ANIMAL_BEAR || a.type == ANIMAL_DOG) playAnimalVoice(a.type, 0.72f);
+                else if (sound) sound->triggerSfx(SFX_ANIMAL_STARTLE, 0.55f);
+                continue;
+            }
+            if (scaresOther(b.type, a.type)) {
+                a.actionState = 4; a.fleeTimer = frand(2.6f, 4.2f);
+                a.startleIconTimer = 1.25f;
+                a.direction = (a.x >= b.x) ? 1 : -1;
+                if (b.type == ANIMAL_BEAR || b.type == ANIMAL_DOG) playAnimalVoice(b.type, 0.72f);
+                else if (sound) sound->triggerSfx(SFX_ANIMAL_STARTLE, 0.55f);
+                continue;
+            }
+
+            // 2. Territorial Scuffle / Quarrel (Dog vs Cat, or rival wild Cats who aren't mates!)
+            bool rivals = ((a.type == ANIMAL_DOG && b.type == ANIMAL_CAT) ||
+                           (a.type == ANIMAL_CAT && b.type == ANIMAL_DOG) ||
+                           (a.type == ANIMAL_CAT && b.type == ANIMAL_CAT && a.mateId != b.entityId && a.followId != b.entityId && b.followId != a.entityId));
+            if (rivals && fabsf(dx) < 30.0f * S && a.tussleTimer <= 0.0f && b.tussleTimer <= 0.0f && a.nuzzleCooldown <= 0.0f) {
+                a.tussleTimer = 1.15f; b.tussleTimer = 1.15f;
+                a.nuzzleCooldown = 14.0f; b.nuzzleCooldown = 14.0f;
+                playAnimalVoice(a.type, 0.70f);
+                auto& loser = (a.type == ANIMAL_DOG) ? b : a;
+                loser.actionState = 4; loser.fleeTimer = 2.4f;
+                loser.startleIconTimer = 1.1f;
+                loser.direction = (loser.x >= ((&loser == &a) ? b.x : a.x)) ? 1 : -1;
+                continue;
+            }
+
+            // 3. Friendly Herbivore / Same-Species Greeting (Rabbits, Sheep + Goat, Horse + Sheep!)
+            bool friendly = ((a.type == ANIMAL_SHEEP && b.type == ANIMAL_GOAT) ||
+                             (a.type == ANIMAL_GOAT && b.type == ANIMAL_SHEEP) ||
+                             (a.type == ANIMAL_RABBIT && b.type == ANIMAL_RABBIT) ||
+                             (a.type == ANIMAL_HORSE && (b.type == ANIMAL_SHEEP || b.type == ANIMAL_GOAT)) ||
+                             (b.type == ANIMAL_HORSE && (a.type == ANIMAL_SHEEP || a.type == ANIMAL_GOAT)));
+            if (friendly && fabsf(dx) < 28.0f * S && a.nuzzleCooldown <= 0.0f && b.nuzzleCooldown <= 0.0f) {
+                a.actionState = 3; b.actionState = 3;
+                a.nuzzleTimer = 2.6f; b.nuzzleTimer = 2.6f;
+                a.nuzzleCooldown = 18.0f; b.nuzzleCooldown = 18.0f;
+                a.direction = (b.x >= a.x) ? 1 : -1;
+                b.direction = -a.direction;
+            }
+        }
     }
 }
 
@@ -1199,25 +1314,46 @@ void NatureScene::drawInsects(uint16_t* fb) {
                 fillCircleBlend(fb, W, H, ins.x - 1.4f * s, ins.y + 1.2f * s, 0.75f * s, blk, fade);
                 break;
             }
-            case INSECT_BEETLE: { // カブトムシ (glossy dark mahogany + iconic curved horn!)
-                uint16_t shell = rgb565(76, 36, 22), hi = rgb565(132, 74, 48);
-                fillEllipseRot(fb, W, H, ins.x, ins.y, 3.8f * s, 5.4f * s, 0, shell, fade);
-                fillCircleBlend(fb, W, H, ins.x - 1.0f * s, ins.y - 1.2f * s, 1.3f * s, hi, 0.55f * fade);
-                // Iconic Y-shaped rhinoceros beetle horn pointing up!
-                drawLineBlend(fb, W, H, ins.x, ins.y - 4.5f * s, ins.x, ins.y - 10.2f * s, shell, fade, fmaxf(1.4f, 1.8f * s));
-                drawLineBlend(fb, W, H, ins.x, ins.y - 9.6f * s, ins.x - 2.2f * s, ins.y - 11.4f * s, shell, fade, fmaxf(1.1f, 1.3f * s));
-                drawLineBlend(fb, W, H, ins.x, ins.y - 9.6f * s, ins.x + 2.2f * s, ins.y - 11.4f * s, shell, fade, fmaxf(1.1f, 1.3f * s));
+            case INSECT_BEETLE: { // カブトムシ (enlarged glossy dark mahogany + legs + iconic curved Y-horn!)
+                float bs = s * 1.58f;
+                uint16_t shell = rgb565(82, 38, 22), darkS = rgb565(48, 22, 14), hi = rgb565(156, 90, 58);
+                // Six tiny articulated legs gripping the bark
+                for (int lg = -1; lg <= 1; ++lg) {
+                    float ly = ins.y + lg * 2.4f * bs;
+                    drawLineBlend(fb, W, H, ins.x - 3.2f * bs, ly, ins.x - 6.0f * bs, ly + lg * 0.8f * bs, darkS, fade, fmaxf(1.0f, 1.1f * bs));
+                    drawLineBlend(fb, W, H, ins.x + 3.2f * bs, ly, ins.x + 6.0f * bs, ly + lg * 0.8f * bs, darkS, fade, fmaxf(1.0f, 1.1f * bs));
+                }
+                // Wing cases (elytra) + pronotum + glossy sheen
+                fillEllipseRot(fb, W, H, ins.x, ins.y + 1.2f * bs, 4.1f * bs, 5.2f * bs, 0, shell, fade);
+                fillEllipseRot(fb, W, H, ins.x, ins.y - 3.2f * bs, 3.2f * bs, 2.4f * bs, 0, darkS, fade);
+                fillCircleBlend(fb, W, H, ins.x - 1.2f * bs, ins.y - 0.2f * bs, 1.5f * bs, hi, 0.65f * fade);
+                drawLineBlend(fb, W, H, ins.x, ins.y - 1.2f * bs, ins.x, ins.y + 6.0f * bs, darkS, 0.7f * fade, fmaxf(1.0f, 0.9f * bs));
+                // Prominent iconic Y-shaped rhinoceros beetle horn!
+                drawLineBlend(fb, W, H, ins.x, ins.y - 4.4f * bs, ins.x, ins.y - 10.6f * bs, darkS, fade, fmaxf(1.6f, 2.0f * bs));
+                drawLineBlend(fb, W, H, ins.x, ins.y - 9.8f * bs, ins.x - 2.6f * bs, ins.y - 12.2f * bs, darkS, fade, fmaxf(1.3f, 1.5f * bs));
+                drawLineBlend(fb, W, H, ins.x, ins.y - 9.8f * bs, ins.x + 2.6f * bs, ins.y - 12.2f * bs, darkS, fade, fmaxf(1.3f, 1.5f * bs));
                 break;
             }
-            case INSECT_STAG: { // クワガタ (glossy obsidian black + twin curved pincers!)
-                uint16_t blk = rgb565(26, 24, 30), hi = rgb565(88, 92, 108);
-                fillEllipseRot(fb, W, H, ins.x, ins.y, 3.6f * s, 5.2f * s, 0, blk, fade);
-                fillCircleBlend(fb, W, H, ins.x - 1.0f * s, ins.y - 1.0f * s, 1.2f * s, hi, 0.5f * fade);
-                // Twin curved stag pincers!
-                drawLineBlend(fb, W, H, ins.x - 1.4f * s, ins.y - 4.6f * s, ins.x - 3.2f * s, ins.y - 8.6f * s, blk, fade, fmaxf(1.2f, 1.5f * s));
-                drawLineBlend(fb, W, H, ins.x - 3.2f * s, ins.y - 8.6f * s, ins.x - 1.2f * s, ins.y - 10.6f * s, blk, fade, fmaxf(1.1f, 1.3f * s));
-                drawLineBlend(fb, W, H, ins.x + 1.4f * s, ins.y - 4.6f * s, ins.x + 3.2f * s, ins.y - 8.6f * s, blk, fade, fmaxf(1.2f, 1.5f * s));
-                drawLineBlend(fb, W, H, ins.x + 3.2f * s, ins.y - 8.6f * s, ins.x + 1.2f * s, ins.y - 10.6f * s, blk, fade, fmaxf(1.1f, 1.3f * s));
+            case INSECT_STAG: { // クワガタ (enlarged glossy obsidian black + legs + bold twin curved pincers!)
+                float bs = s * 1.58f;
+                uint16_t blk = rgb565(24, 22, 28), edge = rgb565(46, 44, 54), hi = rgb565(112, 118, 136);
+                // Six gripping legs
+                for (int lg = -1; lg <= 1; ++lg) {
+                    float ly = ins.y + lg * 2.3f * bs;
+                    drawLineBlend(fb, W, H, ins.x - 3.0f * bs, ly, ins.x - 5.8f * bs, ly + lg * 0.8f * bs, blk, fade, fmaxf(1.0f, 1.0f * bs));
+                    drawLineBlend(fb, W, H, ins.x + 3.0f * bs, ly, ins.x + 5.8f * bs, ly + lg * 0.8f * bs, blk, fade, fmaxf(1.0f, 1.0f * bs));
+                }
+                // Sleek flat body + head + metallic sheen
+                fillEllipseRot(fb, W, H, ins.x, ins.y + 1.0f * bs, 3.8f * bs, 5.2f * bs, 0, blk, fade);
+                fillEllipseRot(fb, W, H, ins.x, ins.y - 3.4f * bs, 3.3f * bs, 2.2f * bs, 0, edge, fade);
+                fillCircleBlend(fb, W, H, ins.x - 1.1f * bs, ins.y - 0.2f * bs, 1.4f * bs, hi, 0.58f * fade);
+                // Bold twin curved stag mandibles/pincers with inner teeth!
+                drawLineBlend(fb, W, H, ins.x - 1.5f * bs, ins.y - 4.8f * bs, ins.x - 3.9f * bs, ins.y - 9.0f * bs, blk, fade, fmaxf(1.5f, 1.7f * bs));
+                drawLineBlend(fb, W, H, ins.x - 3.9f * bs, ins.y - 9.0f * bs, ins.x - 1.3f * bs, ins.y - 11.8f * bs, blk, fade, fmaxf(1.3f, 1.4f * bs));
+                drawLineBlend(fb, W, H, ins.x - 2.8f * bs, ins.y - 8.2f * bs, ins.x - 1.6f * bs, ins.y - 8.0f * bs, blk, fade, fmaxf(1.0f, 1.1f * bs));
+                drawLineBlend(fb, W, H, ins.x + 1.5f * bs, ins.y - 4.8f * bs, ins.x + 3.9f * bs, ins.y - 9.0f * bs, blk, fade, fmaxf(1.5f, 1.7f * bs));
+                drawLineBlend(fb, W, H, ins.x + 3.9f * bs, ins.y - 9.0f * bs, ins.x + 1.3f * bs, ins.y - 11.8f * bs, blk, fade, fmaxf(1.3f, 1.4f * bs));
+                drawLineBlend(fb, W, H, ins.x + 2.8f * bs, ins.y - 8.2f * bs, ins.x + 1.6f * bs, ins.y - 8.0f * bs, blk, fade, fmaxf(1.0f, 1.1f * bs));
                 break;
             }
             case INSECT_CICADA: { // セミ (perched on trunk with translucent vibrating wings!)
