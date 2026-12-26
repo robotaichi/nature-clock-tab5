@@ -1502,7 +1502,7 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
             return (dist <= step + 1.5f * S);
         };
 
-        bool dogSleepTime = (currentHourFloat >= 22.0f || currentHourFloat < 5.5f) || rainy || isSevereWeather();
+        bool dogSleepTime = (currentHourFloat >= 20.0f || currentHourFloat < 6.0f) || rainy || snowy || isSevereWeather();
         if (d.state == 5) {
             // Walking happily on leash beside family member — strictly constant clamped trot speed (NEVER teleports!)
             ResidentEnt* walker = nullptr;
@@ -1732,50 +1732,60 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                     if (d.heartTimer <= 0.0f) d.heartTimer = 1.5f;
                 }
             } else {
-                d.stateTimer -= dt;
                 if (d.state == 0) {
                     d.zzzPhase += dt * 1.8f;
+                    d.stateTimer -= dt;
                     if (d.stateTimer <= 0.0f) {
+                        // Wake up refreshed & step out of doghouse to sit/guard outside!
                         d.state = 1;
                         d.posture = 1;
                         d.targetX = d.homeX - 24.0f * S;
                         d.targetY = d.homeY + 6.0f * S;
-                        d.stateTimer = frand(12.0f, 24.0f);
+                        d.stateTimer = frand(10.0f, 18.0f);
                     }
                 } else if (d.state == 3 || d.state == 4) {
                     d.state = 1;
                     d.posture = 1;
                     d.targetX = d.homeX - frand(20.0f, 30.0f) * S;
                     d.targetY = d.homeY + frand(4.0f, 9.0f) * S;
-                    d.stateTimer = frand(10.0f, 18.0f);
-                } else if (d.stateTimer <= 0.0f) {
-                    float rAct = frand();
-                    if (d.state == 1 && rAct < 0.34f) {
-                        d.state = 2;
-                        d.posture = 3;
-                        d.targetX = d.homeX;
-                        d.targetY = d.homeY;
-                        d.stateTimer = frand(18.0f, 34.0f);
-                    } else if (d.state == 1 && rAct < 0.72f) {
-                        d.state = 2;
-                        d.posture = 0;
-                        d.targetX = d.homeX + frand(-56.0f, 18.0f) * S;
-                        d.targetY = d.homeY + frand(3.0f, 18.0f) * S;
-                        d.stateTimer = frand(6.0f, 12.0f);
-                    } else {
-                        d.state = 1;
-                        d.posture = (frand() < 0.68f) ? 1 : 2;
-                        d.targetX = d.homeX - frand(20.0f, 30.0f) * S;
-                        d.targetY = d.homeY + frand(4.0f, 9.0f) * S;
-                        d.stateTimer = frand(12.0f, 24.0f);
+                    d.stateTimer = frand(10.0f, 16.0f);
+                } else if (!(d.state == 2 && d.posture == 3)) {
+                    // Never interrupt dog while walking into the doghouse to rest!
+                    d.stateTimer -= dt;
+                    if (d.stateTimer <= 0.0f) {
+                        float rAct = frand();
+                        if (rAct < 0.54f) {
+                            // Resting / napping: ALWAYS walk cleanly INTO the doghouse to curl up inside!
+                            d.state = 2;
+                            d.posture = 3; // Entering doghouse!
+                            d.targetX = d.homeX;
+                            d.targetY = d.homeY;
+                            d.stateTimer = frand(22.0f, 40.0f);
+                        } else if (rAct < 0.80f) {
+                            // Casual yard patrol
+                            d.state = 2;
+                            d.posture = 0;
+                            d.targetX = d.homeX + frand(-56.0f, 18.0f) * S;
+                            d.targetY = d.homeY + frand(3.0f, 18.0f) * S;
+                            d.stateTimer = frand(6.0f, 11.0f);
+                        } else {
+                            // Sit alertly ("おすわり") guarding in front of doghouse
+                            d.state = 1;
+                            d.posture = 1;
+                            d.targetX = d.homeX - frand(20.0f, 30.0f) * S;
+                            d.targetY = d.homeY + frand(4.0f, 9.0f) * S;
+                            d.stateTimer = frand(10.0f, 18.0f);
+                        }
                     }
                 }
                 if (d.state != 0) {
-                    if (moveDogSmooth(d.targetX, d.targetY, 30.0f * S)) {
+                    if (moveDogSmooth(d.targetX, d.targetY, 32.0f * S)) {
                         if (d.state == 2 && d.posture == 3) {
+                            // Arrived cleanly inside the doghouse doorway -> curl up & sleep inside!
                             d.x = d.homeX;
                             d.y = d.homeY;
                             d.state = 0;
+                            d.dogJumpY = 0.0f;
                         } else if (d.state == 1) {
                             d.faceDir += (-1.0f - d.faceDir) * fminf(1.0f, dt * 6.0f);
                         }
@@ -3294,24 +3304,26 @@ void NatureScene::drawDoghouseOnly(uint16_t* fb) {
         drawLineBlend(fb, W, H, rpx[1], rpy[1], rpx[2], rpy[2], rgb565(244, 248, 255), constrain(snowLevel, 0.0f, 0.95f), 2.4f * hs);
     }
     if (petDog.state == 0) {
-        // Large clearly-visible curled Shiba Inu sleeping peacefully INSIDE the doghouse doorway!
-        float ds = 1.68f * S;
-        float breath = sinf(petDog.zzzPhase * 1.4f) * 0.50f * ds;
-        uint16_t furC   = lerp565(rgb565(228, 162, 74), rgb565(98, 70, 40), nightBlend * 0.70f);
-        uint16_t creamC = lerp565(rgb565(250, 236, 208), rgb565(116, 108, 96), nightBlend * 0.70f);
-        uint16_t colrC  = lerp565(rgb565(236, 44, 50), rgb565(116, 26, 30), nightBlend * 0.65f);
-        // Curled sleeping body nestled on doghouse floor
-        fillEllipseRot(fb, W, H, hx + 1.0f * ds, hy - 3.2f * ds, 5.6f * ds, 3.4f * ds + breath * 0.5f, 0.0f, furC, 0.99f);
-        // Resting head on paws facing slightly out the entrance + pointed Shiba ear!
-        fillCircleBlend(fb, W, H, hx - 2.2f * ds, hy - 4.2f * ds, 3.1f * ds, furC, 0.99f);
-        float earX[3] = { hx - 3.6f * ds, hx - 2.6f * ds, hx - 0.8f * ds };
-        float earY[3] = { hy - 6.2f * ds, hy - 9.4f * ds, hy - 6.4f * ds };
+        // Cozy warm cushion + curled Shiba Inu nestled cleanly INSIDE the doghouse doorway!
+        float ds = 1.56f * S;
+        float breath = sinf(petDog.zzzPhase * 1.4f) * 0.45f * ds;
+        uint16_t matC   = lerp565(rgb565(156, 86, 62),  rgb565(52, 30, 26),  nightBlend * 0.78f);
+        uint16_t furC   = lerp565(rgb565(228, 162, 74), rgb565(92, 66, 38),  nightBlend * 0.74f);
+        uint16_t creamC = lerp565(rgb565(250, 236, 208), rgb565(110, 102, 92), nightBlend * 0.74f);
+        uint16_t colrC  = lerp565(rgb565(236, 44, 50),  rgb565(108, 24, 28), nightBlend * 0.70f);
+        // Cozy cushion mat right on the interior floor
+        fillEllipseRot(fb, W, H, hx, hy - 1.2f * ds, 5.8f * ds, 1.6f * ds, 0.0f, matC, 0.96f);
+        // Curled sleeping body framed cleanly inside the arched entrance
+        fillEllipseRot(fb, W, H, hx + 0.8f * ds, hy - 3.4f * ds, 5.2f * ds, 3.2f * ds + breath * 0.5f, 0.0f, furC, 0.99f);
+        // Resting head on paws + pointed Shiba ear + closed sleepy eye + red collar
+        fillCircleBlend(fb, W, H, hx - 2.0f * ds, hy - 4.2f * ds, 2.9f * ds, furC, 0.99f);
+        float earX[3] = { hx - 3.3f * ds, hx - 2.4f * ds, hx - 0.7f * ds };
+        float earY[3] = { hy - 6.0f * ds, hy - 9.0f * ds, hy - 6.2f * ds };
         fillPolygonBlend(fb, W, H, earX, earY, 3, furC, 1.0f);
-        fillCircleBlend(fb, W, H, hx - 3.6f * ds, hy - 3.4f * ds, 1.5f * ds, creamC, 0.96f);
-        fillCircleBlend(fb, W, H, hx - 4.6f * ds, hy - 3.6f * ds, fmaxf(0.85f, 0.95f * ds), rgb565(24, 20, 20), 0.99f);
-        // Closed sleepy eye line & vivid red collar peek
-        drawLineBlend(fb, W, H, hx - 3.0f * ds, hy - 4.6f * ds, hx - 1.4f * ds, hy - 4.6f * ds, rgb565(28, 22, 20), 0.98f, 1.2f);
-        drawLineBlend(fb, W, H, hx - 0.1f * ds, hy - 6.0f * ds, hx + 0.9f * ds, hy - 2.4f * ds, colrC, 0.98f, fmaxf(1.5f, 1.8f * ds));
+        fillCircleBlend(fb, W, H, hx - 3.3f * ds, hy - 3.5f * ds, 1.4f * ds, creamC, 0.96f);
+        fillCircleBlend(fb, W, H, hx - 4.2f * ds, hy - 3.7f * ds, fmaxf(0.8f, 0.9f * ds), rgb565(24, 20, 20), 0.99f);
+        drawLineBlend(fb, W, H, hx - 2.8f * ds, hy - 4.6f * ds, hx - 1.3f * ds, hy - 4.6f * ds, rgb565(28, 22, 20), 0.98f, 1.2f);
+        drawLineBlend(fb, W, H, hx - 0.1f * ds, hy - 5.8f * ds, hx + 0.8f * ds, hy - 2.4f * ds, colrC, 0.98f, fmaxf(1.4f, 1.7f * ds));
         // Gentle rising sleeping "z" breath indicator above roof!
         float zc = fmodf(petDog.zzzPhase * 0.45f, 1.0f);
         float za = sinf(zc * 3.1415926f) * 0.86f;
