@@ -2538,12 +2538,30 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                                       r.action == RES_ACT_ROPE_JUMP || r.action == RES_ACT_TAG_PLAY ||
                                       r.action == RES_ACT_RADIO_TAISO) ? 42.0f : 28.0f);
                     r.x += dir * walkSpd * S * dt;
-                    // Smooth constant-slope diagonal walk from porch (house.y) to lawn/pond (r.baseY) — ZERO vertical jump!
-                    if (fabsf(r.baseY - r.y) > 0.25f) {
+                    // Smooth constant-slope diagonal walk from porch (house.y) to lawn/pond (r.baseY) — physically steering around parked cars!
+                    float desiredY = r.baseY;
+                    auto steerAroundCar = [&](float obsX, float obsY) {
+                        if (fabsf(r.x - obsX) < 56.0f * S) {
+                            // Never cut straight through a parked car's chassis: pass cleanly in front or behind!
+                            if (desiredY > obsY - 7.5f * S && desiredY < obsY + 8.0f * S) {
+                                desiredY = (r.baseY >= obsY) ? (obsY + 9.5f * S) : (obsY - 9.0f * S);
+                            }
+                            if (r.y > obsY - 6.5f * S && r.y < obsY + 6.5f * S) {
+                                desiredY = (r.baseY >= obsY) ? (obsY + 9.5f * S) : (obsY - 9.0f * S);
+                            }
+                        }
+                    };
+                    if (carEvent.familyCarParked && carEvent.mode != 4 && carEvent.mode != 5 && carEvent.mode != 6) {
+                        steerAroundCar(W * 0.568f, house.y + 20.0f * S);
+                    }
+                    if (carEvent.mode >= 1 && carEvent.mode <= 3) {
+                        steerAroundCar(carEvent.carX, carEvent.carY);
+                    }
+                    if (fabsf(desiredY - r.y) > 0.25f) {
                         float dxRem = fmaxf(14.0f * S, fabsf(r.targetX - r.x));
-                        float vy = (r.baseY - r.y) * ((walkSpd * S) / dxRem);
-                        float stepY = constrain(vy * dt, -26.0f * S * dt, 26.0f * S * dt);
-                        if (fabsf(r.baseY - r.y) <= fabsf(stepY)) r.y = r.baseY;
+                        float vy = (desiredY - r.y) * fmaxf((walkSpd * S) / dxRem, 1.8f);
+                        float stepY = constrain(vy * dt, -34.0f * S * dt, 34.0f * S * dt);
+                        if (fabsf(desiredY - r.y) <= fabsf(stepY)) r.y = desiredY;
                         else r.y += stepY;
                     }
                     r.facingLeft = (dir < 0.0f);
@@ -2877,21 +2895,33 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                 }
                 break;
 
-            case 5: // Walk home side-by-side WITHOUT ever crossing through partner or jumping vertically!
+            case 5: // Walk home side-by-side WITHOUT crossing through partner OR clipping through parked cars!
                 r.kissLean = fmaxf(0.0f, r.kissLean - dt * 5.0f);
-                if (fabsf(r.y - house.y) > 0.25f) {
-                    float dxRem = fmaxf(14.0f * S, fabsf(r.doorStepX - r.x));
-                    float vy = (house.y - r.y) * ((28.0f * S) / dxRem);
-                    float stepY = constrain(vy * dt, -24.0f * S * dt, 24.0f * S * dt);
-                    if (fabsf(house.y - r.y) <= fabsf(stepY)) {
-                        r.y = house.y;
-                        r.baseY = house.y;
-                    } else {
-                        r.y += stepY;
+                {
+                    float goalHomeY = house.y;
+                    // If still alongside or left of a parked car, stay cleanly in front/behind the car until past its front bumper!
+                    if (carEvent.familyCarParked && carEvent.mode != 4 && carEvent.mode != 5 && carEvent.mode != 6) {
+                        float famX = W * 0.568f, famY = house.y + 20.0f * S;
+                        if (r.x < famX + 52.0f * S && r.y >= famY - 4.0f * S) {
+                            goalHomeY = fmaxf(r.y, famY + 9.2f * S);
+                        } else if (fabsf(r.x - famX) < 54.0f * S && r.y < famY - 4.0f * S) {
+                            goalHomeY = fminf(goalHomeY, famY - 9.0f * S);
+                        }
                     }
-                } else {
-                    r.baseY = house.y;
-                    r.y = house.y;
+                    if (fabsf(r.y - goalHomeY) > 0.25f) {
+                        float dxRem = fmaxf(14.0f * S, fabsf(r.doorStepX - r.x));
+                        float vy = (goalHomeY - r.y) * fmaxf((28.0f * S) / dxRem, 1.8f);
+                        float stepY = constrain(vy * dt, -34.0f * S * dt, 34.0f * S * dt);
+                        if (fabsf(goalHomeY - r.y) <= fabsf(stepY)) {
+                            r.y = goalHomeY;
+                            if (goalHomeY == house.y) r.baseY = house.y;
+                        } else {
+                            r.y += stepY;
+                        }
+                    } else if (goalHomeY == house.y) {
+                        r.baseY = house.y;
+                        r.y = house.y;
+                    }
                 }
                 if (r.petTimer > 0.0f) {
                     r.petTimer -= dt;
@@ -3747,6 +3777,19 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
         if (a.depthTimer <= 0.0f && a.actionState == 0 && a.followId == 0) {
             a.depthTimer = frand(2.2f, 4.8f);
             a.targetY = frand(H * 0.678f, H * 0.858f);
+        }
+        // Physically steer wild animals cleanly in front of or behind parked cars (never clipping through car chassis!)
+        auto avoidCarAnimal = [&](float obsX, float obsY) {
+            if (fabsf(a.x - obsX) < 56.0f * S && fabsf(a.targetY - obsY) < 8.5f * S) {
+                a.targetY = (a.y >= obsY) ? fminf(H * 0.875f, obsY + 10.0f * S)
+                                          : fmaxf(H * 0.675f, obsY - 10.0f * S);
+            }
+        };
+        if (carEvent.familyCarParked && carEvent.mode != 4 && carEvent.mode != 5 && carEvent.mode != 6) {
+            avoidCarAnimal(W * 0.568f, house.y + 20.0f * S);
+        }
+        if (carEvent.mode >= 1 && carEvent.mode <= 3) {
+            avoidCarAnimal(carEvent.carX, carEvent.carY);
         }
         // Check if animal is strolling right beside the pond shore -> pause to drink cool pond water!
         float pondEdgeX = pond.cx + pond.rx * 1.02f;

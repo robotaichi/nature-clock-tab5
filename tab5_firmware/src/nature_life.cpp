@@ -4441,15 +4441,37 @@ void NatureScene::drawSingleCar(uint16_t* fb, bool isNight, bool isVisitorCar) {
     }
 }
 
-static float calcCarOccupantGroundY(float carX, float carY, float houseX, float houseY, float S, float vx) {
-    // Stay strictly on the camera-facing NEAR side (in front of the open door!) until clearing the front bumper,
-    // then curve smoothly up to the house front doorstep!
-    float nearY = carY + 3.2f * S;
+static float calcCarOccupantGroundY(const CarEventState& ce, int W, float houseX, float houseY, float S, float vx) {
+    // Stay strictly on the camera-facing NEAR side (in front of open door AND cleanly in front of the parked family car!)
+    // until clearing BOTH cars' front bumpers, then curve smoothly up to the house front doorstep!
+    bool famParked = (ce.familyCarParked && ce.mode >= 1 && ce.mode <= 3);
+    float famCarX = (float)W * 0.568f;
+    float famCarY = houseY + 20.0f * S;
+    float nearY = famParked ? fmaxf(ce.carY + 3.6f * S, famCarY + 9.2f * S) : (ce.carY + 3.8f * S);
     float endY  = houseY + 1.0f * S;
-    float noseClearX = carX + 46.0f * S;
-    if (noseClearX > houseX - 18.0f * S) noseClearX = carX + (houseX - carX) * 0.35f;
+    float noseClearX = ce.carX + 50.0f * S;
+    if (famParked) {
+        noseClearX = fmaxf(noseClearX, famCarX + 54.0f * S);
+    }
+    if (noseClearX > houseX - 18.0f * S) noseClearX = houseX - 18.0f * S;
     if (vx <= noseClearX) return nearY;
     float u = constrain((vx - noseClearX) / fmaxf(12.0f * S, houseX - noseClearX), 0.0f, 1.0f);
+    float ease = u * u * (3.0f - 2.0f * u);
+    return nearY + (endY - nearY) * ease;
+}
+
+static float calcHeliPersonGroundY(const HeliLandingState& hl, const CarEventState& ce, int W, float houseX, float houseY, float S, float px) {
+    // Route cleanly around the front of the parked family car as well (zero clipping through car body!)
+    bool famParked = (ce.familyCarParked && ce.mode != 5 && ce.mode != 4 && ce.mode != 6);
+    float famCarX = (float)W * 0.568f;
+    float famCarY = houseY + 20.0f * S;
+    float nearY = famParked ? fmaxf(hl.padY + 4.8f * S, famCarY + 9.2f * S) : (hl.padY + 4.8f * S);
+    float endY  = houseY + 1.0f * S;
+    float clearX = hl.padX + 74.0f * S;
+    if (famParked) clearX = fmaxf(clearX, famCarX + 54.0f * S);
+    if (clearX > houseX - 18.0f * S) clearX = houseX - 18.0f * S;
+    if (px <= clearX) return nearY;
+    float u = constrain((px - clearX) / fmaxf(14.0f * S, houseX - clearX), 0.0f, 1.0f);
     float ease = u * u * (3.0f - 2.0f * u);
     return nearY + (endY - nearY) * ease;
 }
@@ -4458,7 +4480,7 @@ void NatureScene::drawSingleCarVisitor(uint16_t* fb, int v) {
     const auto& ce = carEvent;
     if (v < 0 || v >= 3 || !ce.visitorVisible[v]) return;
     float vx = ce.visitorX[v];
-    float vy = calcCarOccupantGroundY(ce.carX, ce.carY, house.x, house.y, S, vx);
+    float vy = calcCarOccupantGroundY(ce, W, house.x, house.y, S, vx);
 
     bool isKid = ce.visitorIsChild[v];
     float vs = (isKid ? 1.22f : 1.62f) * S;
@@ -4586,7 +4608,7 @@ void NatureScene::drawGroundStageSorted(uint16_t* fb, bool isNight) {
     }
     for (int v = 0; v < 3; ++v) {
         if (!ce.visitorVisible[v]) continue;
-        float vy = calcCarOccupantGroundY(ce.carX, ce.carY, house.x, house.y, S, ce.visitorX[v]);
+        float vy = calcCarOccupantGroundY(ce, W, house.x, house.y, S, ce.visitorX[v]);
         pushItem(vy, GK_CAR_VISITOR, (uint8_t)v);
     }
 
@@ -4595,21 +4617,12 @@ void NatureScene::drawGroundStageSorted(uint16_t* fb, bool isNight) {
         if (heliLanding.y >= H * 0.56f) {
             pushItem(heliLanding.padY, GK_HELI_LANDING);
         }
-        auto calcHeliPersonY = [&](float px) -> float {
-            float nearY = heliLanding.padY + 4.8f * S;
-            float endY  = house.y + 1.0f * S;
-            float clearX = heliLanding.padX + 74.0f * S;
-            if (px <= clearX) return nearY;
-            float u = constrain((px - clearX) / fmaxf(14.0f * S, house.x - clearX), 0.0f, 1.0f);
-            float ease = u * u * (3.0f - 2.0f * u);
-            return nearY + (endY - nearY) * ease;
-        };
         if (heliLanding.pilotVisible) {
-            pushItem(calcHeliPersonY(heliLanding.pilotX), GK_HELI_PERSON, 3);
+            pushItem(calcHeliPersonGroundY(heliLanding, ce, W, house.x, house.y, S, heliLanding.pilotX), GK_HELI_PERSON, 3);
         }
         for (int i = 0; i < 3; ++i) {
             if (heliLanding.famVisible[i]) {
-                pushItem(calcHeliPersonY(heliLanding.famX[i]), GK_HELI_PERSON, (uint8_t)i);
+                pushItem(calcHeliPersonGroundY(heliLanding, ce, W, house.x, house.y, S, heliLanding.famX[i]), GK_HELI_PERSON, (uint8_t)i);
             }
         }
     }
@@ -4961,15 +4974,7 @@ void NatureScene::drawHeliLandingPerson(uint16_t* fb, int idx) {
     if (!isPilot && (idx < 0 || idx >= 3 || !hl.famVisible[idx])) return;
 
     float px = isPilot ? hl.pilotX : hl.famX[idx];
-    float nearY = hl.padY + 4.8f * S;
-    float endY  = house.y + 1.0f * S;
-    float clearX = hl.padX + 74.0f * S;
-    float py = nearY;
-    if (px > clearX) {
-        float u = constrain((px - clearX) / fmaxf(14.0f * S, house.x - clearX), 0.0f, 1.0f);
-        float ease = u * u * (3.0f - 2.0f * u);
-        py = nearY + (endY - nearY) * ease;
-    }
+    float py = calcHeliPersonGroundY(hl, carEvent, W, house.x, house.y, S, px);
 
     bool isKid = (!isPilot && idx == 2);
     float ps = (isKid ? 1.24f : (isPilot ? 1.68f : (idx == 0 ? 1.70f : 1.58f))) * S;
