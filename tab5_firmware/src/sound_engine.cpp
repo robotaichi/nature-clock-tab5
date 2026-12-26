@@ -1400,7 +1400,8 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
             planePhase += TWO_PI_F * (235.0f * planePitch) * dt;
             float turbine = fastSinA(planePhase) * 0.09f + fastSinA(planePhase * 1.50f) * 0.06f + fastSinA(planePhase * 2.0f) * 0.04f;
             float jet = jetRoar * 0.85f + jetAir * 0.46f + turbine;
-            mix += jet * smPlane * 0.54f;
+            // Keep nighttime aircraft distant & hushed so they never disturb sleep while still flying overhead!
+            mix += jet * smPlane * (st.isNight ? 0.18f : 0.54f);
         }
 
         // 5b. CONTINUOUS UFO YELLOW TRACTOR BEAM ("ういーん…")
@@ -1443,7 +1444,7 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
             carLp += 0.08f * (pNoise - carLp);
             carPhase += TWO_PI_F * (76.0f + 22.0f * smCar) * dt;
             float eng = (fastSinA(carPhase) * 0.45f + fastSinA(carPhase * 2.0f) * 0.28f + carLp * 0.55f);
-            mix += eng * smCar * 0.22f;
+            mix += eng * smCar * (st.isNight ? 0.12f : 0.22f);
         }
 
         // 5e. AUTHENTIC HELICOPTER OVERHEAD ROTOR CHOP ("バタバタバタ…" main-rotor blade slap + turbine hum!)
@@ -1459,7 +1460,8 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
             float turbWhine = fastSinA(heliTurbPhase) * 0.08f + fastSinA(heliTurbPhase * 1.5f) * 0.04f;
             float lowThump = fastSinA(heliRotorPhase * 2.0f) * bladePulse * 0.16f;
             float heliSig = slapNoise * (0.28f + 1.05f * bladePulse) + lowThump + turbWhine;
-            mix += heliSig * smHeli * 0.62f;
+            // Soft distant muffled rotor at night so sleeping/healing ambience stays peaceful!
+            mix += heliSig * smHeli * (st.isNight ? 0.20f : 0.62f);
         }
 
         // 6. ACTIVE POLYPHONIC ONE-SHOT FOLEY & NATURE VOICES
