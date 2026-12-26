@@ -2355,7 +2355,7 @@ void NatureScene::updateHouse(float dt, bool isNight) {
         }
     }
 
-    // Smooth centralized door open/close control (stays closed until resident actually walks to the entrance!)
+    // Smooth centralized door open/close control (opens for residents, pet cat entering/exiting, AND car visitors/family!)
     bool wantDoorOpen = false;
     for (const auto& r : house.residents) {
         if (!r.alive) continue;
@@ -2363,6 +2363,20 @@ void NatureScene::updateHouse(float dt, bool isNight) {
             wantDoorOpen = true;
             break;
         }
+    }
+    // Family pet cat NEVER clips through a closed front door: door opens cleanly before cat steps out or enters!
+    if (petCat.state == 7 ||
+        (petCat.state == 1 && hypotf(petCat.x - house.x, petCat.y - house.y) < 18.0f * S) ||
+        (petCat.state == 8 && petCat.restTimer <= 0.0f) ||
+        petCat.state == 9) {
+        wantDoorOpen = true;
+    }
+    // Car visitors / family stepping through front door
+    if ((carEvent.mode == 1 && carEvent.subPhase == 3) ||
+        (carEvent.mode == 3 && carEvent.subPhase == 0) ||
+        (carEvent.mode == 4 && carEvent.subPhase == 0) ||
+        (carEvent.mode == 6 && carEvent.subPhase == 2 && carEvent.visitorVisible[0] && carEvent.visitorX[0] > house.x - 18.0f * S)) {
+        wantDoorOpen = true;
     }
     if (wantDoorOpen && !house.prevDoorWantOpen) {
         if (sound) sound->triggerSfx(SFX_DOOR_OPEN, 0.85f);

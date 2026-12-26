@@ -410,18 +410,22 @@ void NatureScene::triggerDogTricks() {
 
 void NatureScene::triggerPetCatToggle() {
     if (petCat.indoors) {
-        petCat.indoors = false;
-        petCat.state = 1; // Exiting house for free capricious meadow roam!
+        if (petCat.state == 7) return;
+        // Request front door to open BEFORE stepping outside (never pops through a closed door!)
+        petCat.state = 7;
         petCat.x = house.x;
-        petCat.y = house.y + 2.0f * S;
-        petCat.targetX = frand(W * 0.28f, W * 0.88f);
-        petCat.targetY = frand(H * 0.688f, H * 0.840f);
+        petCat.y = house.y + 0.5f * S;
+        for (int tries = 0; tries < 6; ++tries) {
+            float tx = frand(W * 0.34f, W * 0.88f);
+            float ty = frand(H * 0.688f, H * 0.840f);
+            if (!isPointInPondWater(tx, ty)) { petCat.targetX = tx; petCat.targetY = ty; break; }
+        }
         petCat.stateTimer = frand(45.0f, 110.0f);
         if (sound) sound->triggerSfx(SFX_CAT_MEOW, 0.70f);
-    } else {
-        petCat.state = 6; // Return inside house!
+    } else if (petCat.state != 6 && petCat.state != 8 && petCat.state != 9) {
+        petCat.state = 6; // Walk back to front doorstep -> sit & meow -> wait for door to open -> enter!
         petCat.targetX = house.x;
-        petCat.targetY = house.y + 2.0f * S;
+        petCat.targetY = house.y + 3.5f * S;
     }
 }
 
@@ -1640,17 +1644,28 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
         float prevX = c.x, prevY = c.y;
 
         if (c.indoors) {
-            c.stateTimer -= dt;
-            if (c.stateTimer <= 0.0f && !rainy && !isSevereWeather() && !isFamilyAwayByCar() &&
-                currentHourFloat >= 6.5f && currentHourFloat <= 20.5f) {
-                triggerPetCatToggle(); // Stroll freely out into the yard & meadow!
+            if (c.state == 7) {
+                // Waiting inside while front door opens -> step cleanly out once door is open!
+                if (house.doorOpen >= 0.72f) {
+                    c.indoors = false;
+                    c.state = 1;
+                    c.x = house.x;
+                    c.y = house.y + 1.0f * S;
+                }
+            } else {
+                c.stateTimer -= dt;
+                if (c.stateTimer <= 0.0f && !rainy && !isSevereWeather() && !isFamilyAwayByCar() &&
+                    currentHourFloat >= 6.5f && currentHourFloat <= 20.5f) {
+                    triggerPetCatToggle(); // Opens front door & strolls freely out into the yard!
+                }
             }
         } else {
             c.stateTimer -= dt;
-            if ((rainy || isSevereWeather() || currentHourFloat >= 21.5f || c.stateTimer <= 0.0f) && c.state != 6) {
+            if ((rainy || isSevereWeather() || currentHourFloat >= 21.5f || c.stateTimer <= 0.0f) &&
+                c.state != 6 && c.state != 8 && c.state != 9) {
                 c.state = 6;
                 c.targetX = house.x;
-                c.targetY = house.y + 2.0f * S;
+                c.targetY = house.y + 3.5f * S;
             }
             // Check wild stray cats -> territorial hiss! Or Pet Dog -> friendly purr/nuzzle!
             if (c.state == 2 || c.state == 3) {
@@ -1668,7 +1683,29 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                     petDog.heartTimer = 1.8f;
                 }
             }
-            if (c.state == 3) {
+            if (c.state == 8) {
+                // Sitting politely at closed front door meowing ("ニャー！") & waiting for the door to open!
+                c.restTimer -= dt;
+                if (c.restTimer <= 0.0f && house.doorOpen >= 0.78f) {
+                    c.state = 9; // Door is open -> walk cleanly inside!
+                    c.targetX = house.x;
+                    c.targetY = house.y - 1.2f * S;
+                }
+            } else if (c.state == 9) {
+                // Walking cleanly inside through the open front door!
+                float dx = c.targetX - c.x, dy = c.targetY - c.y;
+                float dist = sqrtf(dx * dx + dy * dy);
+                if (dist > 1.8f * S) {
+                    float spd = 22.0f * S;
+                    c.x += (dx / dist) * spd * dt;
+                    c.y += (dy / dist) * spd * dt;
+                } else {
+                    c.indoors = true;
+                    c.state = 0;
+                    c.indoorRoom = (frand() < 0.6f) ? 1 : 2;
+                    c.stateTimer = frand(35.0f, 80.0f);
+                }
+            } else if (c.state == 3) {
                 // Sitting / napping capriciously in a chosen dry spot (cats avoid deep water!), then deciding next adventure!
                 c.restTimer -= dt;
                 if (c.restTimer <= 0.0f) {
@@ -1689,10 +1726,10 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                     c.x += (dx / dist) * spd * dt;
                     c.y += (dy / dist) * spd * dt;
                 } else if (c.state == 6) {
-                    c.indoors = true;
-                    c.state = 0;
-                    c.indoorRoom = (frand() < 0.6f) ? 1 : 2;
-                    c.stateTimer = frand(35.0f, 80.0f);
+                    // Arrived at closed front door -> sit politely, meow to be let in, and wait for door to open!
+                    c.state = 8;
+                    c.restTimer = 0.45f;
+                    if (sound) sound->triggerSfx(SFX_CAT_MEOW, 0.72f);
                 } else {
                     if (frand() < 0.52f) {
                         c.state = 3;
@@ -3033,7 +3070,7 @@ void NatureScene::drawPetCatOnly(uint16_t* fb) {
         bool inShallowWater = (hopLift < 0.5f && isPointInPondWater(c.x, c.y));
         float sinkY = inShallowWater ? (3.2f * cs) : 0.0f;
         float cy = c.y - hopLift + sinkY;
-        bool isSitting = (c.state == 3 && c.walkBlend < 0.2f && hopLift < 0.5f && !inShallowWater);
+        bool isSitting = ((c.state == 3 || c.state == 8) && c.walkBlend < 0.2f && hopLift < 0.5f && !inShallowWater);
         float tw = sinf(c.tailPhase) * 2.4f * cs;
 
         if (!inShallowWater) {
