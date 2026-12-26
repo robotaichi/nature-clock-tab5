@@ -203,8 +203,8 @@ void SoundEngine::spawnVoice(SoundEffectId id, float gain) {
         case SFX_UMBRELLA_OPEN: v.duration = 0.36f; break;
         case SFX_SNOW_FALL:     v.duration = 0.42f; break;
         case SFX_CAT_MEOW:      v.duration = 0.88f; break;
-        case SFX_FOX_YIP:       v.duration = 0.96f; break;
-        case SFX_TANUKI:        v.duration = 0.72f; break;
+        case SFX_FOX_YIP:       v.duration = 0.92f; break;
+        case SFX_TANUKI:        v.duration = 0.96f; break;
         case SFX_BIRD_CHIRP:    v.duration = 1.25f; break;
         case SFX_OWL_HOOT:      v.duration = 0.78f; break;
         case SFX_HIGURASHI:     v.duration = 3.60f; break;
@@ -382,44 +382,67 @@ float SoundEngine::renderVoiceSample(SynthVoice& v, float dt, float wNoise) {
             break;
         }
         case SFX_FOX_YIP: {
-            // Authentic Japanese red fox bark-yip ("コンッ！コンッ！" / "キャンッ！キャンッ！")
-            // Crisp 2-3 short sharp barks with unmistakable nasal-raspy vocal tract sweep & audible level!
-            static const float FX_T[3] = { 0.00f, 0.30f, 0.62f };
+            // Authentic Japanese Red Fox contact bark ("キャンッ！ケンッ！コンッ！" — Vulpes vulpes schrencki / japonica)
+            // Hoarse, dry, raspy canine staccato bark with crisp consonant attack, subharmonic vocal-fry & rapid pitch drop!
+            static const float FX_T[3] = { 0.00f, 0.28f, 0.57f };
             int nBarks = (v.variant == 0) ? 2 : 3;
             for (int k = 0; k < nBarks; ++k) {
                 float segT = t - FX_T[k];
-                if (segT >= 0.0f && segT < 0.24f) {
-                    float sp = segT / 0.24f;
-                    float env = (sp < 0.07f) ? (sp / 0.07f) : expf(-(sp - 0.07f) * 4.2f);
-                    float pitchMul = (0.92f + v.seed * 0.18f) * (k == 1 ? 1.06f : (k == 2 ? 0.96f : 1.0f));
-                    // Sharp upward "kya/ko" onset then falling tail bark
-                    float f0 = (620.0f + 540.0f * sinf(fminf(1.0f, sp * 1.55f) * 3.14159f) - 240.0f * sp) * pitchMul;
-                    f0 *= (1.0f + v.jitLp * 0.08f);
+                float barkLen = (k == nBarks - 1) ? 0.21f : 0.175f;
+                if (segT >= 0.0f && segT < barkLen) {
+                    float sp = segT / barkLen;
+                    // Sharp canine explosive onset -> dry rapid decay
+                    float env = (sp < 0.09f) ? (sp / 0.09f) : expf(-(sp - 0.09f) * 3.8f);
+                    float pitchMul = (0.93f + v.seed * 0.15f) * (k == 0 ? 1.04f : (k == 1 ? 1.00f : 0.91f));
+                    // Authentic fox bark contour: tight quick rise (430->520Hz) then steep hoarse drop down to ~245Hz!
+                    float f0 = (sp < 0.18f)
+                        ? (430.0f + (sp / 0.18f) * 95.0f)
+                        : (525.0f - ((sp - 0.18f) / 0.82f) * 280.0f);
+                    f0 *= pitchMul * (1.0f + v.jitLp * 0.11f);
                     v.phase1 += TWO_PI_F * f0 * dt;
-                    float glot = glottalWave(v.phase1, 0.44f);
-                    float rasp = tanhf(glot * 1.85f) + wNoise * (0.26f + 0.42f * expf(-sp * 10.0f));
-                    float s1 = svfFormant(rasp, 940.0f - 280.0f * sp, 4.4f, v.f1Lp, v.f1Bp);
-                    float s2 = svfFormant(rasp, 2320.0f - 620.0f * sp, 5.4f, v.f2Lp, v.f2Bp);
-                    float s3 = svfFormant(rasp, 3400.0f - 500.0f * sp, 6.0f, v.f3Lp, v.f3Bp);
-                    out = (s1 * 0.56f + s2 * 0.44f + s3 * 0.18f) * env * 0.78f;
+                    v.phase2 += TWO_PI_F * (f0 * 0.50f) * dt; // Hoarse canine subharmonic vocal-fry roughness!
+                    float glot = glottalWave(v.phase1, 0.36f) + fastSinA(v.phase2) * 0.34f;
+                    // Crisp unvoiced "K-/G-" burst at onset + dry breathy rasp throughout
+                    float attackBurst = expf(-sp * 16.0f) * 0.85f;
+                    float rasp = tanhf(glot * 1.95f) + wNoise * (0.28f + attackBurst);
+                    // Natural low-Q canine snout formants (earthy & raspy — ZERO metallic flute ring!)
+                    float s1 = svfFormant(rasp, 780.0f - 220.0f * sp, 2.5f, v.f1Lp, v.f1Bp);
+                    float s2 = svfFormant(rasp, 1680.0f - 480.0f * sp, 3.1f, v.f2Lp, v.f2Bp);
+                    float s3 = svfFormant(rasp, 2750.0f - 420.0f * sp, 3.6f, v.f3Lp, v.f3Bp);
+                    out = (s1 * 0.58f + s2 * 0.36f + s3 * 0.14f) * env * 0.72f;
                 }
             }
             break;
         }
         case SFX_TANUKI: {
-            // Real Japanese raccoon dog (ホンドタヌキ) soft plaintive nasal whine-call ("クゥーン…キュン")
-            float segT = (t < 0.42f) ? t : (t - 0.46f);
-            float segLen = (t < 0.42f) ? 0.38f : 0.22f;
-            if (segT >= 0.0f && segT < segLen) {
-                float sp = segT / segLen;
-                float env = sinf(sp * 3.14159f) * (1.0f - 0.18f * sp);
-                float f0 = (410.0f + 195.0f * sinf(sp * 3.14159f) - 65.0f * sp) * (0.93f + v.seed * 0.14f);
-                f0 *= (1.0f + v.jitLp * 0.04f);
+            // Authentic Japanese Tanuki / Raccoon Dog (ホンドタヌキ) vocalization ("クッ…クゥーン…" / soft husky tremulous whimper-mew)
+            // Real tanuki do NOT bark or squeak sharply — they make warm, low-mid, breathy, gently warbling nasal whimpers!
+            float pitchMul = 0.93f + v.seed * 0.14f;
+            if (t < 0.16f) {
+                // Soft breathy preparatory throat murmur ("クッ…")
+                float sp = t / 0.16f;
+                float env = sinf(sp * 3.14159f);
+                float f0 = (220.0f + 55.0f * sinf(sp * 3.14159f)) * pitchMul;
                 v.phase1 += TWO_PI_F * f0 * dt;
-                float exc = glottalWave(v.phase1, 0.60f) + wNoise * 0.16f;
-                float s1 = svfFormant(exc, 640.0f + 140.0f * sinf(sp * 3.14159f), 5.0f, v.f1Lp, v.f1Bp);
-                float s2 = svfFormant(exc, 1680.0f - 280.0f * sp, 6.2f, v.f2Lp, v.f2Bp);
-                out = (s1 * 0.68f + s2 * 0.34f) * env * 0.28f;
+                float exc = glottalWave(v.phase1, 0.52f) * 0.72f + wNoise * 0.30f;
+                float s1 = svfFormant(exc, 520.0f + 70.0f * sp, 2.3f, v.f1Lp, v.f1Bp);
+                float s2 = svfFormant(exc, 1180.0f, 2.8f, v.f2Lp, v.f2Bp);
+                out = (s1 * 0.72f + s2 * 0.24f) * env * 0.44f;
+            } else if (t >= 0.22f && t < 0.90f) {
+                // Signature plaintive husky tanuki nasal whine ("クゥーン…") with gentle 23Hz throat tremor!
+                float sp = (t - 0.22f) / 0.68f;
+                float env = (sp < 0.16f) ? (sp / 0.16f) : powf(fmaxf(0.0f, 1.0f - (sp - 0.16f) / 0.84f), 1.35f);
+                float tremor = 1.0f + 0.045f * fastSinA(t * TWO_PI_F * 23.0f);
+                float f0 = (245.0f + 98.0f * sinf(powf(sp, 0.75f) * 3.14159f) - 40.0f * sp) * pitchMul * tremor;
+                f0 *= (1.0f + v.jitLp * 0.06f);
+                v.phase1 += TWO_PI_F * f0 * dt;
+                v.phase2 += TWO_PI_F * (f0 * 0.50f) * dt;
+                // Slightly husky/breathy voice + gentle amplitude warble
+                float ampWarble = 0.86f + 0.14f * fastSinA(t * TWO_PI_F * 21.0f);
+                float exc = glottalWave(v.phase1, 0.54f) + fastSinA(v.phase2) * 0.22f + wNoise * 0.24f;
+                float s1 = svfFormant(exc, 560.0f + 110.0f * sinf(sp * 3.14159f), 2.4f, v.f1Lp, v.f1Bp);
+                float s2 = svfFormant(exc, 1320.0f - 240.0f * sp, 2.9f, v.f2Lp, v.f2Bp);
+                out = (s1 * 0.70f + s2 * 0.30f) * env * ampWarble * 0.64f;
             }
             break;
         }
@@ -1128,12 +1151,12 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
         bool heavyWeather = (st.weather == WEATHER_THUNDERSTORM || st.weather == WEATHER_TYPHOON);
         bool wetOrRainy   = (st.weather == WEATHER_DRIZZLE || st.weather == WEATHER_RAIN ||
                              st.weather == WEATHER_SNOW || heavyWeather);
-        // 1. Soothing distant Forest Owl on calm non-rainy nights (higher soothing nighttime frequency as requested!)
+        // 1. Deeply Soothing Forest Owl on calm non-rainy nights (frequent healing lullaby calls!)
         if (st.isNight && !wetOrRainy) {
             autoCallTimerOwl -= chunkDt;
             if (autoCallTimerOwl <= 0.0f) {
-                autoCallTimerOwl = 14.0f + (float)(esp_random() % 13);
-                spawnVoice(SFX_OWL_HOOT, 0.48f);
+                autoCallTimerOwl = 5.5f + (float)(esp_random() % 7);
+                spawnVoice(SFX_OWL_HOOT, 0.64f);
             }
         }
         // 2. Higurashi evening cicada ("カナカナカナ…") on Summer dusk/dawn, OR Daytime Min-min cicada in Summer midday (NEVER in rain/drizzle!)
@@ -1184,9 +1207,9 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
         if (frogRain || frogNight) {
             autoCallTimerFrog -= chunkDt;
             if (autoCallTimerFrog <= 0.0f) {
-                autoCallTimerFrog = frogRain ? (4.5f + (float)(esp_random() % 6))
-                                             : (6.5f + (float)(esp_random() % 9));
-                spawnVoice(SFX_FROG_CROAK, frogRain ? 0.56f : 0.44f);
+                autoCallTimerFrog = frogRain ? (3.5f + (float)(esp_random() % 5))
+                                             : (3.6f + (float)(esp_random() % 5));
+                spawnVoice(SFX_FROG_CROAK, frogRain ? 0.60f : 0.54f);
             }
         }
         // 5. Summer Furin Wind Chime ("チリーン…") gently swaying in summer breeze!
@@ -1197,22 +1220,26 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
                 spawnVoice(SFX_WIND_CHIME, st.isNight ? 0.34f : 0.48f);
             }
         }
-        // 6. Soothing Night Insect Chorus (鈴虫 & コオロギ) on calm evenings & nights for relaxing sleep ambience!
-        bool calmNightInsect = (st.isNight || st.hasNightCrickets) && !wetOrRainy &&
-                               (st.season != SEASON_WINTER || st.hasNightCrickets);
+        // 6. Continuous Healing Night Insect Chorus (鈴虫 & コオロギ) on ALL calm nights for deep relaxation!
+        bool calmNightInsect = (st.isNight || st.hasNightCrickets) && !wetOrRainy;
         if (calmNightInsect) {
             autoCallTimerInsect -= chunkDt;
             if (autoCallTimerInsect <= 0.0f) {
                 uint32_t r = esp_random();
                 if (st.season == SEASON_AUTUMN) {
-                    autoCallTimerInsect = 4.2f + (float)(r % 5);
+                    autoCallTimerInsect = 1.7f + (float)(r % 220) * 0.01f;
                     SoundEffectId insId = ((r >> 8) % 100 < 58) ? SFX_SUZUMUSHI : SFX_CRICKET;
-                    spawnVoice(insId, st.hasNightCrickets ? 0.76f : 0.64f);
+                    spawnVoice(insId, 0.78f);
+                } else if (st.season == SEASON_WINTER && !st.hasNightCrickets) {
+                    // Gentle serene distant crickets even on winter nights so the healing soundscape stays continuous!
+                    autoCallTimerInsect = 2.6f + (float)(r % 240) * 0.01f;
+                    SoundEffectId insId = ((r >> 8) % 100 < 40) ? SFX_SUZUMUSHI : SFX_CRICKET;
+                    spawnVoice(insId, 0.56f);
                 } else {
-                    autoCallTimerInsect = 5.4f + (float)(r % 6);
-                    SoundEffectId insId = ((r >> 8) % 100 < 35) ? SFX_SUZUMUSHI : SFX_CRICKET;
-                    float g = (st.season == SEASON_SUMMER) ? 0.58f : 0.46f;
-                    if (st.hasFireflies || st.hasNightCrickets) g = fminf(0.72f, g + 0.12f);
+                    autoCallTimerInsect = 1.9f + (float)(r % 230) * 0.01f;
+                    SoundEffectId insId = ((r >> 8) % 100 < 45) ? SFX_SUZUMUSHI : SFX_CRICKET;
+                    float g = (st.season == SEASON_SUMMER) ? 0.72f : 0.64f;
+                    if (st.hasFireflies || st.hasNightCrickets) g = fminf(0.82f, g + 0.10f);
                     spawnVoice(insId, g);
                 }
             }
@@ -1220,8 +1247,8 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
     }
 
     // Compute target continuous ambience gains from current world state
-    // At calm night, keep a gentle soothing meadow breeze + soft grass sway bed so it feels deeply relaxing!
-    float tWind = constrain((st.windSpeed - 0.12f) * 0.42f, st.isNight ? 0.22f : 0.06f, 1.0f);
+    // At calm night, keep a rich continuous healing nature blanket (breeze, grass rustle & babbling brook)!
+    float tWind = constrain((st.windSpeed - 0.10f) * 0.44f, st.isNight ? 0.38f : 0.08f, 1.0f);
     if (st.weather == WEATHER_WINDY)   tWind = fmaxf(tWind, 0.78f);
     if (st.weather == WEATHER_TYPHOON) tWind = 1.0f;
 
@@ -1242,10 +1269,12 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
     float heliPitch = 1.0f + st.helicopterDoppler * 0.11f;
     float tUfoBeam = constrain(st.ufoBeamIntensity, 0.0f, 1.0f);
     float ufoPitch = constrain(st.ufoBeamPitch, 0.7f, 1.6f);
-    // Soothing babbling brook / pond stream murmur (linked naturally with breeze & extra calming at night!)
-    float windStreamMul = 0.82f + 0.36f * constrain(st.windSpeed, 0.0f, 1.6f);
-    float tStream = ((st.snowLevel > 0.85f) ? 0.18f : (st.isNight ? 0.56f : 0.24f)) * windStreamMul;
-    if (anyRain) tStream *= 0.65f;
+    // Rich continuous babbling brook / river murmur (always prominently soothing at night!)
+    float windStreamMul = 0.88f + 0.28f * constrain(st.windSpeed, 0.0f, 1.5f);
+    float baseStream = st.isNight ? ((st.snowLevel > 0.85f) ? 0.72f : 0.98f)
+                                  : ((st.snowLevel > 0.85f) ? 0.26f : 0.42f);
+    float tStream = baseStream * windStreamMul;
+    if (anyRain) tStream *= 0.75f;
     float tCar = constrain(st.carEngineIntensity, 0.0f, 1.0f);
 
     // Precompute sample-rate smoothing coefficient (~0.15s smooth crossfade)
@@ -1297,11 +1326,11 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
             grassPrev = wNoise;
             grassHp = hp;
             grassBp += 0.24f * (hp - grassBp);
-            float grassWave = 0.35f + 0.65f * (0.5f + 0.5f * fastSinA(lfoPhase * (0.75f + smWind * 1.35f)));
-            float grassGain = st.isNight ? 0.095f : 0.068f;
-            float grassSound = grassBp * grassWave * fmaxf(0.28f, smWind) * grassGain;
+            float grassWave = 0.38f + 0.62f * (0.5f + 0.5f * fastSinA(lfoPhase * (0.75f + smWind * 1.35f)));
+            float grassGain = st.isNight ? 0.165f : 0.078f;
+            float grassSound = grassBp * grassWave * fmaxf(0.32f, smWind) * grassGain;
 
-            mix += (breeze + howl) * smWind * 0.34f + grassSound;
+            mix += (breeze + howl) * smWind * (st.isNight ? 0.42f : 0.34f) + grassSound;
         }
 
         // 2. RAIN & DRIZZLE ("雨・小雨・雷雨・台風の音")
@@ -1374,24 +1403,27 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
             mix += beamSig * smUfoBeam * 0.22f;
         }
 
-        // 5c. SOOTHING BABBLING BROOK / STREAM ("川のせせらぎ音" — soft rippling water + tiny pebble bubbles!)
+        // 5c. LUSH SOOTHING BABBLING BROOK / STREAM ("川のせせらぎ音" — dual-band rippling water + soft pebble burbles!)
         if (smStream > 0.01f) {
-            float flowMod = 0.65f + 0.35f * fastSinA(lfoPhase * 0.95f) * fastSinA(lfoPhase * 0.43f + 1.1f);
-            float streamBand = svfFormant(pNoise, 520.0f + 190.0f * flowMod, 1.1f, streamLp, streamBp);
+            float flowMod1 = 0.68f + 0.32f * fastSinA(lfoPhase * 0.92f) * fastSinA(lfoPhase * 0.41f + 1.1f);
+            float flowMod2 = 0.62f + 0.38f * fastSinA(lfoPhase * 1.37f + 2.2f);
+            // Warm flowing water body + delicate sparkling surface ripple band
+            float streamLow  = svfFormant(pNoise, 470.0f + 185.0f * flowMod1, 1.05f, streamLp, streamBp);
+            float streamHigh = svfFormant(wNoise, 1180.0f + 360.0f * flowMod2, 1.35f, streamLp2, streamBp2);
             uint32_t rndS = nextRandU32();
-            if (streamBubEnv < 0.006f && (rndS & 1023) < 12) {
-                streamBubEnv = 0.10f + 0.16f * ((float)((rndS >> 10) & 255) / 255.0f);
-                streamBubFreq = 480.0f + (float)((rndS >> 18) % 680);
+            if (streamBubEnv < 0.006f && (rndS & 1023) < 28) {
+                streamBubEnv = 0.12f + 0.18f * ((float)((rndS >> 10) & 255) / 255.0f);
+                streamBubFreq = 460.0f + (float)((rndS >> 18) % 720);
                 streamBubPhase = 0.0f;
             }
             float bub = 0.0f;
             if (streamBubEnv > 0.002f) {
-                streamBubFreq *= 1.00045f; // delicate upward bubble chirp
+                streamBubFreq *= 1.00048f; // delicate upward pebble water-droplet chirp ("コポッ・チョロッ")
                 streamBubPhase += TWO_PI_F * streamBubFreq * dt;
-                bub = fastSinA(streamBubPhase) * streamBubEnv * 0.14f;
-                streamBubEnv *= 0.986f;
+                bub = fastSinA(streamBubPhase) * streamBubEnv * 0.22f;
+                streamBubEnv *= 0.985f;
             }
-            mix += (streamBand * 0.16f * flowMod + bub) * smStream;
+            mix += (streamLow * 0.26f * flowMod1 + streamHigh * 0.085f * flowMod2 + bub) * smStream;
         }
 
         // 5d. GENTLE PASSING/PARKING CAR ENGINE PURR
