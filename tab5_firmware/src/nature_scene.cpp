@@ -607,13 +607,22 @@ void NatureScene::setWeather(WeatherType type, bool fromRealApi) {
 
     precipitations.clear();
 
-    // Populate realistic clouds immediately for cloudy / drizzle / rain / snow / storm / typhoon!
+    // Populate realistic clouds immediately for partly cloudy / cloudy / drizzle / rain / snow / storm / typhoon!
     if (type == WEATHER_PARTLY_CLOUDY) {
-        while (clouds.size() < 4) {
+        // Abundant soft clouds across the sky so blue sky peeks gently only in small gaps & sun stays veiled!
+        while (clouds.size() < 9) {
             spawnCloud(false, false);
-            clouds.back().x = frand(0, (float)W);
         }
-        for (auto& c : clouds) c.isDark = false;
+        for (size_t ci = 0; ci < clouds.size(); ++ci) {
+            auto& c = clouds[ci];
+            c.isDark = false;
+            c.isHeart = false;
+            c.cloudStyle = 2; // Wide sprawling bright cloud banks
+            c.scale = frand(1.08f, 1.62f) * S;
+            c.x = ((float)ci / (float)clouds.size()) * (float)W + frand(-40.0f, 40.0f) * S;
+            c.y = frand(8.0f * S, H * 0.36f);
+            c.opacity = frand(0.72f, 0.90f);
+        }
     } else if (type == WEATHER_CLOUDY || type == WEATHER_DRIZZLE || type == WEATHER_RAIN ||
                type == WEATHER_SNOW || type == WEATHER_THUNDERSTORM || type == WEATHER_TYPHOON) {
         bool dark = (type == WEATHER_DRIZZLE || type == WEATHER_RAIN ||
@@ -777,7 +786,8 @@ void NatureScene::spawnMeteorShower() {
 }
 
 void NatureScene::spawnCloud(bool forceHeart, bool dark) {
-    if (clouds.size() >= 5) return;
+    size_t maxClouds = (weather == WEATHER_PARTLY_CLOUDY) ? 9 : 5;
+    if (clouds.size() >= maxClouds) return;
     CloudEnt c;
     c.isHeart = forceHeart || (!dark && frand() < 0.001f);
     c.isDark = dark;
@@ -902,11 +912,12 @@ void NatureScene::spawnBirdSpecies(uint8_t species, int countOverride) {
     float sX = isRight ? -65.0f * S : (float)W + 65.0f * S;
 
     if (species == BIRD_SWAN) {
-        // Rare majestic white Swans flying in a graceful pair or 3-5 bird V-formation!
+        // Rare majestic white Swans flying in a graceful pair or V-formation — and sometimes gliding down to SWIM on the pond!
         int cnt = (countOverride > 0) ? countOverride : (3 + (int)(esp_random() % 3));
         float baseY = frand(H * 0.14f, H * 0.28f);
         float sp = frand(52.0f, 68.0f) * S * dir;
         float ox = 38.0f * S, oy = 18.0f * S;
+        bool wantPondSwim = (!isN && !isSevereWeather() && frand() < 0.62f);
         if (sound) sound->triggerSfx(SFX_SWAN_CALL, 0.85f);
         for (int i = 0; i < cnt; ++i) {
             int rank = (i + 1) / 2;
@@ -920,10 +931,17 @@ void NatureScene::spawnBirdSpecies(uint8_t species, int countOverride) {
             b.delay = 0.0f;
             b.wingPhase = i * 0.85f;
             b.flapFreq = frand(6.8f, 7.8f); // Slow, powerful majestic swan wingbeats!
-            b.glideTimer = -99.0f;          // Swans NEVER stiffly glide; steady rhythmic wingbeats!
+            b.glideTimer = -99.0f;
             b.glideBlend = 0.0f;
             b.scale = (1.28f - rank * 0.06f) * S;
             b.species = BIRD_SWAN;
+            if (wantPondSwim && i < 2) {
+                b.flightState = 1; // Glide smoothly down to splash-land ON the pond water!
+                b.landMode = 3;    // Swan pond-swimming mode!
+                b.landX = pond.cx + (i == 0 ? -pond.rx * 0.18f : pond.rx * 0.24f);
+                b.landY = pond.cy + (i == 0 ? pond.ry * 0.12f : -pond.ry * 0.16f);
+                b.forageTimer = frand(18.0f, 30.0f);
+            }
             b.isNight = isN;
             b.callTimer = frand(3.5f, 7.0f);
             b.visible = false;
@@ -995,12 +1013,26 @@ void NatureScene::spawnBirdSpecies(uint8_t species, int countOverride) {
         b.isForaging = false;
 
         if (wantDescendAndLand) {
-            b.flightState = 1; // Fly in from sky -> descend & land smoothly on the meadow!
-            b.landX = constrain(clusterLandX + (i - cnt * 0.5f) * 20.0f * S + frand(-8.0f, 8.0f) * S, W * 0.14f, W * 0.68f);
-            b.landY = constrain(clusterLandY + frand(-10.0f, 12.0f) * S, H * 0.71f, H * 0.85f);
-            b.forageTimer = isPigeon ? frand(12.0f, 22.0f) : frand(8.0f, 16.0f);
+            b.flightState = 1; // Fly in from sky -> land on meadow, center pond rock, OR pond shore to drink water!
+            if (i == 0 && frand() < 0.36f) {
+                b.landMode = 1; // Perch cleanly atop the large central pond boulder!
+                b.landX = pond.centerRockX + frand(-4.5f, 4.5f) * S;
+                b.landY = pond.centerRockY - 5.2f * S;
+                b.forageTimer = frand(11.0f, 20.0f);
+            } else if (i <= 1 && frand() < 0.42f) {
+                b.landMode = 2; // Land at the pond edge & dip beak to drink water!
+                b.landX = pond.cx + pond.rx * frand(0.86f, 0.96f);
+                b.landY = pond.cy + frand(-pond.ry * 0.30f, pond.ry * 0.35f);
+                b.forageTimer = frand(9.0f, 16.0f);
+            } else {
+                b.landMode = 0; // Meadow foraging
+                b.landX = constrain(clusterLandX + (i - cnt * 0.5f) * 20.0f * S + frand(-8.0f, 8.0f) * S, W * 0.34f, W * 0.68f);
+                b.landY = constrain(clusterLandY + frand(-10.0f, 12.0f) * S, H * 0.71f, H * 0.85f);
+                b.forageTimer = isPigeon ? frand(12.0f, 22.0f) : frand(8.0f, 16.0f);
+            }
         } else {
             b.flightState = 0; // Cruise across sky
+            b.landMode = 0;
         }
 
         b.vy = 0.0f;
@@ -1686,10 +1718,11 @@ void NatureScene::checkRandomEvents() {
         targetWindSpeed = frand(0.2f, 0.95f);
     }
 
-    // Cloud spawning scaled by weather type (keep overcast / drizzle / rain / snow sky properly clouded!)
+    // Cloud spawning scaled by weather type (keep partly-cloudy richly clouded with small blue-sky gaps!)
     float cloudProb = (weather == WEATHER_TYPHOON) ? 0.88f
+                    : ((weather == WEATHER_PARTLY_CLOUDY) ? 0.82f
                     : ((weather == WEATHER_CLOUDY || rainy || snowy) ? 0.72f
-                    : (weather == WEATHER_PARTLY_CLOUDY ? 0.45f : (isN ? 0.10f : 0.28f)));
+                    : (isN ? 0.10f : 0.28f)));
     if (r < cloudProb) {
         spawnCloud(false, rainy);
         if (weather == WEATHER_TYPHOON && !clouds.empty()) clouds.back().speed = frand(48.0f, 82.0f) * S;
@@ -2457,9 +2490,13 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                                       r.action == RES_ACT_ROPE_JUMP || r.action == RES_ACT_TAG_PLAY ||
                                       r.action == RES_ACT_RADIO_TAISO) ? 42.0f : 28.0f);
                     r.x += dir * walkSpd * S * dt;
-                    // Smoothly adjust 2.5D depth Y between front porch (house.y) and destination lawn depth (r.baseY)!
+                    // Smooth constant-slope diagonal walk from porch (house.y) to lawn/pond (r.baseY) — ZERO vertical jump!
                     if (fabsf(r.baseY - r.y) > 0.25f) {
-                        r.y += (r.baseY - r.y) * fminf(1.0f, dt * 3.2f);
+                        float dxRem = fmaxf(14.0f * S, fabsf(r.targetX - r.x));
+                        float vy = (r.baseY - r.y) * ((walkSpd * S) / dxRem);
+                        float stepY = constrain(vy * dt, -26.0f * S * dt, 26.0f * S * dt);
+                        if (fabsf(r.baseY - r.y) <= fabsf(stepY)) r.y = r.baseY;
+                        else r.y += stepY;
                     }
                     r.facingLeft = (dir < 0.0f);
                     if (fabsf(r.x - r.targetX) < 2.2f) {
@@ -2492,11 +2529,19 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                         } else if (r.action == RES_ACT_OTSUKIMI) {
                             r.timer = 20.0f;
                         } else if (r.action == RES_ACT_FISHING) {
+                            r.timer = 70.0f;
+                        } else if (r.action == RES_ACT_STONE_SKIP) {
                             r.timer = 45.0f;
+                        } else if (r.action == RES_ACT_DUCK_PRANK) {
+                            r.timer = 38.0f;
+                        } else if (r.action == RES_ACT_POND_WATCH) {
+                            r.timer = 13.0f;
                         } else if (r.action == RES_ACT_DOG_WALK) {
                             r.timer = 4.5f;
                         } else if (r.action == RES_ACT_FRISBEE) {
                             r.timer = 30.0f;
+                        } else if (r.action == RES_ACT_DOG_TRICKS) {
+                            r.timer = 24.0f;
                         } else if (r.action == RES_ACT_DECOR_TASK) {
                             r.timer = 4.8f;
                         } else {
@@ -2564,11 +2609,32 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                     // Hanami / Otsukimi: sitting cozily on viewing mat gazing up & enjoying sakura/moon & dango!
                     r.facingLeft = (r.style == STYLE_DAD);
                     r.y = r.baseY + 4.0f * r.scale;
+                } else if (r.action == RES_ACT_POND_WATCH) {
+                    // Resident admiring pond ducks, koi, turtle & swimming swans with warm hearts!
+                    r.facingLeft = true;
+                    r.y = r.baseY;
+                    r.loveTimer -= dt;
+                    if (r.loveTimer <= 0.0f && loveEffects.size() < 20) {
+                        r.loveTimer = 2.4f;
+                        LoveEffectEnt lv;
+                        lv.x = r.x - 4.0f * S; lv.y = r.y - 26.0f * r.scale;
+                        lv.age = 0.0f; lv.maxAge = 2.0f; lv.baseScale = 0.62f; lv.swayPhase = frand(0, 6.283f); lv.alive = true;
+                        loveEffects.push_back(lv);
+                    }
                 } else if (r.action == RES_ACT_JUMP) {
                     r.y = r.baseY - fabsf(sinf(r.animCycle * 0.85f)) * 12.0f * r.scale;
                 } else if (r.action == RES_ACT_EXERCISE) {
                     r.y = r.baseY + fmaxf(0.0f, sinf(r.animCycle * 0.5f)) * 4.0f * r.scale;
-                } else if (r.action == RES_ACT_ROPE_TURN_L) {
+                }
+                // Context-aware sky reaction: if a plane, helicopter, rainbow, eclipse, shooting star or meteor shower is overhead,
+                // strolling residents naturally pause & gaze/point up toward the sky!
+                if (r.gazeUpTimer > 0.0f) r.gazeUpTimer = fmaxf(0.0f, r.gazeUpTimer - dt);
+                if (r.action == RES_ACT_WALK_L || r.action == RES_ACT_WALK_R) {
+                    bool skyWonder = !airplanes.empty() || !helicopters.empty() || rainbow.active ||
+                                     eclipse.active || !meteorShowers.empty() || !shootingStars.empty();
+                    if (skyWonder) r.gazeUpTimer = fmaxf(r.gazeUpTimer, 2.0f);
+                }
+                if (r.action == RES_ACT_ROPE_TURN_L) {
                     r.facingLeft = false; // Mom faces right toward Child & Dad
                     r.y = r.baseY;
                     bool anyLeaving = false;
@@ -2761,11 +2827,18 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                 }
                 break;
 
-            case 5: // Walk home side-by-side WITHOUT ever crossing through partner!
+            case 5: // Walk home side-by-side WITHOUT ever crossing through partner or jumping vertically!
                 r.kissLean = fmaxf(0.0f, r.kissLean - dt * 5.0f);
                 if (fabsf(r.y - house.y) > 0.25f) {
-                    r.baseY = house.y;
-                    r.y += (house.y - r.y) * fminf(1.0f, dt * 3.2f);
+                    float dxRem = fmaxf(14.0f * S, fabsf(r.doorStepX - r.x));
+                    float vy = (house.y - r.y) * ((28.0f * S) / dxRem);
+                    float stepY = constrain(vy * dt, -24.0f * S * dt, 24.0f * S * dt);
+                    if (fabsf(house.y - r.y) <= fabsf(stepY)) {
+                        r.y = house.y;
+                        r.baseY = house.y;
+                    } else {
+                        r.y += stepY;
+                    }
                 } else {
                     r.baseY = house.y;
                     r.y = house.y;
@@ -3014,13 +3087,13 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
     else if (hourFloat >= 17.5f && hourFloat <= 18.75f) targetNight = (hourFloat - 17.5f) / 1.25f;
     nightBlend += (targetNight - nightBlend) * fminf(1.0f, dt * 4.0f);
 
-    // Smooth atmospheric blends for all weather types (Overcast / Partly Cloudy / Drizzle / Rain / Snow properly veil the sky!)
+    // Smooth atmospheric blends for all weather types (Partly Cloudy keeps subtle blue sky behind abundant bright clouds!)
     float tCloudy = (weather == WEATHER_CLOUDY) ? 0.92f
                   : (weather == WEATHER_DRIZZLE ? 0.88f
                   : (weather == WEATHER_RAIN ? 0.96f
                   : (weather == WEATHER_SNOW ? 0.72f
                   : (weather == WEATHER_THUNDERSTORM || weather == WEATHER_TYPHOON ? 0.98f
-                  : (weather == WEATHER_PARTLY_CLOUDY ? 0.56f : 0.0f)))));
+                  : (weather == WEATHER_PARTLY_CLOUDY ? 0.36f : 0.0f)))));
     float tSnowSky = (weather == WEATHER_SNOW) ? 0.78f : 0.0f;
     float tFog    = (weather == WEATHER_FOG) ? 0.85f : (weather == WEATHER_TYPHOON ? 0.35f : 0.0f);
     float tRain   = (weather == WEATHER_RAIN) ? 0.95f
@@ -3274,35 +3347,55 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
                 b.vy = 0.0f;
                 b.flightState = 2;
                 b.isForaging = true;
-                b.speed = ((b.speed >= 0.0f) ? 1.0f : -1.0f) * (b.species == BIRD_PIGEON ? 14.0f : 18.0f) * S;
+                if (b.landMode == 3) {
+                    // Graceful white Swan splash-landing on the pond surface!
+                    spawnPondRipple(b.x, b.y, 24.0f * S, 2.8f);
+                    if (sound) sound->triggerSfx(SFX_BOBBER_PLOP, 0.72f);
+                    b.speed = ((b.speed >= 0.0f) ? 1.0f : -1.0f) * 12.0f * S;
+                } else if (b.landMode == 2) {
+                    // Pond shore drinking: face left toward the water!
+                    b.speed = -8.0f * S;
+                } else {
+                    b.speed = ((b.speed >= 0.0f) ? 1.0f : -1.0f) * (b.species == BIRD_PIGEON ? 14.0f : 18.0f) * S;
+                }
             }
             continue;
         }
 
         if (b.flightState == 2 || b.isForaging) {
-            // Landed on the meadow: walking/pecking/hopping naturally!
+            // Landed: meadow foraging, perched on central pond rock, drinking water at shore, OR Swan swimming on pond!
             b.isForaging = true;
             b.forageTimer -= dt;
             b.wingPhase += dt * (b.species == BIRD_PIGEON ? 6.2f : 4.8f);
+            if (b.landMode == 2 || b.landMode == 3) {
+                float prevDip = sinf(b.drinkPhase);
+                b.drinkPhase += dt * (b.landMode == 2 ? 3.2f : 1.6f);
+                float curDip = sinf(b.drinkPhase);
+                if (prevDip < 0.85f && curDip >= 0.85f) {
+                    float rx = b.x + ((b.speed >= 0.0f) ? 8.0f : -8.0f) * b.scale;
+                    spawnPondRipple(rx, b.y + 1.0f * S, 11.0f * S, 1.8f);
+                }
+            }
 
-            // Check nearby humans!
+            // Check nearby humans! (Swans swimming in pond & birds perched safely on central pond rock stay calm!)
             bool humanNear = false;
             float nearestResX = b.x;
             float scareDir = (b.speed >= 0.0f) ? 1.0f : -1.0f;
-            for (const auto& res : house.residents) {
-                if (!res.alive || !res.isVisible) continue;
-                float dx = b.x - res.x;
-                float dy = b.y - res.y;
-                if (fabsf(dx) < 92.0f * S && fabsf(dy) < 68.0f * S) {
-                    humanNear = true;
-                    nearestResX = res.x;
-                    scareDir = (dx >= 0.0f) ? 1.0f : -1.0f;
-                    break;
+            if (b.landMode != 1 && b.landMode != 3) {
+                for (const auto& res : house.residents) {
+                    if (!res.alive || !res.isVisible) continue;
+                    float dx = b.x - res.x;
+                    float dy = b.y - res.y;
+                    if (fabsf(dx) < 92.0f * S && fabsf(dy) < 68.0f * S) {
+                        humanNear = true;
+                        nearestResX = res.x;
+                        scareDir = (dx >= 0.0f) ? 1.0f : -1.0f;
+                        break;
+                    }
                 }
             }
 
             if (humanNear && b.species == BIRD_PIGEON) {
-                // Friendly Pigeon trait: NEVER flies away scared! Calmly faces the person, bobs head & coos warmly!
                 float toward = (nearestResX >= b.x) ? 1.0f : -1.0f;
                 b.speed = toward * 10.0f * S;
                 if (fabsf(nearestResX - b.x) > 22.0f * S) {
@@ -3319,13 +3412,16 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
                     if (sound) sound->triggerSfx(SFX_PIGEON_COO, 0.56f);
                 }
             } else if ((humanNear && b.species != BIRD_PIGEON) || b.forageTimer <= 0.0f) {
-                // Natural, unhurried bird liftoff from the meadow (NO rocket-like "ギュイーン" zoom!)
+                if (b.landMode == 3) {
+                    spawnPondRipple(b.x, b.y, 26.0f * S, 2.8f);
+                    if (sound) sound->triggerSfx(SFX_PUDDLE_SPLASH, 0.65f);
+                }
                 b.flightState = 3; // Take off gracefully up into the sky!
                 b.isForaging = false;
+                b.landMode = 0;
                 b.startled = humanNear;
                 b.startleIconTimer = humanNear ? 0.95f : 0.0f;
                 float outDir = humanNear ? scareDir : ((b.speed >= 0.0f) ? 1.0f : -1.0f);
-                // Natural curved takeoff: start slower horizontally with steep initial climb, then arc smoothly into cruise!
                 b.speed = outDir * (humanNear ? 30.0f : 22.0f) * S;
                 b.vy = (humanNear ? -62.0f : -46.0f) * S;
                 b.cruiseY = frand(H * 0.14f, H * 0.34f);
@@ -3334,11 +3430,19 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
                     if (sound) sound->triggerSfx(SFX_ANIMAL_STARTLE, 0.65f);
                 }
                 continue;
+            } else if (b.landMode == 3) {
+                // Swan swimming serenely back & forth across the pond surface!
+                b.x += b.speed * dt;
+                if (b.x < pond.cx - pond.rx * 0.54f && b.speed < 0.0f) b.speed = -b.speed;
+                if (b.x > pond.cx + pond.rx * 0.52f && b.speed > 0.0f) b.speed = -b.speed;
+            } else if (b.landMode == 1 || b.landMode == 2) {
+                // Perched cleanly on central pond rock OR sipping water at the pond bank (stays put!)
+                if (b.landMode == 2) b.speed = -8.0f * S;
             } else {
                 // Peaceful lawn pecking / head-bobbing stroll
                 float movePulse = (b.species == BIRD_PIGEON) ? 0.75f : (0.45f + 0.55f * fmaxf(0.0f, sinf(b.wingPhase)));
                 b.x += b.speed * dt * movePulse;
-                if (b.x < W * 0.12f && b.speed < 0.0f) b.speed = -b.speed;
+                if (b.x < W * 0.34f && b.speed < 0.0f) b.speed = -b.speed;
                 if (b.x > W * 0.72f && b.speed > 0.0f) b.speed = -b.speed;
             }
             continue;
@@ -3578,15 +3682,37 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
     }
 
     for (auto& a : animals) {
-        // 2.5D Depth wandering (animals move naturally closer & farther across the meadow!)
+        // 2.5D Depth wandering + occasional Pond Water Drinking when strolling past the pond bank!
         if (a.targetY < H * 0.60f) a.targetY = a.y;
+        if (a.drinkCooldown > 0.0f) a.drinkCooldown = fmaxf(0.0f, a.drinkCooldown - dt);
         a.depthTimer -= dt;
         if (a.depthTimer <= 0.0f && a.actionState == 0 && a.followId == 0) {
             a.depthTimer = frand(2.2f, 4.8f);
             a.targetY = frand(H * 0.678f, H * 0.858f);
         }
+        // Check if animal is strolling right beside the pond shore -> pause to drink cool pond water!
+        float pondEdgeX = pond.cx + pond.rx * 1.02f;
+        if (a.actionState == 0 && a.drinkCooldown <= 0.0f && a.followId == 0 &&
+            fabsf(a.x - pondEdgeX) < 18.0f * S && fabsf(a.y - pond.cy) < pond.ry * 0.75f &&
+            frand() < 0.45f * dt) {
+            a.actionState = 7; // Drinking water at pond edge!
+            a.drinkTimer = frand(3.6f, 5.4f);
+            a.drinkCooldown = 36.0f;
+            a.direction = -1; // Face left toward the water
+        }
 
-        if (a.actionState == 5) {
+        if (a.actionState == 7) {
+            // Gently lowering head to drink pond water with ripples!
+            a.drinkTimer -= dt;
+            a.direction = -1;
+            if (fmodf(a.drinkTimer, 1.3f) < dt) {
+                spawnPondRipple(a.x - 14.0f * a.scale, a.y - 1.0f * S, 12.0f * S, 1.9f);
+            }
+            if (a.drinkTimer <= 0.0f) {
+                a.actionState = 0;
+                a.actionTimer = frand(2.5f, 5.0f);
+            }
+        } else if (a.actionState == 5) {
             // Happily being petted ("なでなで") by a human!
             a.petTimer -= dt;
             a.heartTimer -= dt;
@@ -5734,6 +5860,97 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
             // Cheerful picnic cup / sakura viewing wave while sitting on the blanket!
             float wv = sinf(r.animCycle * 1.1f + (float)i) * 1.8f * sc;
             drawArm(shoulderX, shoulderY, shoulderX + dirSign * 4.2f * sc, shoulderY + 1.5f * sc + wv, o.top, false);
+        } else if (r.action == RES_ACT_FISHING && fishing.active) {
+            if (isActing && fishing.stage == 10) {
+                if (r.style == STYLE_DAD) {
+                    // Dad proudly holding the big caught fish up for Mom & family!
+                    drawArm(shoulderX, shoulderY, shoulderX + 5.4f * sc, shoulderY - 3.6f * sc, o.top, false);
+                } else if (r.style == STYLE_MOM) {
+                    // Mom clapping/admiring happily!
+                    float clap = sinf(fishing.timer * 8.5f) * 1.4f * sc;
+                    drawArm(shoulderX, shoulderY, shoulderX - 4.2f * sc, shoulderY - 1.5f * sc + clap, o.top, false);
+                } else {
+                    // Child cheering excitedly!
+                    float ch = sinf(fishing.timer * 9.0f) * 2.0f * sc;
+                    drawArm(shoulderX, shoulderY, shoulderX + 4.0f * sc, shoulderY - 4.8f * sc + ch, o.top, false);
+                }
+            } else if (isActing && fishing.stage >= 1 && fishing.stage <= 8) {
+                if (r.style == STYLE_CHILD) {
+                    // Child holding miniature fishing rod beside Dad (or cheering on catch!)
+                    if (fishing.stage == 6) {
+                        drawArm(shoulderX, shoulderY, shoulderX - 3.4f * sc, shoulderY - 4.6f * sc, o.top, false);
+                    } else {
+                        drawArm(shoulderX, shoulderY, shoulderX - 4.2f * sc, shoulderY + 1.4f * sc, o.top, false);
+                    }
+                } else if (fishing.stage == 1) {
+                    // Both hands physically gripping rod handle & attaching bait onto the hook!
+                    drawArm(shoulderX - 0.8f * sc, shoulderY, shoulderX - 5.6f * sc, shoulderY + 1.2f * sc, o.topShade, true);
+                    drawArm(shoulderX + 0.5f * sc, shoulderY, shoulderX - 4.2f * sc, shoulderY + 1.8f * sc, o.top, false);
+                } else if (fishing.stage == 2) {
+                    // Graceful overhead casting swing!
+                    float csP = constrain(fishing.timer / 0.85f, 0.0f, 1.0f);
+                    drawArm(shoulderX, shoulderY, shoulderX - (2.6f + 2.4f * csP) * sc, shoulderY - (2.8f - 4.2f * csP) * sc, o.top, false);
+                } else if (fishing.stage == 6) {
+                    // Joyful raised arm celebrating a caught fish!
+                    drawArm(shoulderX, shoulderY, shoulderX - 3.8f * sc, shoulderY - 3.2f * sc, o.top, false);
+                } else {
+                    // Firmly gripping brown fishing rod handle overlooking the pond!
+                    drawArm(shoulderX, shoulderY, shoulderX - 4.6f * sc, shoulderY + 1.4f * sc, o.top, false);
+                }
+            } else if (r.style == STYLE_DAD) {
+                // Walking to/from pond: front hand grips shouldered rod!
+                drawArm(shoulderX, shoulderY, shoulderX + dirSign * 2.6f * sc, shoulderY + 1.4f * sc, o.top, false);
+            } else {
+                drawArm(shoulderX, shoulderY, shoulderX + armSwing, shoulderY + 6.2f * sc, o.top, false);
+            }
+        } else if (isActing && r.action == RES_ACT_STONE_SKIP && stoneSkip.active) {
+            if (stoneSkip.stage == 1) {
+                // Reaching down to pick up a flat skipping stone from the shore!
+                drawArm(shoulderX, shoulderY, shoulderX - 3.6f * sc, shoulderY + 6.2f * sc, o.top, false);
+            } else if (stoneSkip.stage == 2) {
+                // Side-arm wind-up & brisk flick across the water!
+                float sp = constrain(stoneSkip.timer / 0.65f, 0.0f, 1.0f);
+                float sx = (sp < 0.55f) ? (3.5f * sc) : (-5.8f * sc);
+                drawArm(shoulderX, shoulderY, shoulderX + sx, shoulderY + 1.8f * sc, o.top, false);
+            } else if (stoneSkip.stage == 4 && stoneSkip.skipsDone >= 3) {
+                // Happy cheer for 3+ consecutive stone skips!
+                drawArm(shoulderX, shoulderY, shoulderX - 4.0f * sc, shoulderY - 5.2f * sc, o.top, false);
+            } else {
+                drawArm(shoulderX, shoulderY, shoulderX - 3.8f * sc, shoulderY + 2.4f * sc, o.top, false);
+            }
+        } else if (isActing && r.action == RES_ACT_DUCK_PRANK && duckPrank.active) {
+            if (duckPrank.stage == 1) {
+                drawArm(shoulderX, shoulderY, shoulderX - 3.4f * sc, shoulderY + 6.0f * sc, o.top, false);
+            } else if (duckPrank.stage == 2) {
+                float p = constrain(duckPrank.timer / 0.55f, 0.0f, 1.0f);
+                drawArm(shoulderX, shoulderY, shoulderX + (p < 0.5f ? 3.2f : -5.6f) * sc, shoulderY - (p < 0.5f ? 1.0f : 3.2f) * sc, o.top, false);
+            } else {
+                float g = sinf(duckPrank.timer * 8.0f) * 1.4f * sc;
+                drawArm(shoulderX, shoulderY, shoulderX - 4.2f * sc, shoulderY - 1.5f * sc + g, o.top, false);
+            }
+        } else if (isActing && r.action == RES_ACT_POND_WATCH) {
+            // Pointing warmly toward ducks, koi, turtle & swimming swans in the pond!
+            float g = sinf(r.animCycle * 0.8f) * 1.2f * sc;
+            drawArm(shoulderX, shoulderY, shoulderX - 5.4f * sc, shoulderY + 0.8f * sc + g, o.top, false);
+        } else if (isActing && r.gazeUpTimer > 0.0f) {
+            // Context-aware sky reaction: raising hand & pointing up at planes, helicopters, rainbows, meteors, or eclipse!
+            drawArm(shoulderX, shoulderY, shoulderX + dirSign * 4.4f * sc, shoulderY - 6.8f * sc, o.top, false);
+        } else if (isActing && r.action == RES_ACT_DOG_TRICKS && petDog.state == 7) {
+            if (petDog.trickStage == 1) {
+                // 「おすわり！」 Firm raised hand command toward dog!
+                drawArm(shoulderX, shoulderY, shoulderX + dirSign * 5.6f * sc, shoulderY - 2.6f * sc, o.top, false);
+            } else if (petDog.trickStage == 2) {
+                // 「おまわり！」 Hand circling playfully overhead cueing the dog to spin!
+                float cx = cosf(petDog.spinPhase * 1.1f) * 2.2f * sc;
+                float cy = sinf(petDog.spinPhase * 1.1f) * 1.4f * sc;
+                drawArm(shoulderX, shoulderY, shoulderX + dirSign * 4.4f * sc + cx, shoulderY - 5.2f * sc + cy, o.top, false);
+            } else if (petDog.trickStage == 3) {
+                // 「よしよし！」 Reaching down to pat & praise the dog!
+                float pat = sinf(petDog.trickTimer * 10.0f) * 1.3f * sc;
+                drawArm(shoulderX, shoulderY, shoulderX + dirSign * 5.8f * sc, shoulderY + 5.2f * sc + pat, o.top, false);
+            } else {
+                drawArm(shoulderX, shoulderY, shoulderX + dirSign * 4.5f * sc, shoulderY + 2.5f * sc, o.top, false);
+            }
         } else if (isKissing) {
             drawArm(shoulderX, shoulderY, shoulderX + dir * 4.8f * sc, shoulderY + 3.2f * sc, o.topShade, true);
         } else if (isHoldingHands) {
@@ -6178,6 +6395,97 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
             // Cheerful picnic cup / sakura viewing wave while sitting on the blanket!
             float wv = sinf(r.animCycle * 1.1f + (float)i) * 1.8f * sc;
             drawArm(shoulderX, shoulderY, shoulderX + dirSign * 4.2f * sc, shoulderY + 1.5f * sc + wv, o.top, false);
+        } else if (r.action == RES_ACT_FISHING && fishing.active) {
+            if (isActing && fishing.stage == 10) {
+                if (r.style == STYLE_DAD) {
+                    // Dad proudly holding the big caught fish up for Mom & family!
+                    drawArm(shoulderX, shoulderY, shoulderX + 5.4f * sc, shoulderY - 3.6f * sc, o.top, false);
+                } else if (r.style == STYLE_MOM) {
+                    // Mom clapping/admiring happily!
+                    float clap = sinf(fishing.timer * 8.5f) * 1.4f * sc;
+                    drawArm(shoulderX, shoulderY, shoulderX - 4.2f * sc, shoulderY - 1.5f * sc + clap, o.top, false);
+                } else {
+                    // Child cheering excitedly!
+                    float ch = sinf(fishing.timer * 9.0f) * 2.0f * sc;
+                    drawArm(shoulderX, shoulderY, shoulderX + 4.0f * sc, shoulderY - 4.8f * sc + ch, o.top, false);
+                }
+            } else if (isActing && fishing.stage >= 1 && fishing.stage <= 8) {
+                if (r.style == STYLE_CHILD) {
+                    // Child holding miniature fishing rod beside Dad (or cheering on catch!)
+                    if (fishing.stage == 6) {
+                        drawArm(shoulderX, shoulderY, shoulderX - 3.4f * sc, shoulderY - 4.6f * sc, o.top, false);
+                    } else {
+                        drawArm(shoulderX, shoulderY, shoulderX - 4.2f * sc, shoulderY + 1.4f * sc, o.top, false);
+                    }
+                } else if (fishing.stage == 1) {
+                    // Both hands physically gripping rod handle & attaching bait onto the hook!
+                    drawArm(shoulderX - 0.8f * sc, shoulderY, shoulderX - 5.6f * sc, shoulderY + 1.2f * sc, o.topShade, true);
+                    drawArm(shoulderX + 0.5f * sc, shoulderY, shoulderX - 4.2f * sc, shoulderY + 1.8f * sc, o.top, false);
+                } else if (fishing.stage == 2) {
+                    // Graceful overhead casting swing!
+                    float csP = constrain(fishing.timer / 0.85f, 0.0f, 1.0f);
+                    drawArm(shoulderX, shoulderY, shoulderX - (2.6f + 2.4f * csP) * sc, shoulderY - (2.8f - 4.2f * csP) * sc, o.top, false);
+                } else if (fishing.stage == 6) {
+                    // Joyful raised arm celebrating a caught fish!
+                    drawArm(shoulderX, shoulderY, shoulderX - 3.8f * sc, shoulderY - 3.2f * sc, o.top, false);
+                } else {
+                    // Firmly gripping brown fishing rod handle overlooking the pond!
+                    drawArm(shoulderX, shoulderY, shoulderX - 4.6f * sc, shoulderY + 1.4f * sc, o.top, false);
+                }
+            } else if (r.style == STYLE_DAD) {
+                // Walking to/from pond: front hand grips shouldered rod!
+                drawArm(shoulderX, shoulderY, shoulderX + dirSign * 2.6f * sc, shoulderY + 1.4f * sc, o.top, false);
+            } else {
+                drawArm(shoulderX, shoulderY, shoulderX + armSwing, shoulderY + 6.2f * sc, o.top, false);
+            }
+        } else if (isActing && r.action == RES_ACT_STONE_SKIP && stoneSkip.active) {
+            if (stoneSkip.stage == 1) {
+                // Reaching down to pick up a flat skipping stone from the shore!
+                drawArm(shoulderX, shoulderY, shoulderX - 3.6f * sc, shoulderY + 6.2f * sc, o.top, false);
+            } else if (stoneSkip.stage == 2) {
+                // Side-arm wind-up & brisk flick across the water!
+                float sp = constrain(stoneSkip.timer / 0.65f, 0.0f, 1.0f);
+                float sx = (sp < 0.55f) ? (3.5f * sc) : (-5.8f * sc);
+                drawArm(shoulderX, shoulderY, shoulderX + sx, shoulderY + 1.8f * sc, o.top, false);
+            } else if (stoneSkip.stage == 4 && stoneSkip.skipsDone >= 3) {
+                // Happy cheer for 3+ consecutive stone skips!
+                drawArm(shoulderX, shoulderY, shoulderX - 4.0f * sc, shoulderY - 5.2f * sc, o.top, false);
+            } else {
+                drawArm(shoulderX, shoulderY, shoulderX - 3.8f * sc, shoulderY + 2.4f * sc, o.top, false);
+            }
+        } else if (isActing && r.action == RES_ACT_DUCK_PRANK && duckPrank.active) {
+            if (duckPrank.stage == 1) {
+                drawArm(shoulderX, shoulderY, shoulderX - 3.4f * sc, shoulderY + 6.0f * sc, o.top, false);
+            } else if (duckPrank.stage == 2) {
+                float p = constrain(duckPrank.timer / 0.55f, 0.0f, 1.0f);
+                drawArm(shoulderX, shoulderY, shoulderX + (p < 0.5f ? 3.2f : -5.6f) * sc, shoulderY - (p < 0.5f ? 1.0f : 3.2f) * sc, o.top, false);
+            } else {
+                float g = sinf(duckPrank.timer * 8.0f) * 1.4f * sc;
+                drawArm(shoulderX, shoulderY, shoulderX - 4.2f * sc, shoulderY - 1.5f * sc + g, o.top, false);
+            }
+        } else if (isActing && r.action == RES_ACT_POND_WATCH) {
+            // Pointing warmly toward ducks, koi, turtle & swimming swans in the pond!
+            float g = sinf(r.animCycle * 0.8f) * 1.2f * sc;
+            drawArm(shoulderX, shoulderY, shoulderX - 5.4f * sc, shoulderY + 0.8f * sc + g, o.top, false);
+        } else if (isActing && r.gazeUpTimer > 0.0f) {
+            // Context-aware sky reaction: raising hand & pointing up at planes, helicopters, rainbows, meteors, or eclipse!
+            drawArm(shoulderX, shoulderY, shoulderX + dirSign * 4.4f * sc, shoulderY - 6.8f * sc, o.top, false);
+        } else if (isActing && r.action == RES_ACT_DOG_TRICKS && petDog.state == 7) {
+            if (petDog.trickStage == 1) {
+                // 「おすわり！」 Firm raised hand command toward dog!
+                drawArm(shoulderX, shoulderY, shoulderX + dirSign * 5.6f * sc, shoulderY - 2.6f * sc, o.top, false);
+            } else if (petDog.trickStage == 2) {
+                // 「おまわり！」 Hand circling playfully overhead cueing the dog to spin!
+                float cx = cosf(petDog.spinPhase * 1.1f) * 2.2f * sc;
+                float cy = sinf(petDog.spinPhase * 1.1f) * 1.4f * sc;
+                drawArm(shoulderX, shoulderY, shoulderX + dirSign * 4.4f * sc + cx, shoulderY - 5.2f * sc + cy, o.top, false);
+            } else if (petDog.trickStage == 3) {
+                // 「よしよし！」 Reaching down to pat & praise the dog!
+                float pat = sinf(petDog.trickTimer * 10.0f) * 1.3f * sc;
+                drawArm(shoulderX, shoulderY, shoulderX + dirSign * 5.8f * sc, shoulderY + 5.2f * sc + pat, o.top, false);
+            } else {
+                drawArm(shoulderX, shoulderY, shoulderX + dirSign * 4.5f * sc, shoulderY + 2.5f * sc, o.top, false);
+            }
         } else if (isKissing) {
             // Warm affectionate embrace: Dad holds Mom's waist/back, Mom rests hand gently on Dad's shoulder!
             float embraceY = (r.style == STYLE_MOM) ? (shoulderY + 0.6f * sc) : (shoulderY + 3.2f * sc);
@@ -6541,11 +6849,14 @@ void NatureScene::drawGroundAnimal(uint16_t* fb, const GroundAnimalEnt& a) {
     float wb = a.walkBlend; // 0 = standing planted, 1 = full stride
     float nuzzleShift = (a.actionState == 3 && a.nuzzleTimer > 0.0f) ? sinf(a.tailPhase * 2.2f) * 1.4f * s : 0.0f;
 
-    // Gentle body bob synced to stride (damped smoothly to 0 when stopped)
+    // Gentle body bob synced to stride (damped smoothly to 0 when stopped) + shallow pond water wading submerge!
     float bounce = fabsf(sinf(a.animTime)) * 1.8f * s * wb;
+    bool inWater = isPointInPondWater(a.x, a.y);
+    float waterSink = inWater ? (3.2f * s) : 0.0f;
+    float drinkDip = (a.actionState == 7) ? (3.8f * s * (0.65f + 0.35f * sinf(a.drinkTimer * 4.5f))) : 0.0f;
     float ox = a.x + nuzzleShift * 0.5f;
-    float groundY = a.y;
-    float bodyY = groundY - bounce;
+    float groundY = a.y + waterSink;
+    float bodyY = groundY - bounce + drinkDip * 0.35f;
 
     auto tx = [&](float lx) { return ox + lx * dir; };
     auto ty = [&](float ly) { return bodyY + ly; };
@@ -6712,6 +7023,9 @@ void NatureScene::drawGroundAnimal(uint16_t* fb, const GroundAnimalEnt& a) {
         drawLeg(-6.2f * s, -8.2f * s, legLen, 0.0f,     false, legCol, legThick);
         drawLeg( 7.0f * s, -8.2f * s, legLen, 3.14159f, true,  legCol, legThick);
     }
+    if (inWater) {
+        drawShallowWaterOverlay(fb, a.x, a.y + 1.2f * s, 9.5f * s);
+    }
 }
 
 void NatureScene::drawSeasonalParticles(uint16_t* fb, bool snowLayerOnly) {
@@ -6845,29 +7159,51 @@ void NatureScene::drawBird(uint16_t* fb, const BirdEnt& b) {
         beakCol     = lerp565(rgb565( 78,  64,  54), rgb565( 34,  28,  26), nightBlend * 0.74f);
     }
 
-    // Cute perched/walking pose when landed on the meadow (pigeons walk with classic head-bobbing!)
+    // 1. GRACEFUL WHITE SWAN SWIMMING IN THE POND! (S-curved white neck, buoyant floating body, gentle water wake!)
+    if (b.isForaging && b.species == BIRD_SWAN && b.landMode == 3) {
+        float bob = sinf(b.wingPhase * 0.55f) * 0.8f * s;
+        float dip = (sinf(b.drinkPhase) > 0.65f) ? ((sinf(b.drinkPhase) - 0.65f) * 14.0f * s) : 0.0f;
+        float bx = b.x, by = b.y - 2.2f * s + bob;
+        uint16_t wakeC = lerp565(rgb565(194, 236, 255), rgb565(92, 134, 188), nightBlend * 0.68f);
+        drawLineBlend(fb, W, H, bx - dir * 13.0f * s, b.y + 1.0f * s, bx + dir * 7.5f * s, b.y + 1.0f * s, wakeC, 0.55f, fmaxf(1.0f, 1.3f * s));
+        // Plump buoyant floating swan torso & folded fluffy wings
+        fillEllipseRot(fb, W, H, bx, by, 8.2f * s, 3.8f * s, -0.06f * dir, bodyCol, 1.0f);
+        fillEllipseRot(fb, W, H, bx - 1.2f * s * dir, by - 1.8f * s, 6.4f * s, 2.5f * s, -0.14f * dir, wingNearCol, 0.96f);
+        // Graceful S-curved long white swan neck!
+        float nx0 = bx + 5.6f * s * dir, ny0 = by - 0.8f * s;
+        float nx1 = bx + 8.0f * s * dir, ny1 = by - 6.8f * s + dip * 0.45f;
+        float nx2 = bx + 6.8f * s * dir, ny2 = by - 11.2f * s + dip;
+        drawLineBlend(fb, W, H, nx0, ny0, nx1, ny1, bodyCol, 1.0f, fmaxf(1.8f, 2.3f * s));
+        drawLineBlend(fb, W, H, nx1, ny1, nx2, ny2, bodyCol, 1.0f, fmaxf(1.5f, 1.9f * s));
+        fillCircleBlend(fb, W, H, nx2 + 0.8f * s * dir, ny2, 2.0f * s, headCol, 1.0f);
+        drawLineBlend(fb, W, H, nx2 + 2.2f * s * dir, ny2 + 0.2f * s, nx2 + 5.0f * s * dir, ny2 + 0.9f * s, beakCol, 1.0f, fmaxf(1.2f, 1.5f * s));
+        fillCircleBlend(fb, W, H, nx2 + 1.8f * s * dir, ny2 - 0.2f * s, fmaxf(0.6f, 0.7f * s), rgb565(24, 24, 28), 1.0f);
+        return;
+    }
+
+    // 2. Cute perched/walking/drinking pose when landed on meadow, center pond rock, OR drinking at pond edge!
     if (b.isForaging) {
-        float hop = (b.species == BIRD_PIGEON) ? 0.0f : (fmaxf(0.0f, sinf(b.wingPhase)) * 2.8f * s);
-        float headBob = (b.species == BIRD_PIGEON) ? (sinf(b.wingPhase) * 1.4f * s * dir) : 0.0f;
-        float legWalk = (b.species == BIRD_PIGEON) ? (sinf(b.wingPhase) * 1.4f * s) : 0.0f;
+        float hop = (b.species == BIRD_PIGEON || b.landMode == 1 || b.landMode == 2) ? 0.0f : (fmaxf(0.0f, sinf(b.wingPhase)) * 2.8f * s);
+        float headBob = (b.species == BIRD_PIGEON && b.landMode == 0) ? (sinf(b.wingPhase) * 1.4f * s * dir) : 0.0f;
+        float drinkDip = (b.landMode == 2) ? (fmaxf(0.0f, sinf(b.drinkPhase)) * 4.4f * s) : 0.0f;
+        float legWalk = (b.species == BIRD_PIGEON && b.landMode == 0) ? (sinf(b.wingPhase) * 1.4f * s) : 0.0f;
         float bx = b.x, by = b.y - 3.8f * s - hop;
         drawLineBlend(fb, W, H, bx - 1.2f * s, by + 2.0f * s, bx - 1.6f * s + legWalk, b.y, beakCol, 1.0f, fmaxf(1.0f, 1.15f * s));
         drawLineBlend(fb, W, H, bx + 1.2f * s, by + 2.0f * s, bx + 1.4f * s - legWalk, b.y, beakCol, 1.0f, fmaxf(1.0f, 1.15f * s));
-        fillEllipseRot(fb, W, H, bx, by, (b.species == BIRD_PIGEON ? 5.6f : 4.8f) * s, (b.species == BIRD_PIGEON ? 3.4f : 3.0f) * s, -0.18f * dir, bodyCol, 1.0f);
+        fillEllipseRot(fb, W, H, bx, by, (b.species == BIRD_PIGEON ? 5.6f : 4.8f) * s, (b.species == BIRD_PIGEON ? 3.4f : 3.0f) * s, (-0.18f + drinkDip * 0.08f) * dir, bodyCol, 1.0f);
         fillEllipseRot(fb, W, H, bx + 0.4f * s * dir, by + 1.0f * s, 3.6f * s, 1.8f * s, 0.0f, bellyCol, 0.92f);
         if (b.species == BIRD_PIGEON) {
-            // Iconic twin dark wing-bars + iridescent emerald-violet neck ring!
             drawLineBlend(fb, W, H, bx - 1.8f * s * dir, by - 1.2f * s, bx - 0.2f * s * dir, by + 1.4f * s, rgb565(56, 62, 74), 0.85f, fmaxf(1.0f, 1.2f * s));
-            fillCircleBlend(fb, W, H, bx + 3.2f * s * dir + headBob * 0.5f, by - 1.8f * s, 1.8f * s, rgb565(76, 148, 128), 0.85f);
+            fillCircleBlend(fb, W, H, bx + 3.2f * s * dir + headBob * 0.5f, by - 1.8f * s + drinkDip * 0.5f, 1.8f * s, rgb565(76, 148, 128), 0.85f);
         }
-        fillCircleBlend(fb, W, H, bx + 3.8f * s * dir + headBob, by - 2.8f * s, 2.3f * s, headCol, 1.0f);
+        fillCircleBlend(fb, W, H, bx + 3.8f * s * dir + headBob, by - 2.8f * s + drinkDip, 2.3f * s, headCol, 1.0f);
         if (b.species == BIRD_SPARROW) {
-            fillCircleBlend(fb, W, H, bx + 4.2f * s * dir, by - 2.2f * s, 1.2f * s, bellyCol, 0.95f);
-            fillCircleBlend(fb, W, H, bx + 4.3f * s * dir, by - 2.1f * s, fmaxf(0.6f, 0.65f * s), rgb565(24, 20, 20), 0.95f);
+            fillCircleBlend(fb, W, H, bx + 4.2f * s * dir, by - 2.2f * s + drinkDip, 1.2f * s, bellyCol, 0.95f);
+            fillCircleBlend(fb, W, H, bx + 4.3f * s * dir, by - 2.1f * s + drinkDip, fmaxf(0.6f, 0.65f * s), rgb565(24, 20, 20), 0.95f);
         } else if (b.species == BIRD_PIGEON) {
-            fillCircleBlend(fb, W, H, bx + 4.4f * s * dir + headBob, by - 3.0f * s, fmaxf(0.65f, 0.75f * s), rgb565(246, 142, 48), 0.95f);
+            fillCircleBlend(fb, W, H, bx + 4.4f * s * dir + headBob, by - 3.0f * s + drinkDip, fmaxf(0.65f, 0.75f * s), rgb565(246, 142, 48), 0.95f);
         }
-        drawLineBlend(fb, W, H, bx + 5.6f * s * dir + headBob, by - 2.6f * s, bx + 8.0f * s * dir + headBob, by - 2.1f * s,
+        drawLineBlend(fb, W, H, bx + 5.6f * s * dir + headBob, by - 2.6f * s + drinkDip, bx + 8.0f * s * dir + headBob, by - 2.1f * s + drinkDip * 1.15f,
                       (b.species == BIRD_PIGEON ? rgb565(82, 86, 96) : beakCol), 1.0f, fmaxf(1.1f, 1.3f * s));
         drawLineBlend(fb, W, H, bx - 3.5f * s * dir, by - 0.5f * s, bx - 8.2f * s * dir, by - 2.2f * s, wingNearCol, 1.0f, fmaxf(1.3f, 1.8f * s));
         return;

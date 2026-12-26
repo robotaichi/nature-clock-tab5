@@ -428,7 +428,7 @@ static const DebugEventDef DBG_SKY[10] = {
     {"流星群/流れ星",0x818CF8U},{"日食/月食(超レア)",0xFB7185U},{"オーロラ", 0x34D399U}, {"12星座",     0xC084FCU}, {"ホタル",     0xA3E635U}
 };
 static const DebugEventDef DBG_FAMILY[10] = {
-    {"池で魚釣り",      0x38BDF8U}, {"犬散歩/フリスビー",0xF59E0BU}, {"飼い猫の出入り",  0xFB923CU}, {"車: 来客談笑",    0x4ADE80U}, {"車: 家族で遠出",  0x2DD4BFU},
+    {"池:釣/石切/カモ", 0x38BDF8U}, {"犬:散歩/芸/フリ", 0xF59E0BU}, {"飼い猫の出入り",  0xFB923CU}, {"車: 来客談笑",    0x4ADE80U}, {"車: 家族で遠出",  0x2DD4BFU},
     {"なわとび/おにご", 0xF472B6U}, {"散歩/キス/家族",  0xFB7185U}, {"雪だるま/水たまり",0xBAE6FDU},{"2F洗濯/ラジオ体操",0xFACC15U},{"カーテン/ベランダ",0x818CF8U}
 };
 static const DebugEventDef DBG_RARE[12] = {
@@ -1894,14 +1894,33 @@ bool UiManager::handleDebugTouch(int tx, int ty) {
             int r = i / 5, c = i % 5;
             if (hitRect(tx, ty, cx + c * (fw + 12) - 5, bodyY + 34 + r * (fh + 10) - 4, fw + 10, fh + 8)) {
                 switch (i) {
-                    case 0:
-                        scene->triggerPondFishing();
-                        showToast("池で魚釣り (餌→投げ入れ→浮きポチャン→バケツ)!");
+                    case 0: {
+                        static uint8_t pMode = 0;
+                        uint8_t m = pMode++ % 5;
+                        if (m == 0) {
+                            scene->triggerDuckPrank();
+                            showToast("子どもがカモに小石いたずら (カモ逃げる→落ち着くと戻る)!", 2.5f);
+                        } else if (m == 1) {
+                            scene->triggerPondWatch();
+                            showToast("池の生き物 (カモ・鯉・亀・白鳥) をのんびり観賞!", 2.4f);
+                        } else if (m == 2) {
+                            scene->triggerStoneSkipping();
+                            showToast("池で石切り (水切り・連続バウンド→ポチャン)!", 2.4f);
+                        } else if (m == 3) {
+                            scene->triggerPondFishing(1);
+                            showToast("親子で池釣り (釣れたらママに見せに行くよ!)", 2.4f);
+                        } else {
+                            scene->triggerPondFishing(0);
+                            showToast("パパの池釣り (物理曲線糸→家族にお披露目!)", 2.4f);
+                        }
                         break;
+                    }
                     case 1: {
                         static uint8_t dMode = 0;
-                        if ((dMode++ & 1) == 0) { scene->triggerDogWalk(); showToast("ペットの犬とお散歩!"); }
-                        else                    { scene->triggerDogFrisbee(); showToast("ペットの犬とフリスビー遊び!"); }
+                        uint8_t m = dMode++ % 3;
+                        if (m == 0)      { scene->triggerDogTricks(); showToast("犬と芸あそび (おすわり→おまわり→よしよし)!"); }
+                        else if (m == 1) { scene->triggerDogWalk();   showToast("ペットの犬とお散歩!"); }
+                        else             { scene->triggerDogFrisbee(); showToast("ペットの犬とフリスビー遊び!"); }
                         break;
                     }
                     case 2:

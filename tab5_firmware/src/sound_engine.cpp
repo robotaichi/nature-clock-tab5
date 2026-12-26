@@ -1242,8 +1242,9 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
     float heliPitch = 1.0f + st.helicopterDoppler * 0.11f;
     float tUfoBeam = constrain(st.ufoBeamIntensity, 0.0f, 1.0f);
     float ufoPitch = constrain(st.ufoBeamPitch, 0.7f, 1.6f);
-    // Soothing babbling brook / pond stream murmur (extra calming & cozy at night!)
-    float tStream = (st.snowLevel > 0.85f) ? 0.18f : (st.isNight ? 0.56f : 0.24f);
+    // Soothing babbling brook / pond stream murmur (linked naturally with breeze & extra calming at night!)
+    float windStreamMul = 0.82f + 0.36f * constrain(st.windSpeed, 0.0f, 1.6f);
+    float tStream = ((st.snowLevel > 0.85f) ? 0.18f : (st.isNight ? 0.56f : 0.24f)) * windStreamMul;
     if (anyRain) tStream *= 0.65f;
     float tCar = constrain(st.carEngineIntensity, 0.0f, 1.0f);
 

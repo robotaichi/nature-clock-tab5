@@ -25,10 +25,12 @@ void NatureScene::initCountrysideLife() {
     pond.ry = H * 0.072f;
     pond.rockX = pond.cx - pond.rx * 0.66f;
     pond.rockY = pond.cy - pond.ry * 0.56f;
+    pond.centerRockX = pond.cx - pond.rx * 0.06f;
+    pond.centerRockY = pond.cy - pond.ry * 0.06f;
     pond.duckCount = 2;
-    pond.ducks[0] = { pond.cx - pond.rx * 0.25f, pond.cy - pond.ry * 0.14f, 0, pond.cx + pond.rx * 0.38f, 0.0f, 5.0f, 0.0f, 1, false };
-    pond.ducks[1] = { pond.cx + pond.rx * 0.24f, pond.cy + pond.ry * 0.20f, 0, pond.cx - pond.rx * 0.34f, 2.1f, 8.5f, 0.0f, -1, false };
-    pond.ducks[2] = { pond.cx - pond.rx * 0.38f, pond.cy - pond.ry * 0.06f, 0, pond.cx + pond.rx * 0.22f, 1.0f, 9.0f, 0.0f, 1, true };
+    pond.ducks[0] = { pond.cx - pond.rx * 0.25f, pond.cy - pond.ry * 0.14f, 0, pond.cx + pond.rx * 0.38f, 0.0f, 5.0f, 0.0f, 0.0f, pond.cx - pond.rx * 0.12f, pond.cy - pond.ry * 0.14f, 1, false };
+    pond.ducks[1] = { pond.cx + pond.rx * 0.24f, pond.cy + pond.ry * 0.22f, 0, pond.cx - pond.rx * 0.34f, 2.1f, 8.5f, 0.0f, 0.0f, pond.cx + pond.rx * 0.22f, pond.cy + pond.ry * 0.22f, -1, false };
+    pond.ducks[2] = { pond.cx - pond.rx * 0.38f, pond.cy - pond.ry * 0.06f, 0, pond.cx + pond.rx * 0.22f, 1.0f, 9.0f, 0.0f, 0.0f, pond.cx - pond.rx * 0.25f, pond.cy - pond.ry * 0.06f, 1, true };
     for (int k = 0; k < 4; ++k) {
         pond.kois[k].x = pond.cx + frand(-pond.rx * 0.60f, pond.rx * 0.60f);
         pond.kois[k].y = pond.cy + frand(-pond.ry * 0.50f, pond.ry * 0.50f);
@@ -43,10 +45,13 @@ void NatureScene::initCountrysideLife() {
     pond.turtle.y = pond.rockY + 5.0f * S;
     pond.turtle.timer = frand(18.0f, 45.0f);
 
-    // 2. Fishing, Otsukimi & House Decor states
+    // 2. Fishing, Stone Skipping, Otsukimi & House Decor states
     fishing = FishingState{};
     fishing.bucketX = pond.cx + pond.rx * 1.05f;
     fishing.bucketY = pond.cy + 1.5f * S;
+
+    stoneSkip = StoneSkipState{};
+    duckPrank = DuckPrankState{};
 
     otsukimi = OtsukimiState{};
     otsukimi.matX = W * 0.49f;
@@ -54,17 +59,16 @@ void NatureScene::initCountrysideLife() {
 
     houseDecor = HouseDecorState{};
 
-    // 3. Family Pets: Doghouse nestled cleanly between house and enlarged right tree + Pet Cat indoors!
+    // 3. Family Pets: Spacious Doghouse nestled cleanly between house and right tree + Pet Cat indoors!
     petDog = PetDogState{};
-    petDog.homeX = W * 0.818f;
-    petDog.homeY = house.y + 10.0f * S;
-    petDog.x = petDog.homeX - 16.0f * S;
-    petDog.y = petDog.homeY + 3.0f * S;
+    petDog.homeX = W * 0.822f;
+    petDog.homeY = house.y + 12.0f * S;
+    petDog.x = petDog.homeX - 24.0f * S;
+    petDog.y = petDog.homeY + 6.0f * S;
     petDog.targetX = petDog.x;
     petDog.targetY = petDog.y;
     petDog.state = 1;
     petDog.posture = 1; // Sitting neatly on guard ("おすわり")!
-    petDog.stateTimer = 10.0f;
     petDog.stateTimer = frand(6.0f, 14.0f);
 
     petCat = PetCatState{};
@@ -77,11 +81,39 @@ void NatureScene::initCountrysideLife() {
 
     // 4. Car Event state (Family car parked cleanly left of house along meadow lane!)
     carEvent = CarEventState{};
-    carEvent.parkX = W * 0.545f;
+    carEvent.parkX = W * 0.538f;
+    carEvent.parkY = house.y + 20.0f * S;
     carEvent.carX = carEvent.parkX;
-    carEvent.carY = house.y + 18.0f * S;
+    carEvent.carY = carEvent.parkY;
+    carEvent.carDir = -1;
+    carEvent.turnScaleX = 1.0f;
     carEvent.familyCarParked = true;
     carEvent.eventCooldown = frand(1200.0f, 2400.0f);
+}
+
+bool NatureScene::isPointInPondWater(float wx, float wy) const {
+    float nx = (wx - pond.cx) / fmaxf(4.0f, pond.rx * 0.96f);
+    float ny = (wy - pond.cy) / fmaxf(3.0f, pond.ry * 0.94f);
+    if (nx * nx + ny * ny < 0.95f) return true;
+    // Also check meandering upper-left river channel
+    if (wx < pond.cx && wy > H * 0.675f && wy < pond.cy + pond.ry * 0.45f) {
+        float t = constrain((wx + 12.0f * S) / fmaxf(12.0f, pond.cx - pond.rx * 0.16f + 12.0f * S), 0.0f, 1.0f);
+        float ry = (H * 0.688f) + t * (pond.cy - H * 0.688f)
+                 + sinf(t * 5.6f) * 12.5f * S - cosf(t * 2.8f) * 4.5f * S;
+        float halfH = (8.0f + t * 14.0f) * S;
+        if (fabsf(wy - ry) < halfH) return true;
+    }
+    return false;
+}
+
+void NatureScene::drawShallowWaterOverlay(uint16_t* fb, float wx, float wy, float halfW) {
+    uint16_t waterC = lerp565(rgb565(56, 148, 218), rgb565(22, 54, 102), nightBlend * 0.72f);
+    uint16_t ringC  = lerp565(rgb565(196, 238, 255), rgb565(96, 142, 198), nightBlend * 0.68f);
+    // Translucent shallow water band covering submerged paws/ankles + gentle concentric water ring!
+    fillEllipseRot(fb, W, H, wx, wy - 1.2f * S, halfW * 1.15f, 3.2f * S, 0.0f, waterC, 0.64f);
+    float pulse = 0.75f + 0.25f * fastSin(pond.ripplePhase * 2.8f + wx * 0.05f);
+    drawLineBlend(fb, W, H, wx - halfW * (1.25f * pulse), wy - 0.6f * S,
+                  wx + halfW * (1.25f * pulse), wy - 0.6f * S, ringC, 0.52f, fmaxf(1.0f, 1.2f * S));
 }
 
 static HouseDecorType resolveCalendarDecor(int month, int day, SeasonType season) {
@@ -126,20 +158,39 @@ void NatureScene::triggerDecorDebug(HouseDecorType dec) {
     }
 }
 
-void NatureScene::triggerPondFishing() {
+void NatureScene::spawnPondRipple(float x, float y, float maxR, float maxAge) {
+    int slot = -1;
+    float oldest = -1.0f;
+    for (int i = 0; i < 6; ++i) {
+        if (!pond.ripples[i].active) { slot = i; break; }
+        float frac = pond.ripples[i].age / fmaxf(0.1f, pond.ripples[i].maxAge);
+        if (frac > oldest) { oldest = frac; slot = i; }
+    }
+    if (slot >= 0) {
+        pond.ripples[slot] = { true, x, y, 0.0f, maxAge, maxR };
+    }
+}
+
+void NatureScene::triggerPondFishing(int withChildMode) {
     if (isFamilyAwayByCar() || santa.active || isSevereWeather()) return;
     house.residents.clear();
     house.doorOpen = 0.0f;
     house.ropeActive = false;
     house.taisoActive = false;
     otsukimi.active = false;
+    stoneSkip.active = false;
 
+    bool bringChild = (withChildMode == 1) ? true : ((withChildMode == 0) ? false : (frand() < 0.50f));
     fishing = FishingState{};
     fishing.active = true;
+    fishing.withChild = bringChild;
+    fishing.momCalled = false;
     fishing.stage = 0;
     fishing.timer = 0.0f;
     fishing.bucketX = pond.cx + pond.rx * 1.05f;
-    fishing.bucketY = pond.cy + 1.5f * S;
+    fishing.bucketY = pond.cy + 2.5f * S;
+    fishing.showcaseX = W * 0.56f;
+    fishing.showcaseY = house.y + 24.0f * S;
     fishing.castsLeft = (uint8_t)(2 + (esp_random() % 2));
 
     ResidentEnt dad;
@@ -147,10 +198,102 @@ void NatureScene::triggerPondFishing() {
     dad.scale = 1.72f * S;
     dad.doorStepX = house.x; dad.insideX = house.x + 8.0f * house.scale;
     dad.x = dad.insideX; dad.baseY = pond.cy + 2.0f * S; dad.y = house.y;
-    dad.targetX = pond.cx + pond.rx * 1.04f;
+    dad.targetX = pond.cx + pond.rx * 1.02f;
     dad.state = 0; dad.exitDelay = 0.0f; dad.facingLeft = true; dad.faceDir = -1.0f;
-    dad.timer = 60.0f;
+    dad.timer = 70.0f;
     house.residents.push_back(dad);
+
+    if (bringChild) {
+        // Parent + Child side-by-side pond fishing!
+        ResidentEnt child;
+        child.style = STYLE_CHILD; child.isChild = true; child.action = RES_ACT_FISHING;
+        child.scale = 1.24f * S;
+        child.doorStepX = house.x; child.insideX = house.x + 8.0f * house.scale;
+        child.x = child.insideX; child.baseY = pond.cy + 14.0f * S; child.y = house.y;
+        child.targetX = pond.cx + pond.rx * 0.96f;
+        child.state = 0; child.exitDelay = 0.55f; child.facingLeft = true; child.faceDir = -1.0f;
+        child.timer = 70.0f;
+        house.residents.push_back(child);
+    }
+}
+
+void NatureScene::triggerStoneSkipping() {
+    if (isFamilyAwayByCar() || santa.active || isSevereWeather()) return;
+    house.residents.clear();
+    house.doorOpen = 0.0f;
+    house.ropeActive = false;
+    house.taisoActive = false;
+    otsukimi.active = false;
+    fishing.active = false;
+
+    stoneSkip = StoneSkipState{};
+    stoneSkip.active = true;
+    stoneSkip.stage = 0;
+    stoneSkip.timer = 0.0f;
+    stoneSkip.throwsLeft = (uint8_t)(2 + (esp_random() % 2)); // 2-3 skipping stones!
+
+    ResidentEnt skipEnt;
+    bool useChild = (frand() < 0.62f);
+    skipEnt.style = useChild ? STYLE_CHILD : STYLE_DAD;
+    skipEnt.isChild = useChild;
+    skipEnt.action = RES_ACT_STONE_SKIP;
+    skipEnt.scale = (useChild ? 1.26f : 1.72f) * S;
+    skipEnt.doorStepX = house.x; skipEnt.insideX = house.x + 8.0f * house.scale;
+    skipEnt.x = skipEnt.insideX; skipEnt.baseY = pond.cy + 7.5f * S; skipEnt.y = house.y;
+    skipEnt.targetX = pond.cx + pond.rx * 1.00f;
+    skipEnt.state = 0; skipEnt.exitDelay = 0.0f; skipEnt.facingLeft = true; skipEnt.faceDir = -1.0f;
+    skipEnt.timer = 45.0f;
+    house.residents.push_back(skipEnt);
+}
+
+void NatureScene::triggerDuckPrank() {
+    if (isFamilyAwayByCar() || santa.active || isSevereWeather()) return;
+    house.residents.clear();
+    house.doorOpen = 0.0f;
+    house.ropeActive = false;
+    house.taisoActive = false;
+    otsukimi.active = false;
+    fishing.active = false;
+    stoneSkip.active = false;
+
+    duckPrank = DuckPrankState{};
+    duckPrank.active = true;
+    duckPrank.stage = 0;
+    duckPrank.timer = 0.0f;
+    duckPrank.throwsLeft = 2;
+
+    ResidentEnt kid;
+    kid.style = STYLE_CHILD; kid.isChild = true; kid.action = RES_ACT_DUCK_PRANK;
+    kid.scale = 1.28f * S;
+    kid.doorStepX = house.x; kid.insideX = house.x + 8.0f * house.scale;
+    kid.x = kid.insideX; kid.baseY = pond.cy + 8.0f * S; kid.y = house.y;
+    kid.targetX = pond.cx + pond.rx * 1.00f;
+    kid.state = 0; kid.exitDelay = 0.0f; kid.facingLeft = true; kid.faceDir = -1.0f;
+    kid.timer = 38.0f;
+    house.residents.push_back(kid);
+}
+
+void NatureScene::triggerPondWatch() {
+    if (isFamilyAwayByCar() || santa.active || isSevereWeather()) return;
+    house.residents.clear();
+    house.doorOpen = 0.0f;
+    house.ropeActive = false;
+    house.taisoActive = false;
+    otsukimi.active = false;
+    fishing.active = false;
+    stoneSkip.active = false;
+    duckPrank.active = false;
+
+    ResidentStyle st = (frand() < 0.45f) ? STYLE_CHILD : ((frand() < 0.5f) ? STYLE_MOM : STYLE_DAD);
+    ResidentEnt viewer;
+    viewer.style = st; viewer.isChild = (st == STYLE_CHILD); viewer.action = RES_ACT_POND_WATCH;
+    viewer.scale = (st == STYLE_CHILD ? 1.28f : (st == STYLE_MOM ? 1.64f : 1.74f)) * S;
+    viewer.doorStepX = house.x; viewer.insideX = house.x + 8.0f * house.scale;
+    viewer.x = viewer.insideX; viewer.baseY = pond.cy + 10.0f * S; viewer.y = house.y;
+    viewer.targetX = pond.cx + pond.rx * 1.02f;
+    viewer.state = 0; viewer.exitDelay = 0.0f; viewer.facingLeft = true; viewer.faceDir = -1.0f;
+    viewer.timer = 14.0f;
+    house.residents.push_back(viewer);
 }
 
 void NatureScene::triggerOtsukimi() {
@@ -236,15 +379,44 @@ void NatureScene::triggerDogFrisbee() {
     if (sound) sound->triggerSfx(SFX_DOG_BARK, 0.78f);
 }
 
+void NatureScene::triggerDogTricks() {
+    if (isFamilyAwayByCar() || santa.active || isSevereWeather()) return;
+    house.residents.clear();
+    house.doorOpen = 0.0f;
+    house.ropeActive = false;
+
+    ResidentStyle st = (frand() < 0.40f) ? STYLE_CHILD : ((frand() < 0.5f) ? STYLE_MOM : STYLE_DAD);
+    ResidentEnt trainer;
+    trainer.style = st;
+    trainer.isChild = (st == STYLE_CHILD);
+    trainer.action = RES_ACT_DOG_TRICKS;
+    trainer.scale = (st == STYLE_CHILD ? 1.28f : (st == STYLE_MOM ? 1.66f : 1.78f)) * S;
+    trainer.doorStepX = house.x; trainer.insideX = house.x + 8.0f * house.scale;
+    trainer.x = trainer.insideX; trainer.baseY = house.y + 30.0f * S; trainer.y = house.y;
+    trainer.targetX = W * 0.65f;
+    trainer.state = 0; trainer.exitDelay = 0.0f; trainer.facingLeft = true; trainer.faceDir = -1.0f;
+    trainer.timer = 26.0f;
+    house.residents.push_back(trainer);
+
+    petDog.state = 7; // Owner trick training: "おすわり！" -> "おまわり！" -> "よしよし！"
+    petDog.posture = 0;
+    petDog.trickStage = 0;
+    petDog.trickTimer = 0.0f;
+    petDog.spinPhase = 0.0f;
+    petDog.frisbeeActive = false;
+    petDog.dogJumpY = 0.0f;
+    if (sound) sound->triggerSfx(SFX_DOG_BARK, 0.75f);
+}
+
 void NatureScene::triggerPetCatToggle() {
     if (petCat.indoors) {
         petCat.indoors = false;
-        petCat.state = 1; // Exiting house!
+        petCat.state = 1; // Exiting house for free capricious meadow roam!
         petCat.x = house.x;
         petCat.y = house.y + 2.0f * S;
-        petCat.targetX = house.x - frand(45.0f, 110.0f) * S;
-        petCat.targetY = house.y + frand(10.0f, 28.0f) * S;
-        petCat.stateTimer = frand(18.0f, 34.0f);
+        petCat.targetX = frand(W * 0.28f, W * 0.88f);
+        petCat.targetY = frand(H * 0.688f, H * 0.840f);
+        petCat.stateTimer = frand(45.0f, 110.0f);
         if (sound) sound->triggerSfx(SFX_CAT_MEOW, 0.70f);
     } else {
         petCat.state = 6; // Return inside house!
@@ -266,13 +438,23 @@ void NatureScene::triggerVisitorCar() {
     carEvent.mode = 1; // Visitor driving in!
     carEvent.subPhase = 0;
     carEvent.carDir = 1;
-    carEvent.carX = -95.0f * S;
+    carEvent.carX = -98.0f * S;
     carEvent.carY = house.y + 24.0f * S;
-    carEvent.parkX = W * 0.525f;
+    carEvent.parkX = W * 0.520f;
+    carEvent.parkY = house.y + 24.0f * S;
     carEvent.carSpeed = 0.0f;
     carEvent.carColorIdx = (uint8_t)(esp_random() % 4);
     carEvent.visitorCount = (uint8_t)(1 + (esp_random() % 2));
-    carEvent.visitorVisible[0] = carEvent.visitorVisible[1] = false;
+    carEvent.doorOpenAmt = 0.0f;
+    carEvent.seatedMask = (carEvent.visitorCount >= 2) ? 0x03 : 0x01;
+    carEvent.seatbeltProg = 1.0f;
+    carEvent.engineRunning = true;
+    carEvent.steerAngle = 0.0f;
+    carEvent.carYaw = 0.0f;
+    carEvent.turnScaleX = 1.0f;
+    carEvent.turnProgress = 0.0f;
+    carEvent.braking = false;
+    for (int v = 0; v < 3; ++v) { carEvent.visitorVisible[v] = false; carEvent.visitorIsChild[v] = false; }
     carEvent.visitorInside = false;
     // Realistic multi-hour visit duration (1.5 - 3.0 real hours!)
     carEvent.stayHoursTimer = frand(5400.0f, 10800.0f);
@@ -286,21 +468,46 @@ void NatureScene::triggerFamilyCarTrip() {
         carEvent.mode = 6;
         carEvent.subPhase = 0;
         carEvent.carDir = 1;
-        carEvent.carX = -95.0f * S;
-        carEvent.carY = house.y + 18.0f * S;
+        carEvent.carX = -98.0f * S;
+        carEvent.carY = house.y + 20.0f * S;
+        carEvent.parkX = W * 0.538f;
+        carEvent.parkY = house.y + 20.0f * S;
+        carEvent.doorOpenAmt = 0.0f;
+        carEvent.seatedMask = 0x07; // Dad (front), Mom (front), Child (rear seat!)
+        carEvent.seatbeltProg = 1.0f;
+        carEvent.engineRunning = true;
+        carEvent.steerAngle = 0.0f;
+        carEvent.carYaw = 0.0f;
+        carEvent.turnScaleX = 1.0f;
+        carEvent.turnProgress = 0.0f;
+        carEvent.braking = false;
         carEvent.subTimer = 0.0f;
         return;
     }
     if (carEvent.mode != 0) return;
     house.residents.clear();
     fishing.active = false;
+    stoneSkip.active = false;
+    duckPrank.active = false;
     otsukimi.active = false;
-    carEvent.mode = 4; // Family boarding car & heading out!
+    carEvent.mode = 4; // 3-Person Family walking out -> opening doors -> Child in rear seat -> seatbelts -> engine -> 3-point turn -> drive away!
     carEvent.subPhase = 0;
-    carEvent.carX = W * 0.545f;
-    carEvent.carY = house.y + 16.0f * S;
-    carEvent.carDir = -1;
+    carEvent.parkX = W * 0.538f;
+    carEvent.parkY = house.y + 20.0f * S;
+    carEvent.carX = carEvent.parkX;
+    carEvent.carY = carEvent.parkY;
+    carEvent.carDir = 1; // Parked nose-right (facing house/east), so leaving shows a realistic steering 3-point turn!
     carEvent.carSpeed = 0.0f;
+    carEvent.doorOpenAmt = 0.0f;
+    carEvent.seatedMask = 0;
+    carEvent.seatbeltProg = 0.0f;
+    carEvent.engineRunning = false;
+    carEvent.steerAngle = 0.0f;
+    carEvent.carYaw = 0.0f;
+    carEvent.turnScaleX = 1.0f;
+    carEvent.turnProgress = 0.0f;
+    carEvent.braking = false;
+    for (int v = 0; v < 3; ++v) carEvent.visitorVisible[v] = false;
     // Realistic multi-hour family road trip (2.0 - 4.5 real hours!)
     carEvent.stayHoursTimer = frand(7200.0f, 16200.0f);
     carEvent.subTimer = 0.0f;
@@ -333,11 +540,12 @@ void NatureScene::spawnRainCritters(bool forceNow) {
 
 void NatureScene::spawnPondTurtle() {
     pond.turtle.visible = true;
-    pond.turtle.state = (frand() < 0.65f) ? 1 : 3;
-    pond.turtle.x = pond.rockX + 10.0f * S;
-    pond.turtle.y = pond.rockY + 5.0f * S;
-    pond.turtle.targetX = pond.cx + frand(-pond.rx * 0.45f, pond.rx * 0.45f);
-    pond.turtle.timer = frand(22.0f, 45.0f);
+    pond.turtle.state = (frand() < 0.72f) ? 1 : 3;
+    bool useCenter = (frand() < 0.55f);
+    pond.turtle.x = (useCenter ? pond.centerRockX : pond.rockX) + 12.0f * S;
+    pond.turtle.y = (useCenter ? pond.centerRockY : pond.rockY) + 6.0f * S;
+    pond.turtle.targetX = useCenter ? pond.centerRockX : pond.rockX;
+    pond.turtle.timer = frand(24.0f, 48.0f);
     pond.turtle.dir = (pond.turtle.targetX >= pond.turtle.x) ? 1 : -1;
 }
 
@@ -398,12 +606,107 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
         }
     }
 
-    // 2. POND & AQUATIC LIFE (Ducks, Koi, Turtle, Rain Frogs & Snails!)
-    pond.ripplePhase += dt * 1.9f;
-    // Ducks swimming calmly across the pond (tuck quietly by bank in severe storm/night)
+    // 2. POND & AQUATIC LIFE (Wind-linked serene ripples, flowing river, Ducks, Koi, Turtle, Frogs & Snails!)
+    // Strictly incremental phases (NEVER multiplied by variable speed -> zero glitches, smooth wind coupling!)
+    float windNorm = constrain(currentWindSpeed, 0.0f, 2.5f);
+    pond.ripplePhase += dt * (0.35f + 0.48f * windNorm);
+    if (pond.ripplePhase > 628.3185f) pond.ripplePhase -= 628.3185f;
+    pond.streamFlowPhase += dt * (0.18f + 0.14f * windNorm);
+    if (pond.streamFlowPhase >= 1.0f) pond.streamFlowPhase -= 1.0f;
+
+    // 2a. Spawn & update organic expanding water ripples ("波紋") — calmer in still air, livelier in breeze/rain!
+    pond.rippleSpawnTimer -= dt;
+    if (pond.rippleSpawnTimer <= 0.0f) {
+        float windFactor = constrain(1.0f - windNorm * 0.28f, 0.38f, 1.0f);
+        pond.rippleSpawnTimer = rainy ? frand(0.32f, 0.78f) : frand(1.1f * windFactor, 2.7f * windFactor);
+        for (int i = 0; i < 6; ++i) {
+            if (!pond.ripples[i].active) {
+                auto& rp = pond.ripples[i];
+                rp.active = true;
+                // Pick a random point inside the river or pond basin (occasionally near a duck or koi!)
+                if (!rainy && frand() < 0.30f && pond.duckCount > 0) {
+                    int di = (int)(esp_random() % pond.duckCount);
+                    rp.x = pond.ducks[di].x + frand(-4.0f, 4.0f) * S;
+                    rp.y = pond.ducks[di].y + frand(-1.5f, 2.0f) * S;
+                } else {
+                    float ang = frand(0.0f, 6.283f);
+                    float rad = sqrtf(frand(0.04f, 0.72f));
+                    rp.x = pond.cx + cosf(ang) * pond.rx * rad;
+                    rp.y = pond.cy + sinf(ang) * pond.ry * rad;
+                }
+                rp.age = 0.0f;
+                rp.maxAge = rainy ? frand(1.6f, 2.6f) : frand(2.6f, 4.4f) * (0.72f + 0.28f * windFactor);
+                rp.maxR = frand(10.0f, 22.0f) * S;
+                break;
+            }
+        }
+    }
+    for (int i = 0; i < 6; ++i) {
+        auto& rp = pond.ripples[i];
+        if (!rp.active) continue;
+        rp.age += dt;
+        // Subtle downwind drift of ripples during breeze
+        rp.x -= windNorm * 1.6f * S * dt;
+        if (rp.age >= rp.maxAge) rp.active = false;
+    }
+
+    // 2b. Spawn & update gentle, randomly-placed slow-breathing water light glints linked to wind!
+    pond.glintSpawnTimer -= dt;
+    if (pond.glintSpawnTimer <= 0.0f) {
+        float gf = constrain(1.0f - windNorm * 0.24f, 0.42f, 1.0f);
+        pond.glintSpawnTimer = frand(0.28f * gf, 0.65f * gf);
+        for (int i = 0; i < 12; ++i) {
+            if (!pond.glints[i].active) {
+                auto& gl = pond.glints[i];
+                gl.active = true;
+                gl.isCelestial = (frand() < 0.55f);
+                if (frand() < 0.28f) {
+                    // Upper meandering river inlet shimmer
+                    float rt = frand(0.15f, 0.92f);
+                    gl.x = -4.0f * S + rt * (pond.cx - pond.rx * 0.25f) + frand(-10.0f, 10.0f) * S;
+                    gl.y = (H * 0.695f) + rt * (pond.cy - H * 0.695f) + sinf(rt * 4.2f) * 8.0f * S + frand(-3.5f, 3.5f) * S;
+                } else {
+                    float ang = frand(0.0f, 6.283f);
+                    float rad = sqrtf(frand(0.02f, 0.76f));
+                    gl.x = pond.cx + cosf(ang) * pond.rx * rad;
+                    gl.y = pond.cy + sinf(ang) * pond.ry * rad;
+                }
+                // Gentle random drift subtly biased by breeze
+                gl.vx = frand(-2.8f, 3.2f) * S - windNorm * 2.2f * S;
+                gl.vy = frand(-0.7f, 0.7f) * S;
+                gl.age = 0.0f;
+                gl.maxAge = frand(2.4f, 4.8f) * (0.72f + 0.28f * gf);
+                gl.halfW = frand(3.5f, 11.5f) * S;
+                break;
+            }
+        }
+    }
+    for (int i = 0; i < 12; ++i) {
+        auto& gl = pond.glints[i];
+        if (!gl.active) continue;
+        gl.age += dt;
+        gl.x += gl.vx * dt;
+        gl.y += gl.vy * dt;
+        if (gl.age >= gl.maxAge) gl.active = false;
+    }
+    // Ducks swimming calmly across the pond (flee swiftly from splash when Child tosses a prank pebble, then calm down & drift back!)
     for (int i = 0; i < pond.duckCount; ++i) {
         auto& dk = pond.ducks[i];
-        dk.bobPhase += dt * 3.2f;
+        dk.bobPhase += dt * (dk.scareTimer > 0.0f ? 6.4f : 3.2f);
+        if (dk.scareTimer > 0.0f) {
+            dk.scareTimer = fmaxf(0.0f, dk.scareTimer - dt);
+            dk.dipProgress = 0.0f;
+            float diff = dk.targetX - dk.x;
+            float spd = (dk.scareTimer > 5.0f ? 32.0f : 12.0f) * S;
+            if (fabsf(diff) > 2.5f * S) {
+                dk.dir = (diff >= 0.0f) ? 1 : -1;
+                dk.x += dk.dir * spd * dt;
+            } else if (dk.scareTimer <= 4.0f) {
+                // Calmed down -> drift back gently toward original favorite spot!
+                dk.targetX = dk.homeX;
+            }
+            continue;
+        }
         if (dk.dipProgress > 0.0f) {
             dk.dipProgress += dt * 0.75f;
             if (dk.dipProgress >= 1.0f) { dk.dipProgress = 0.0f; dk.dipTimer = frand(6.0f, 14.0f); }
@@ -455,10 +758,14 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                     tu.timer = frand(25.0f, 55.0f);
                 }
             }
-        } else if (tu.state == 1) { // Climbing onto basking stone
-            tu.x += (pond.rockX - tu.x) * fminf(1.0f, dt * 1.2f);
-            tu.y += ((pond.rockY - 2.0f * S) - tu.y) * fminf(1.0f, dt * 1.2f);
-            if (fabsf(tu.x - pond.rockX) < 1.5f * S) {
+        } else if (tu.state == 1) { // Climbing onto either bank rock OR large central pond rock!
+            float rxGoal = (fabsf(tu.targetX - pond.centerRockX) < fabsf(tu.targetX - pond.rockX)) ? pond.centerRockX : pond.rockX;
+            float ryGoal = (rxGoal == pond.centerRockX) ? (pond.centerRockY - 4.2f * S) : (pond.rockY - 2.0f * S);
+            tu.dir = (rxGoal >= tu.x) ? 1 : -1;
+            tu.x += (rxGoal - tu.x) * fminf(1.0f, dt * 1.2f);
+            tu.y += (ryGoal - tu.y) * fminf(1.0f, dt * 1.2f);
+            if (fabsf(tu.x - rxGoal) < 1.8f * S && fabsf(tu.y - ryGoal) < 1.8f * S) {
+                tu.x = rxGoal; tu.y = ryGoal;
                 tu.state = 2;
                 tu.timer = frand(24.0f, 52.0f);
             }
@@ -524,23 +831,118 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
         }
     }
 
-    // 3. REALISTIC MULTI-STAGE POND FISHING STATE MACHINE!
+    // 3. REALISTIC MULTI-STAGE POND FISHING (SOLO OR PARENT+CHILD + FAMILY CATCH SHOWCASE!)
     if (fishing.active) {
         if (fishing.rippleT > 0.0f) fishing.rippleT = fmaxf(0.0f, fishing.rippleT - dt * 1.15f);
         ResidentEnt* angler = nullptr;
+        ResidentEnt* childEnt = nullptr;
+        ResidentEnt* momEnt = nullptr;
         for (auto& r : house.residents) {
-            if (r.alive && r.action == RES_ACT_FISHING) { angler = &r; break; }
+            if (!r.alive || r.action != RES_ACT_FISHING) continue;
+            if (r.style == STYLE_DAD) angler = &r;
+            else if (r.style == STYLE_CHILD) childEnt = &r;
+            else if (r.style == STYLE_MOM) momEnt = &r;
         }
         if (!angler) {
             fishing.active = false;
+        } else if (fishing.stage == 9) {
+            // Context-aware transition: if a fish was caught, walk over to the lawn & show Mom!
+            if (fishing.fishInBucket > 0) {
+                if (childEnt && childEnt->state == 4) childEnt->timer = fmaxf(childEnt->timer, 3.0f);
+                if (angler->state == 4) {
+                    angler->timer = fmaxf(angler->timer, 3.0f);
+                    angler->facingLeft = false;
+                }
+                if (momEnt && momEnt->state == 4) {
+                    momEnt->timer = fmaxf(momEnt->timer, 3.0f);
+                    momEnt->facingLeft = true;
+                }
+                if (angler->state == 4 && momEnt && momEnt->state == 4 && (!childEnt || childEnt->state == 4)) {
+                    fishing.stage = 10;
+                    fishing.timer = 0.0f;
+                    fishing.fishWiggle = 0.0f;
+                    if (sound) sound->triggerSfx(SFX_TAG_POP, 0.78f);
+                }
+            } else {
+                // No fish caught -> walk calmly back home
+                angler->timer = 0.0f;
+                if (childEnt) childEnt->timer = 0.0f;
+            }
+        } else if (fishing.stage == 10) {
+            // Stage 10: Proud Family Catch Showcase in the yard! (Dad holds big fish up, Mom claps & smiles with hearts, Child cheers!)
+            fishing.timer += dt;
+            fishing.fishWiggle += dt * 14.0f;
+            angler->facingLeft = false;
+            angler->timer = fmaxf(angler->timer, 2.0f);
+            if (momEnt) {
+                momEnt->facingLeft = true;
+                momEnt->timer = fmaxf(momEnt->timer, 2.0f);
+            }
+            if (childEnt) {
+                childEnt->facingLeft = false;
+                childEnt->timer = fmaxf(childEnt->timer, 2.0f);
+                childEnt->y = childEnt->baseY - fabsf(sinf(fishing.timer * 7.2f)) * 5.8f * S;
+            }
+            if (fishing.timer >= 4.8f) {
+                if (childEnt) childEnt->y = childEnt->baseY;
+                fishing.stage = 11; // All walk happily into the house together!
+                fishing.timer = 0.0f;
+                for (auto& r : house.residents) {
+                    if (r.alive && r.action == RES_ACT_FISHING) r.timer = 0.0f;
+                }
+            }
+        } else if (fishing.stage == 11) {
+            for (auto& r : house.residents) {
+                if (r.alive && r.action == RES_ACT_FISHING) r.timer = 0.0f;
+            }
         } else if (angler->state == 4) {
             angler->facingLeft = true;
             angler->timer = fmaxf(angler->timer, 3.0f);
+            if (childEnt && childEnt->state == 4) {
+                childEnt->facingLeft = true;
+                childEnt->timer = fmaxf(childEnt->timer, 3.0f);
+            }
             fishing.timer += dt;
+            auto finishFishingSession = [&]() {
+                if (fishing.fishInBucket > 0) {
+                    // Context-aware move: walk from pond to yard showcase spot & call Mom out to admire the catch!
+                    fishing.stage = 9;
+                    fishing.timer = 0.0f;
+                    fishing.showcaseX = W * 0.56f;
+                    fishing.showcaseY = house.y + 24.0f * S;
+                    angler->state = 3;
+                    angler->targetX = fishing.showcaseX - 11.0f * S;
+                    angler->baseY = fishing.showcaseY;
+                    angler->timer = 30.0f;
+                    if (childEnt) {
+                        childEnt->state = 3;
+                        childEnt->targetX = fishing.showcaseX - 24.0f * S;
+                        childEnt->baseY = fishing.showcaseY + 3.0f * S;
+                        childEnt->timer = 30.0f;
+                    }
+                    if (!fishing.momCalled) {
+                        fishing.momCalled = true;
+                        ResidentEnt mom;
+                        mom.style = STYLE_MOM; mom.isChild = false; mom.action = RES_ACT_FISHING;
+                        mom.scale = 1.62f * S;
+                        mom.doorStepX = house.x; mom.insideX = house.x + 8.0f * house.scale;
+                        mom.x = mom.insideX; mom.baseY = fishing.showcaseY; mom.y = house.y;
+                        mom.targetX = fishing.showcaseX + 12.0f * S;
+                        mom.state = 0; mom.exitDelay = 0.35f; mom.facingLeft = true; mom.faceDir = -1.0f;
+                        mom.timer = 30.0f;
+                        house.residents.push_back(mom);
+                    }
+                } else {
+                    fishing.stage = 9;
+                    fishing.timer = 0.0f;
+                    angler->timer = 0.0f;
+                    if (childEnt) childEnt->timer = 0.0f;
+                }
+            };
             switch (fishing.stage) {
                 case 0: // Arrived at pond bank -> put down bucket & start baiting hook!
-                    fishing.bucketX = angler->x + 12.0f * S;
-                    fishing.bucketY = angler->y + 1.0f * S;
+                    fishing.bucketX = angler->x + 12.5f * S;
+                    fishing.bucketY = angler->y + 1.5f * S;
                     fishing.stage = 1; fishing.timer = 0.0f;
                     break;
                 case 1: // Attaching bait to hook (2.0s)
@@ -557,16 +959,18 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                         fishing.bobberY = pond.cy + frand(-pond.ry * 0.25f, pond.ry * 0.25f);
                         fishing.bobberSubmerge = 0.0f;
                         fishing.rippleT = 1.0f;
-                        fishing.willBite = (frand() < 0.65f); // Realistic random: sometimes catches, sometimes doesn't!
+                        spawnPondRipple(fishing.bobberX, fishing.bobberY, 18.0f * S, 2.4f);
+                        fishing.willBite = (frand() < 0.72f); // Realistic random: mostly catches, sometimes doesn't!
                         if (sound) sound->triggerSfx(SFX_BOBBER_PLOP, 0.85f);
                     }
                     break;
-                case 3: // Waiting patiently watching bobber float (4.5 - 7.0s)
-                    if (fishing.timer >= 5.2f) {
+                case 3: // Waiting patiently watching bobber float (4.8s)
+                    if (fishing.timer >= 4.8f) {
                         if (fishing.willBite) {
                             fishing.stage = 4; fishing.timer = 0.0f;
                             fishing.rippleT = 1.0f;
                             fishing.caughtColorIdx = (uint8_t)(esp_random() % 4);
+                            spawnPondRipple(fishing.bobberX, fishing.bobberY, 22.0f * S, 2.2f);
                             if (sound) sound->triggerSfx(SFX_BOBBER_PLOP, 0.92f); // Plop! Bobber goes under!
                         } else {
                             fishing.stage = 8; fishing.timer = 0.0f; // No bite this cast!
@@ -582,6 +986,7 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                         fishing.fishX = fishing.bobberX;
                         fishing.fishY = fishing.bobberY;
                         fishing.rippleT = 1.0f;
+                        spawnPondRipple(fishing.bobberX, fishing.bobberY, 25.0f * S, 2.6f);
                         if (sound) sound->triggerSfx(SFX_PUDDLE_SPLASH, 0.78f);
                     }
                     break;
@@ -589,7 +994,7 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                     float p = constrain(fishing.timer / 1.8f, 0.0f, 1.0f);
                     fishing.fishWiggle += dt * 22.0f;
                     fishing.fishX = fishing.bobberX + (angler->x - 10.0f * S - fishing.bobberX) * p;
-                    fishing.fishY = fishing.bobberY + (angler->y - 22.0f * S - fishing.bobberY) * p - sinf(p * 3.14159f) * 26.0f * S;
+                    fishing.fishY = fishing.bobberY + (angler->y - 24.0f * S - fishing.bobberY) * p - sinf(p * 3.14159f) * 28.0f * S;
                     if (p >= 1.0f) {
                         fishing.lineInWater = false;
                         fishing.stage = 6; fishing.timer = 0.0f;
@@ -597,17 +1002,21 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                     }
                     break;
                 }
-                case 6: // Joyful catch celebration jump! (2.0s)
+                case 6: // Joyful catch celebration jump! (2.1s — Child hops happily beside Dad too!)
                     fishing.fishWiggle += dt * 18.0f;
                     angler->y = angler->baseY - fabsf(sinf(fishing.timer * 7.5f)) * 7.5f * S;
-                    fishing.fishX = angler->x - 9.0f * S;
-                    fishing.fishY = angler->y - 22.0f * S;
-                    if (fishing.timer >= 2.0f) {
+                    if (childEnt && childEnt->state == 4) {
+                        childEnt->y = childEnt->baseY - fabsf(sinf(fishing.timer * 8.6f + 0.4f)) * 7.0f * S;
+                    }
+                    fishing.fishX = angler->x - 10.0f * S;
+                    fishing.fishY = angler->y - 24.0f * S;
+                    if (fishing.timer >= 2.1f) {
                         angler->y = angler->baseY;
+                        if (childEnt && childEnt->state == 4) childEnt->y = childEnt->baseY;
                         fishing.stage = 7; fishing.timer = 0.0f;
                     }
                     break;
-                case 7: { // Gently unhooking fish & dropping into wooden bucket! (2.1s)
+                case 7: { // Gently unhooking fish & dropping into bucket! (2.1s)
                     float p = constrain(fishing.timer / 1.8f, 0.0f, 1.0f);
                     if (p < 0.55f) {
                         fishing.fishX = angler->x - 4.0f * S;
@@ -625,8 +1034,7 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                             fishing.castsLeft--;
                             fishing.stage = 1; fishing.timer = 0.0f; // Bait & cast again!
                         } else {
-                            fishing.stage = 9; fishing.timer = 0.0f;
-                            angler->timer = 0.0f; // Walk proudly home with bucket!
+                            finishFishingSession();
                         }
                     }
                     break;
@@ -637,13 +1045,214 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                             fishing.castsLeft--;
                             fishing.stage = 1; fishing.timer = 0.0f;
                         } else {
-                            fishing.stage = 9; fishing.timer = 0.0f;
-                            angler->timer = 0.0f;
+                            finishFishingSession();
                         }
                     }
                     break;
-                case 9:
-                    angler->timer = 0.0f;
+            }
+        }
+    }
+
+    // 3b. REALISTIC POND STONE SKIPPING ("水切り / 石切り" — multi-bounce physics + final "ポチャン！" splash!)
+    if (stoneSkip.active) {
+        if (stoneSkip.splashT > 0.0f) stoneSkip.splashT = fmaxf(0.0f, stoneSkip.splashT - dt * 1.45f);
+        ResidentEnt* skipper = nullptr;
+        for (auto& r : house.residents) {
+            if (r.alive && r.action == RES_ACT_STONE_SKIP) { skipper = &r; break; }
+        }
+        if (!skipper) {
+            stoneSkip.active = false;
+        } else if (skipper->state == 4) {
+            skipper->facingLeft = true;
+            skipper->timer = fmaxf(skipper->timer, 3.0f);
+            stoneSkip.timer += dt;
+            switch (stoneSkip.stage) {
+                case 0: // Arrived at pebble bank -> start picking up a smooth flat stone!
+                    stoneSkip.stage = 1;
+                    stoneSkip.timer = 0.0f;
+                    break;
+                case 1: // Crouching / picking a nice flat stone (1.2s)
+                    if (stoneSkip.timer >= 1.2f) {
+                        stoneSkip.stage = 2;
+                        stoneSkip.timer = 0.0f;
+                        if (sound) sound->triggerSfx(SFX_ROPE_SWISH, 0.58f);
+                    }
+                    break;
+                case 2: // Side-arm wind-up & brisk skim flick across the pond! (0.65s)
+                    if (stoneSkip.timer >= 0.65f) {
+                        stoneSkip.stage = 3;
+                        stoneSkip.timer = 0.0f;
+                        stoneSkip.skipsDone = 0;
+                        // Weighted random 1..5 consecutive skips! (Most often 2..4, occasionally 5!)
+                        float rr = frand();
+                        stoneSkip.maxSkips = (rr < 0.16f) ? 1 : ((rr < 0.44f) ? 2 : ((rr < 0.76f) ? 3 : ((rr < 0.93f) ? 4 : 5)));
+                        stoneSkip.stoneX = skipper->x - 8.0f * S;
+                        stoneSkip.stoneY = pond.cy + frand(-pond.ry * 0.22f, pond.ry * 0.24f);
+                        stoneSkip.stoneZ = 14.0f * S;
+                        stoneSkip.stoneVx = -frand(125.0f, 152.0f) * S;
+                        stoneSkip.stoneVy = frand(-8.0f, 8.0f) * S;
+                        stoneSkip.stoneVz = 12.0f * S;
+                        stoneSkip.stoneInFlight = true;
+                    }
+                    break;
+                case 3: // Flat stone flying & skipping across the calm water surface!
+                    if (stoneSkip.stoneInFlight) {
+                        stoneSkip.stoneVz -= 210.0f * S * dt;
+                        stoneSkip.stoneX += stoneSkip.stoneVx * dt;
+                        stoneSkip.stoneY += stoneSkip.stoneVy * dt;
+                        stoneSkip.stoneZ += stoneSkip.stoneVz * dt;
+                        bool inPondX = (stoneSkip.stoneX > pond.cx - pond.rx * 0.85f);
+                        if (stoneSkip.stoneZ <= 0.0f) {
+                            stoneSkip.stoneZ = 0.0f;
+                            if (stoneSkip.skipsDone < stoneSkip.maxSkips && inPondX && fabsf(stoneSkip.stoneVx) > 26.0f * S) {
+                                // Crisp water skip bounce! Expanding ripple + light spray + crisp plop!
+                                stoneSkip.skipsDone++;
+                                stoneSkip.stoneVx *= 0.78f;
+                                stoneSkip.stoneVz = (46.0f - stoneSkip.skipsDone * 4.5f) * S;
+                                stoneSkip.splashX = stoneSkip.stoneX;
+                                stoneSkip.splashY = stoneSkip.stoneY;
+                                stoneSkip.splashT = 0.65f;
+                                spawnPondRipple(stoneSkip.stoneX, stoneSkip.stoneY, (12.0f + stoneSkip.skipsDone * 1.8f) * S, 2.2f);
+                                if (sound) sound->triggerSfx(SFX_BOBBER_PLOP, 0.56f + 0.05f * stoneSkip.skipsDone);
+                            } else {
+                                // Final "ポチャン！" plunge into the water!
+                                stoneSkip.stoneInFlight = false;
+                                stoneSkip.splashX = stoneSkip.stoneX;
+                                stoneSkip.splashY = stoneSkip.stoneY;
+                                stoneSkip.splashT = 1.0f;
+                                spawnPondRipple(stoneSkip.stoneX, stoneSkip.stoneY, 24.0f * S, 2.9f);
+                                if (sound) sound->triggerSfx(SFX_PUDDLE_SPLASH, 0.78f);
+                                stoneSkip.stage = 4;
+                                stoneSkip.timer = 0.0f;
+                                if (stoneSkip.skipsDone >= 3 && sound) sound->triggerSfx(SFX_TAG_POP, 0.72f);
+                            }
+                        }
+                    } else {
+                        stoneSkip.stage = 4;
+                        stoneSkip.timer = 0.0f;
+                    }
+                    break;
+                case 4: // Watching ripples expand (happy hop if 3+ skips!)
+                    if (stoneSkip.skipsDone >= 3) {
+                        skipper->y = skipper->baseY - fabsf(sinf(stoneSkip.timer * 8.0f)) * 6.5f * S;
+                    }
+                    if (stoneSkip.timer >= 2.2f) {
+                        skipper->y = skipper->baseY;
+                        if (stoneSkip.throwsLeft > 1) {
+                            stoneSkip.throwsLeft--;
+                            stoneSkip.stage = 1;
+                            stoneSkip.timer = 0.0f;
+                        } else {
+                            stoneSkip.stage = 5;
+                            stoneSkip.timer = 0.0f;
+                            skipper->timer = 0.0f; // Walk back home!
+                        }
+                    }
+                    break;
+                case 5:
+                    skipper->timer = 0.0f;
+                    break;
+            }
+        }
+    } else if (!isNight && !rainy && !isSevereWeather() && !isFamilyAwayByCar() &&
+               house.residents.empty() && !santa.active && !fishing.active && !duckPrank.active &&
+               currentHourFloat >= 8.5f && currentHourFloat <= 16.5f) {
+        // Spontaneous occasional daytime Pond Fishing, Stone Skipping, Pond Watching, or Child Duck Prank!
+        float pRoll = frand();
+        if (pRoll < 0.00045f * dt) {
+            triggerStoneSkipping();
+        } else if (pRoll < 0.00080f * dt) {
+            triggerPondFishing(-1);
+        } else if (pRoll < 0.00110f * dt) {
+            triggerDuckPrank();
+        } else if (pRoll < 0.00145f * dt) {
+            triggerPondWatch();
+        }
+    }
+
+    // 3c. CHILD MISCHIEVOUSLY TOSSING A PEBBLE NEAR POND DUCKS -> DUCKS SWIM AWAY, THEN CALM DOWN & RETURN!
+    if (duckPrank.active) {
+        if (duckPrank.splashT > 0.0f) duckPrank.splashT = fmaxf(0.0f, duckPrank.splashT - dt * 1.4f);
+        ResidentEnt* kid = nullptr;
+        for (auto& r : house.residents) {
+            if (r.alive && r.action == RES_ACT_DUCK_PRANK) { kid = &r; break; }
+        }
+        if (!kid) {
+            duckPrank.active = false;
+        } else if (kid->state == 4) {
+            kid->facingLeft = true;
+            kid->timer = fmaxf(kid->timer, 3.0f);
+            duckPrank.timer += dt;
+            switch (duckPrank.stage) {
+                case 0:
+                    duckPrank.stage = 1; duckPrank.timer = 0.0f;
+                    break;
+                case 1: // Child picks up a tiny pebble with a mischievous grin! (1.1s)
+                    if (duckPrank.timer >= 1.1f) {
+                        duckPrank.stage = 2; duckPrank.timer = 0.0f;
+                        if (sound) sound->triggerSfx(SFX_ROPE_SWISH, 0.55f);
+                    }
+                    break;
+                case 2: // Tossing pebble in an arc toward the nearest swimming duck! (0.55s)
+                    if (duckPrank.timer >= 0.55f) {
+                        duckPrank.stage = 3; duckPrank.timer = 0.0f;
+                        // Aim right near duck 0 (slightly in front/beside so it splashes cleanly!)
+                        float aimX = (pond.duckCount > 0) ? (pond.ducks[0].x + 12.0f * S) : pond.cx;
+                        float aimY = (pond.duckCount > 0) ? pond.ducks[0].y : pond.cy;
+                        aimX = constrain(aimX, pond.cx - pond.rx * 0.55f, pond.cx + pond.rx * 0.55f);
+                        duckPrank.pebbleX = kid->x - 6.0f * S;
+                        duckPrank.pebbleY = kid->y - 12.0f * S;
+                        duckPrank.pebbleZ = 14.0f * S;
+                        float flightT = 0.72f;
+                        duckPrank.pebbleVx = (aimX - duckPrank.pebbleX) / flightT;
+                        duckPrank.pebbleVy = (aimY - duckPrank.pebbleY) / flightT;
+                        duckPrank.pebbleVz = (0.5f * 200.0f * S * flightT) - (duckPrank.pebbleZ / flightT);
+                        duckPrank.pebbleInFlight = true;
+                    }
+                    break;
+                case 3: // Pebble arcing through air -> "ポチャン！" splash!
+                    if (duckPrank.pebbleInFlight) {
+                        duckPrank.pebbleVz -= 200.0f * S * dt;
+                        duckPrank.pebbleX += duckPrank.pebbleVx * dt;
+                        duckPrank.pebbleY += duckPrank.pebbleVy * dt;
+                        duckPrank.pebbleZ += duckPrank.pebbleVz * dt;
+                        if (duckPrank.pebbleZ <= 0.0f) {
+                            duckPrank.pebbleZ = 0.0f;
+                            duckPrank.pebbleInFlight = false;
+                            duckPrank.splashX = duckPrank.pebbleX;
+                            duckPrank.splashY = duckPrank.pebbleY;
+                            duckPrank.splashT = 1.0f;
+                            spawnPondRipple(duckPrank.splashX, duckPrank.splashY, 24.0f * S, 2.8f);
+                            if (sound) sound->triggerSfx(SFX_PUDDLE_SPLASH, 0.80f);
+                            // Startle all pond ducks away from the splash spot!
+                            for (int di = 0; di < pond.duckCount; ++di) {
+                                auto& dk = pond.ducks[di];
+                                float awayDir = (dk.x >= duckPrank.splashX) ? 1.0f : -1.0f;
+                                if (fabsf(dk.x - duckPrank.splashX) < 16.0f * S) awayDir = -1.0f;
+                                dk.scareTimer = 11.5f;
+                                dk.targetX = constrain(duckPrank.splashX + awayDir * pond.rx * 0.62f,
+                                                       pond.cx - pond.rx * 0.68f, pond.cx + pond.rx * 0.64f);
+                                dk.dir = (dk.targetX >= dk.x) ? 1 : -1;
+                            }
+                            duckPrank.stage = 4; duckPrank.timer = 0.0f;
+                        }
+                    } else {
+                        duckPrank.stage = 4; duckPrank.timer = 0.0f;
+                    }
+                    break;
+                case 4: // Watching ducks scatter giggling, then toss once more or run home!
+                    if (duckPrank.timer >= 2.6f) {
+                        if (duckPrank.throwsLeft > 1) {
+                            duckPrank.throwsLeft--;
+                            duckPrank.stage = 1; duckPrank.timer = 0.0f;
+                        } else {
+                            duckPrank.stage = 5; duckPrank.timer = 0.0f;
+                            kid->timer = 0.0f; // Run home -> ducks will calm down & swim back!
+                        }
+                    }
+                    break;
+                case 5:
+                    kid->timer = 0.0f;
                     break;
             }
         }
@@ -672,51 +1281,72 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
         }
     }
 
-    // 5. FAMILY PET DOG (DOGHOUSE GUARD + WILDLIFE REACTION + LEASH WALK + FRISBEE!)
+    // 5. FAMILY PET DOG (ZERO TELEPORTATION: smooth constant-speed walking in ALL states!)
     {
         auto& d = petDog;
         d.tailPhase += dt * (d.state == 4 || d.state == 5 || d.state == 6 ? 15.0f : 6.5f);
         if (d.barkTimer > 0.0f) d.barkTimer -= dt;
         if (d.barkIconTimer > 0.0f) d.barkIconTimer -= dt;
         if (d.heartTimer > 0.0f) d.heartTimer -= dt;
-        float prevX = d.x;
+        float prevX = d.x, prevY = d.y;
+
+        auto moveDogSmooth = [&](float gx, float gy, float maxSpd) -> bool {
+            float dx = gx - d.x, dy = gy - d.y;
+            float dist = sqrtf(dx * dx + dy * dy);
+            if (dist < 1.5f * S) return true;
+            if (fabsf(dx) > 1.2f * S) {
+                float tgtDir = (dx >= 0.0f) ? 1.0f : -1.0f;
+                d.faceDir += (tgtDir - d.faceDir) * fminf(1.0f, dt * 10.0f);
+            }
+            float step = fminf(dist, maxSpd * dt);
+            d.x += (dx / dist) * step;
+            d.y += (dy / dist) * step;
+            return (dist <= step + 1.5f * S);
+        };
 
         bool dogSleepTime = (currentHourFloat >= 22.0f || currentHourFloat < 5.5f) || rainy || isSevereWeather();
         if (d.state == 5) {
-            // Walking happily on leash beside family member!
+            // Walking happily on leash beside family member — strictly constant clamped trot speed (NEVER teleports!)
             ResidentEnt* walker = nullptr;
             for (auto& r : house.residents) {
                 if (r.alive && r.action == RES_ACT_DOG_WALK) { walker = &r; break; }
             }
             if (!walker) {
-                d.state = 1; d.targetX = d.homeX - 10.0f * S; d.targetY = d.homeY + 2.0f * S;
+                d.state = 1; d.posture = 1; d.targetX = d.homeX - 24.0f * S; d.targetY = d.homeY + 6.0f * S;
             } else if (walker->isVisible) {
+                d.posture = 0;
                 float leadOff = (walker->facingLeft ? -22.0f : 22.0f) * S;
                 float gx = walker->x + leadOff;
                 float gy = walker->y + 3.0f * S;
-                d.x += (gx - d.x) * fminf(1.0f, dt * 4.2f);
-                d.y += (gy - d.y) * fminf(1.0f, dt * 4.2f);
-                d.faceDir += ((walker->facingLeft ? -1.0f : 1.0f) - d.faceDir) * fminf(1.0f, dt * 8.0f);
+                bool arrived = moveDogSmooth(gx, gy, 56.0f * S);
+                if (arrived) {
+                    d.faceDir += ((walker->facingLeft ? -1.0f : 1.0f) - d.faceDir) * fminf(1.0f, dt * 8.0f);
+                }
             }
         } else if (d.state == 6) {
-            // Energetic Frisbee Game with Family Member!
+            // Energetic Frisbee Game with Family Member (smooth trotting into stance — ZERO warp!)
             ResidentEnt* player = nullptr;
             for (auto& r : house.residents) {
                 if (r.alive && r.action == RES_ACT_FRISBEE) { player = &r; break; }
             }
             if (!player || !d.frisbeeActive) {
-                d.frisbeeActive = false; d.dogJumpY = 0.0f; d.state = 1;
+                d.frisbeeActive = false; d.dogJumpY = 0.0f; d.state = 1; d.posture = 1;
+                d.targetX = d.homeX - 24.0f * S; d.targetY = d.homeY + 6.0f * S;
+            } else if (player->state == 3 && player->isVisible) {
+                d.posture = 0;
+                moveDogSmooth(player->targetX - 36.0f * S, player->baseY + 2.0f * S, 64.0f * S);
             } else if (player->state == 4) {
                 player->facingLeft = true;
                 player->timer = fmaxf(player->timer, 3.0f);
                 d.frisSpin += dt * 18.0f;
                 if (d.frisPhase == 0) {
-                    // Dog trots into ready stance left of player, then player throws frisbee!
+                    // Dog trots smoothly into ready stance left of player, then player throws frisbee!
+                    d.posture = 0;
                     float readyX = player->x - 36.0f * S;
-                    d.x += (readyX - d.x) * fminf(1.0f, dt * 3.5f);
-                    d.y += (player->baseY + 2.0f * S - d.y) * fminf(1.0f, dt * 3.5f);
-                    d.faceDir = 1.0f;
-                    if (fabsf(d.x - readyX) < 10.0f * S) {
+                    float readyY = player->baseY + 2.0f * S;
+                    bool ready = moveDogSmooth(readyX, readyY, 68.0f * S);
+                    if (ready) {
+                        d.faceDir = 1.0f;
                         d.frisPhase = 1;
                         d.frisX = player->x - 8.0f * S;
                         d.frisY = player->y - 20.0f * S;
@@ -730,9 +1360,7 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                     d.frisX += d.frisVx * dt;
                     d.frisVy += 34.0f * S * dt;
                     d.frisY += d.frisVy * dt;
-                    float dx = d.frisX - d.x;
-                    d.faceDir = (dx >= 0.0f) ? 1.0f : -1.0f;
-                    d.x += d.faceDir * 142.0f * S * dt;
+                    moveDogSmooth(d.frisX, d.frisGroundY, 138.0f * S);
                     if (fabsf(d.frisX - d.x) < 18.0f * S && d.frisY > d.frisGroundY - 26.0f * S) {
                         d.frisPhase = 2;
                         d.stateTimer = 0.55f;
@@ -756,40 +1384,109 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                 } else if (d.frisPhase == 3) {
                     // Dog trots proudly back to player with frisbee in mouth!
                     float dropX = player->x - 18.0f * S;
-                    float dx = dropX - d.x;
-                    d.faceDir = (dx >= 0.0f) ? 1.0f : -1.0f;
-                    d.x += d.faceDir * 72.0f * S * dt;
+                    bool returned = moveDogSmooth(dropX, player->baseY + 2.0f * S, 72.0f * S);
                     d.frisX = d.x + d.faceDir * 11.0f * S;
                     d.frisY = d.y - 12.0f * S;
-                    if (fabsf(dx) < 6.0f * S) {
+                    if (returned) {
                         d.heartTimer = 1.6f;
                         if (d.frisThrowsLeft > 1) {
                             d.frisThrowsLeft--;
                             d.frisPhase = 0;
                         } else {
                             d.frisbeeActive = false;
-                            d.state = 1;
+                            d.state = 1; d.posture = 1;
+                            d.targetX = d.homeX - 24.0f * S; d.targetY = d.homeY + 6.0f * S;
                             player->timer = 0.0f; // Game complete -> walk home!
                         }
                     }
                 }
             }
+        } else if (d.state == 7) {
+            // Owner & Pet Dog Trick Training: 「おすわり！」 -> 「おまわり！」 -> 「よしよし！」
+            ResidentEnt* trainer = nullptr;
+            for (auto& r : house.residents) {
+                if (r.alive && r.action == RES_ACT_DOG_TRICKS) { trainer = &r; break; }
+            }
+            if (!trainer) {
+                d.state = 1; d.posture = 1; d.dogJumpY = 0.0f; d.spinPhase = 0.0f;
+                d.targetX = d.homeX - 24.0f * S; d.targetY = d.homeY + 6.0f * S;
+            } else if (trainer->state == 4) {
+                trainer->facingLeft = false; // Trainer faces right toward dog!
+                trainer->timer = fmaxf(trainer->timer, 3.0f);
+                d.trickTimer += dt;
+                float spotX = trainer->x + 30.0f * S;
+                float spotY = trainer->baseY + 2.0f * S;
+
+                if (d.trickStage == 0) {
+                    // Dog trots smoothly right in front of trainer!
+                    d.posture = 0;
+                    if (moveDogSmooth(spotX, spotY, 64.0f * S)) {
+                        d.x = spotX; d.y = spotY;
+                        d.faceDir = -1.0f;
+                        d.trickStage = 1;
+                        d.trickTimer = 0.0f;
+                        d.posture = 1; // "おすわり！" Sit cleanly upright!
+                        if (sound) sound->triggerSfx(SFX_DOG_BARK, 0.72f);
+                    }
+                } else if (d.trickStage == 1) {
+                    // Stage 1: 「おすわり！」 (Sitting upright & wagging tail eagerly!)
+                    d.faceDir = -1.0f;
+                    d.posture = 1;
+                    d.dogJumpY = 0.0f;
+                    if (d.trickTimer >= 3.2f) {
+                        d.trickStage = 2;
+                        d.trickTimer = 0.0f;
+                        d.spinPhase = 0.0f;
+                        d.posture = 0;
+                        if (sound) sound->triggerSfx(SFX_DOG_BARK, 0.78f);
+                    }
+                } else if (d.trickStage == 2) {
+                    // Stage 2: 「おまわり！」 (Joyful 2x 360-degree spin-around with cute bouncy hops!)
+                    d.posture = 0;
+                    d.spinPhase += dt * 7.8f;
+                    d.faceDir = -cosf(d.spinPhase);
+                    d.dogJumpY = fabsf(sinf(d.spinPhase)) * 5.5f * S;
+                    d.x = spotX + sinf(d.spinPhase) * 4.5f * S;
+                    d.animTime += dt * 7.0f;
+                    if (d.trickTimer >= 3.2f) {
+                        d.x = spotX;
+                        d.faceDir = -1.0f;
+                        d.dogJumpY = 0.0f;
+                        d.posture = 1; // Sits proudly after spinning!
+                        d.trickStage = 3;
+                        d.trickTimer = 0.0f;
+                        d.heartTimer = 2.6f;
+                        if (sound) sound->triggerSfx(SFX_TAG_POP, 0.72f);
+                    }
+                } else if (d.trickStage == 3) {
+                    // Stage 3: 「よしよし！」 (Owner leans down & pats dog -> hearts!)
+                    d.faceDir = -1.0f;
+                    d.posture = 1;
+                    d.dogJumpY = 0.0f;
+                    if (d.trickTimer >= 2.8f) {
+                        d.state = 1;
+                        d.posture = 1;
+                        d.targetX = d.homeX - 24.0f * S;
+                        d.targetY = d.homeY + 6.0f * S;
+                        d.stateTimer = 14.0f;
+                        trainer->timer = 0.0f; // Trainer walks happily back home!
+                    }
+                }
+            } else if (trainer->state == 3 && trainer->isVisible) {
+                d.posture = 0;
+                moveDogSmooth(trainer->targetX + 30.0f * S, trainer->baseY + 2.0f * S, 54.0f * S);
+            }
         } else if (dogSleepTime) {
             // Walk smoothly INTO the doghouse doorway, then curl up sleeping cozily inside!
             d.zzzPhase += dt * 1.8f;
-            float dx = d.homeX - d.x;
-            float dy = (d.homeY - 1.0f * S) - d.y;
-            if (fabsf(dx) > 3.0f * S || fabsf(dy) > 3.0f * S) {
-                d.posture = 0;
-                d.faceDir = (dx >= 0.0f) ? 1.0f : -1.0f;
-                d.x += constrain(dx, -32.0f * S * dt, 32.0f * S * dt);
-                d.y += constrain(dy, -18.0f * S * dt, 18.0f * S * dt);
+            d.posture = 0;
+            if (!moveDogSmooth(d.homeX, d.homeY, 34.0f * S)) {
                 d.state = 2;
             } else {
                 d.x = d.homeX;
                 d.y = d.homeY;
                 d.state = 0;
-                d.posture = 3; // Curled up sleeping inside doghouse!
+                d.posture = 3;
                 d.dogJumpY = 0.0f;
             }
         } else {
@@ -809,118 +1506,107 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                 }
             }
             if (intruderIdx >= 0) {
-                // Chase off wild intruder from the house yard!
                 auto& intr = animals[intruderIdx];
                 d.state = 3;
                 d.posture = 0;
-                float dx = intr.x - d.x;
-                d.faceDir = (dx >= 0.0f) ? 1.0f : -1.0f;
-                if (fabsf(dx) > 28.0f * S) {
-                    d.x += d.faceDir * 82.0f * S * dt;
-                    d.y += (intr.y - d.y) * fminf(1.0f, dt * 2.5f);
+                if (fabsf(intr.x - d.x) > 28.0f * S) {
+                    moveDogSmooth(intr.x, intr.y, 76.0f * S);
+                } else {
+                    d.faceDir = (intr.x >= d.x) ? 1.0f : -1.0f;
                 }
                 if (d.barkTimer <= 0.0f) {
                     d.barkTimer = 1.6f;
                     d.barkIconTimer = 0.9f;
                     if (sound) sound->triggerSfx(SFX_DOG_BARK, 0.85f);
-                    // Intruder gets startled ("!") and flees away!
                     intr.actionState = 4;
                     intr.fleeTimer = frand(2.8f, 4.5f);
                     intr.startleIconTimer = 1.3f;
                     intr.direction = (intr.x < d.x) ? -1 : 1;
                 }
             } else if (friendIdx >= 0 && d.state != 3) {
-                // Friendly greeting & tail wag!
                 auto& fr = animals[friendIdx];
                 d.state = 4;
                 d.posture = 0;
-                float dx = (fr.x + 22.0f * S) - d.x;
-                d.faceDir = (fr.x >= d.x) ? 1.0f : -1.0f;
-                if (fabsf(dx) > 6.0f * S) d.x += (dx > 0 ? 1.0f : -1.0f) * 34.0f * S * dt;
-                else if (d.heartTimer <= 0.0f) d.heartTimer = 1.5f;
+                if (!moveDogSmooth(fr.x + 22.0f * S, fr.y, 38.0f * S)) {
+                    // trotting smoothly over
+                } else {
+                    d.faceDir = (fr.x >= d.x) ? 1.0f : -1.0f;
+                    if (d.heartTimer <= 0.0f) d.heartTimer = 1.5f;
+                }
             } else {
-                // Natural daily dog rhythm: sit neatly ("おすわり") guarding, lie down napping,
-                // walk into doghouse for a cozy nap, or patrol the yard!
                 d.stateTimer -= dt;
                 if (d.state == 0) {
                     d.zzzPhase += dt * 1.8f;
                     if (d.stateTimer <= 0.0f) {
-                        // Wake up and step out to sit neatly by the doghouse!
                         d.state = 1;
                         d.posture = 1;
-                        d.targetX = d.homeX - 16.0f * S;
-                        d.targetY = d.homeY + 3.0f * S;
+                        d.targetX = d.homeX - 24.0f * S;
+                        d.targetY = d.homeY + 6.0f * S;
                         d.stateTimer = frand(12.0f, 24.0f);
                     }
                 } else if (d.state == 3 || d.state == 4) {
                     d.state = 1;
                     d.posture = 1;
-                    d.targetX = d.homeX - frand(12.0f, 22.0f) * S;
-                    d.targetY = d.homeY + frand(2.0f, 6.0f) * S;
+                    d.targetX = d.homeX - frand(20.0f, 30.0f) * S;
+                    d.targetY = d.homeY + frand(4.0f, 9.0f) * S;
                     d.stateTimer = frand(10.0f, 18.0f);
                 } else if (d.stateTimer <= 0.0f) {
                     float rAct = frand();
                     if (d.state == 1 && rAct < 0.34f) {
-                        // Walk inside doghouse for a cozy daytime nap!
                         d.state = 2;
-                        d.posture = 3; // Flag to enter doghouse on arrival
+                        d.posture = 3;
                         d.targetX = d.homeX;
                         d.targetY = d.homeY;
                         d.stateTimer = frand(18.0f, 34.0f);
                     } else if (d.state == 1 && rAct < 0.72f) {
-                        // Casual yard patrol
                         d.state = 2;
                         d.posture = 0;
                         d.targetX = d.homeX + frand(-56.0f, 18.0f) * S;
-                        d.targetY = d.homeY + frand(2.0f, 18.0f) * S;
+                        d.targetY = d.homeY + frand(3.0f, 18.0f) * S;
                         d.stateTimer = frand(6.0f, 12.0f);
                     } else {
-                        // Sit upright ("おすわり") or lie down comfortably outside doghouse!
                         d.state = 1;
                         d.posture = (frand() < 0.68f) ? 1 : 2;
-                        d.targetX = d.homeX - frand(12.0f, 22.0f) * S;
-                        d.targetY = d.homeY + frand(2.0f, 7.0f) * S;
+                        d.targetX = d.homeX - frand(20.0f, 30.0f) * S;
+                        d.targetY = d.homeY + frand(4.0f, 9.0f) * S;
                         d.stateTimer = frand(12.0f, 24.0f);
                     }
                 }
                 if (d.state != 0) {
-                    float dx = d.targetX - d.x, dy = d.targetY - d.y;
-                    if (fabsf(dx) > 2.8f * S || fabsf(dy) > 2.5f * S) {
-                        d.faceDir = (dx >= 0.0f) ? 1.0f : -1.0f;
-                        d.x += constrain(dx, -28.0f * S * dt, 28.0f * S * dt);
-                        d.y += constrain(dy, -16.0f * S * dt, 16.0f * S * dt);
-                    } else {
+                    if (moveDogSmooth(d.targetX, d.targetY, 30.0f * S)) {
                         if (d.state == 2 && d.posture == 3) {
-                            // Arrived at doorway -> curl up inside doghouse!
                             d.x = d.homeX;
                             d.y = d.homeY;
                             d.state = 0;
                         } else if (d.state == 1) {
-                            // Sitting/lying neatly facing left toward the meadow & visitors!
                             d.faceDir += (-1.0f - d.faceDir) * fminf(1.0f, dt * 6.0f);
                         }
                     }
                 }
             }
         }
-        float dogSpd = fabsf(d.x - prevX) / fmaxf(0.001f, dt);
+        float dogSpd = sqrtf((d.x - prevX) * (d.x - prevX) + (d.y - prevY) * (d.y - prevY)) / fmaxf(0.001f, dt);
         d.walkBlend += ((dogSpd > 3.0f * S ? 1.0f : 0.0f) - d.walkBlend) * fminf(1.0f, dt * 10.0f);
         if (dogSpd > 3.0f * S) d.animTime += dt * (dogSpd / (10.0f * S));
     }
 
-    // 6. FAMILY PET CAT (INDOOR WINDOWSILL <-> OUTDOOR YARD, BELL COLLAR, INTERACTS WITH PET DOG & STRAY CATS!)
+    // 6. FAMILY PET CAT (FREE-ROAMING CAPRICIOUS CAT ACROSS ENTIRE MEADOW, BELL COLLAR, INTERACTS WITH DOG & STRAYS!)
     {
         auto& c = petCat;
-        c.tailPhase += dt * 4.2f;
+        c.tailPhase += dt * (c.state == 3 ? 2.4f : 4.5f);
         if (c.heartTimer > 0.0f) c.heartTimer -= dt;
         if (c.hissTimer > 0.0f) c.hissTimer -= dt;
-        float prevX = c.x;
+        if (c.hopPhase > 0.0f) {
+            c.hopPhase += dt * 3.4f;
+            if (c.hopPhase >= 1.0f) c.hopPhase = 0.0f;
+        }
+        float prevX = c.x, prevY = c.y;
 
         if (c.indoors) {
             c.stateTimer -= dt;
             if (c.stateTimer <= 0.0f && !rainy && !isSevereWeather() && !isFamilyAwayByCar() &&
                 currentHourFloat >= 6.5f && currentHourFloat <= 20.5f) {
-                triggerPetCatToggle(); // Stroll out into the sunny yard!
+                triggerPetCatToggle(); // Stroll freely out into the yard & meadow!
             }
         } else {
             c.stateTimer -= dt;
@@ -932,7 +1618,7 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
             // Check wild stray cats -> territorial hiss! Or Pet Dog -> friendly purr/nuzzle!
             if (c.state == 2 || c.state == 3) {
                 for (auto& a : animals) {
-                    if (a.alive && a.type == ANIMAL_CAT && fabsf(a.x - c.x) < 38.0f * S && a.actionState != 4) {
+                    if (a.alive && a.type == ANIMAL_CAT && fabsf(a.x - c.x) < 42.0f * S && a.actionState != 4) {
                         c.hissTimer = 1.4f;
                         a.actionState = 4; a.fleeTimer = 2.6f; a.startleIconTimer = 1.1f;
                         a.direction = (a.x < c.x) ? -1 : 1;
@@ -940,72 +1626,188 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                         break;
                     }
                 }
-                if (petDog.state == 1 && fabsf(petDog.x - c.x) < 28.0f * S && c.heartTimer <= 0.0f) {
+                if ((petDog.state == 1 || petDog.state == 2) && fabsf(petDog.x - c.x) < 30.0f * S && c.heartTimer <= 0.0f) {
                     c.heartTimer = 1.8f;
                     petDog.heartTimer = 1.8f;
                 }
             }
-            if (c.state == 1 || c.state == 2 || c.state == 6) {
+            if (c.state == 3) {
+                // Sitting / napping capriciously in a chosen dry spot (cats avoid deep water!), then deciding next adventure!
+                c.restTimer -= dt;
+                if (c.restTimer <= 0.0f) {
+                    c.state = 2;
+                    for (int tries = 0; tries < 6; ++tries) {
+                        float tx = frand(W * 0.34f, W * 0.92f);
+                        float ty = frand(H * 0.682f, H * 0.848f);
+                        if (!isPointInPondWater(tx, ty)) { c.targetX = tx; c.targetY = ty; break; }
+                    }
+                    if (frand() < 0.22f) c.hopPhase = 0.01f;
+                }
+            } else if (c.state == 1 || c.state == 2 || c.state == 6) {
                 float dx = c.targetX - c.x, dy = c.targetY - c.y;
-                if (fabsf(dx) > 2.5f * S) {
+                float dist = sqrtf(dx * dx + dy * dy);
+                if (dist > 3.2f * S) {
+                    float spd = (c.hopPhase > 0.0f ? 38.0f : 26.0f) * S;
                     c.faceDir = (dx >= 0.0f) ? 1.0f : -1.0f;
-                    c.x += c.faceDir * 22.0f * S * dt;
-                    c.y += constrain(dy, -10.0f * S, 10.0f * S) * dt;
+                    c.x += (dx / dist) * spd * dt;
+                    c.y += (dy / dist) * spd * dt;
                 } else if (c.state == 6) {
                     c.indoors = true;
                     c.state = 0;
                     c.indoorRoom = (frand() < 0.6f) ? 1 : 2;
                     c.stateTimer = frand(35.0f, 80.0f);
                 } else {
-                    c.state = (frand() < 0.5f) ? 3 : 2;
-                    if (c.state == 2) {
-                        c.targetX = frand(W * 0.42f, W * 0.80f);
-                        c.targetY = house.y + frand(6.0f, 26.0f) * S;
+                    if (frand() < 0.52f) {
+                        c.state = 3;
+                        c.restTimer = frand(4.5f, 13.5f);
+                    } else {
+                        c.state = 2;
+                        for (int tries = 0; tries < 6; ++tries) {
+                            float tx = frand(W * 0.34f, W * 0.92f);
+                            float ty = frand(H * 0.682f, H * 0.848f);
+                            if (!isPointInPondWater(tx, ty)) { c.targetX = tx; c.targetY = ty; break; }
+                        }
+                        if (frand() < 0.18f) c.hopPhase = 0.01f;
                     }
                 }
             }
         }
-        float catSpd = fabsf(c.x - prevX) / fmaxf(0.001f, dt);
+        float catSpd = sqrtf((c.x - prevX) * (c.x - prevX) + (c.y - prevY) * (c.y - prevY)) / fmaxf(0.001f, dt);
         c.walkBlend += ((catSpd > 2.0f * S ? 1.0f : 0.0f) - c.walkBlend) * fminf(1.0f, dt * 10.0f);
         if (catSpd > 2.0f * S) c.animTime += dt * (catSpd / (8.5f * S));
     }
 
-    // 7. REALISTIC MULTI-HOUR CAR EVENTS (VISITOR CHAT & FAMILY ROAD TRIP!)
+    // 7. ULTRA-REALISTIC CAR EVENTS (Door open/close, Child in Rear Seat, Seatbelts, Engine Start, Exhaust Puffs, 3-Point Turn Handling/Inner-Wheel Arc, Night/Brake Lights & Rain Wipers!)
     {
         auto& ce = carEvent;
         ce.engineAudioLevel = 0.0f;
         ce.subTimer += dt;
+        if (ce.engineRunning) {
+            ce.engineVibPhase += dt * 42.0f;
+            if (rainy) ce.wiperPhase += dt * 5.2f;
+            // Emit soft white/gray exhaust smoke puffs from the rear tailpipe!
+            float puffInterval = (ce.carSpeed > 8.0f * S) ? 0.14f : 0.42f;
+            ce.exhaustAccum += dt;
+            if (ce.exhaustAccum >= puffInterval) {
+                ce.exhaustAccum = 0.0f;
+                for (int i = 0; i < 10; ++i) {
+                    if (!ce.exhaust[i].active) {
+                        float cs = 1.92f * S;
+                        float tailX = ce.carX - ce.carDir * 25.0f * cs * fmaxf(0.45f, fabsf(ce.turnScaleX));
+                        float tailY = ce.carY - 3.6f * cs;
+                        ce.exhaust[i] = { true, tailX, tailY, -ce.carDir * frand(14.0f, 26.0f) * S,
+                                          -frand(6.0f, 13.0f) * S, frand(2.2f, 3.4f) * S, 0.0f, frand(1.1f, 1.8f) };
+                        break;
+                    }
+                }
+            }
+        }
+        for (int i = 0; i < 10; ++i) {
+            auto& ex = ce.exhaust[i];
+            if (!ex.active) continue;
+            ex.age += dt;
+            ex.x += ex.vx * dt;
+            ex.y += ex.vy * dt;
+            ex.r += dt * 4.5f * S;
+            if (ex.age >= ex.maxAge) ex.active = false;
+        }
+
+        // Helper for realistic 3-point turn with steering wheel angle & inner-wheel-difference arc!
+        auto updateRealisticUTurn = [&](float baseParkX, float baseParkY, int8_t targetDir) -> bool {
+            // 3.0s smooth curved 3-point turn: reverse-cut arc -> stop/shift/brake -> forward steering exit!
+            ce.turnProgress = fminf(1.0f, ce.turnProgress + dt / 3.0f);
+            float p = ce.turnProgress;
+            if (p < 0.45f) {
+                // Phase A: Reverse with wheels turned hard (rear swings out along inner-wheel-difference curve!)
+                float u = p / 0.45f;
+                ce.braking = (u < 0.15f || u > 0.85f);
+                ce.steerAngle = -0.85f;
+                ce.carYaw = -0.14f * sinf(u * 3.14159f);
+                ce.carX = baseParkX - targetDir * sinf(u * 1.5708f) * 16.0f * S;
+                ce.carY = baseParkY + sinf(u * 1.5708f) * 11.0f * S;
+                ce.turnScaleX = 1.0f - u * 0.45f; // Perspective foreshortening as car angles toward viewer!
+                ce.engineAudioLevel = 0.34f;
+            } else if (p < 0.60f) {
+                // Phase B: Brief stop on brake, turn steering wheel opposite way, flip heading smoothly at sharpest turn angle!
+                float u = (p - 0.45f) / 0.15f;
+                ce.braking = true;
+                ce.steerAngle = -0.85f + u * 1.70f;
+                ce.carYaw = 0.06f * (u - 0.5f);
+                ce.turnScaleX = 0.55f - sinf(u * 3.14159f) * 0.18f;
+                if (u >= 0.5f) ce.carDir = targetDir;
+                ce.engineAudioLevel = 0.24f;
+            } else {
+                // Phase C: Forward steering arc out onto the lane & straighten wheels!
+                float u = (p - 0.60f) / 0.40f;
+                ce.braking = false;
+                ce.carDir = targetDir;
+                ce.steerAngle = 0.85f * (1.0f - u);
+                ce.carYaw = 0.11f * sinf(u * 3.14159f);
+                ce.carX = (baseParkX - targetDir * 16.0f * S) + targetDir * u * 22.0f * S;
+                ce.carY = (baseParkY + 11.0f * S) - u * 7.0f * S;
+                ce.turnScaleX = 0.55f + u * 0.45f;
+                ce.engineAudioLevel = 0.48f;
+            }
+            if (p >= 1.0f) {
+                ce.carDir = targetDir;
+                ce.steerAngle = 0.0f;
+                ce.carYaw = 0.0f;
+                ce.turnScaleX = 1.0f;
+                ce.braking = false;
+                return true;
+            }
+            return false;
+        };
 
         if (ce.mode == 0) {
             ce.familyCarParked = true;
             ce.visitorInside = false;
+            ce.engineRunning = false;
+            ce.doorOpenAmt = fmaxf(0.0f, ce.doorOpenAmt - dt * 3.0f);
+            ce.seatedMask = 0;
+            ce.braking = false;
+            ce.steerAngle = 0.0f;
+            ce.carYaw = 0.0f;
+            ce.turnScaleX = 1.0f;
             ce.eventCooldown -= dt;
             if (ce.eventCooldown <= 0.0f && !isNight && !isSevereWeather() && !santa.active &&
                 house.residents.empty() && currentHourFloat >= 9.0f && currentHourFloat <= 16.5f) {
-                ce.eventCooldown = frand(3600.0f, 7200.0f); // Rare realistic cadence (once every few hours!)
+                ce.eventCooldown = frand(3600.0f, 7200.0f);
                 if (frand() < 0.55f) triggerVisitorCar();
                 else                 triggerFamilyCarTrip();
             }
         } else if (ce.mode == 1) {
-            // Visitor driving smoothly in -> parking -> knocking -> walking into house!
+            // Visitor driving smoothly in (brakes glow when slowing!) -> engine off -> doors swing open -> walk to house!
             if (ce.subPhase == 0) {
                 float dist = ce.parkX - ce.carX;
-                ce.carSpeed = constrain(dist * 1.1f, 24.0f * S, 96.0f * S);
+                ce.carSpeed = constrain(dist * 1.05f, 18.0f * S, 92.0f * S);
+                ce.braking = (dist < 75.0f * S);
                 ce.carX += ce.carSpeed * dt;
-                ce.engineAudioLevel = constrain(ce.carSpeed / (90.0f * S), 0.15f, 0.75f);
+                ce.engineRunning = true;
+                ce.engineAudioLevel = constrain(ce.carSpeed / (90.0f * S), 0.15f, 0.72f);
                 if (ce.carX >= ce.parkX) {
                     ce.carX = ce.parkX; ce.carSpeed = 0.0f;
+                    ce.braking = false; ce.engineRunning = false; ce.seatbeltProg = 0.0f;
                     ce.subPhase = 1; ce.subTimer = 0.0f;
                     if (sound) sound->triggerSfx(SFX_CAR_DOOR, 0.80f);
                 }
             } else if (ce.subPhase == 1) {
-                // Visitors step out of car & walk to front door!
-                for (int v = 0; v < ce.visitorCount; ++v) {
-                    if (!ce.visitorVisible[v]) {
+                // Car door opens visibly -> visitors step out & door shuts!
+                ce.doorOpenAmt = fminf(1.0f, ce.doorOpenAmt + dt * 2.8f);
+                if (ce.subTimer >= 0.55f) {
+                    ce.seatedMask = 0;
+                    for (int v = 0; v < ce.visitorCount; ++v) {
                         ce.visitorVisible[v] = true;
-                        ce.visitorX[v] = ce.carX + (v == 0 ? 12.0f : -8.0f) * S;
+                        ce.visitorX[v] = ce.carX + (v == 0 ? 10.0f : -10.0f) * S;
+                        ce.visitorY[v] = ce.carY - 3.0f * S;
                         ce.visitorFacingLeft[v] = false;
+                        ce.visitorIsChild[v] = false;
                     }
+                    ce.subPhase = 2; ce.subTimer = 0.0f;
+                }
+            } else if (ce.subPhase == 2) {
+                ce.doorOpenAmt = fmaxf(0.0f, ce.doorOpenAmt - dt * 2.8f);
+                for (int v = 0; v < ce.visitorCount; ++v) {
                     float goalX = house.x - (v * 10.0f) * S;
                     if (ce.visitorX[v] < goalX) {
                         ce.visitorX[v] += 26.0f * S * dt;
@@ -1013,14 +1815,13 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                     }
                 }
                 if (ce.visitorX[0] >= house.x - 3.0f * S) {
-                    ce.subPhase = 2; ce.subTimer = 0.0f;
+                    ce.subPhase = 3; ce.subTimer = 0.0f;
                     if (sound) sound->triggerSfx(SFX_DOOR_KNOCK, 0.85f);
                 }
-            } else if (ce.subPhase == 2) {
-                // Door opens & visitors step inside to chat warmly with family!
+            } else if (ce.subPhase == 3) {
                 house.doorOpen = fminf(1.0f, house.doorOpen + dt * 2.6f);
-                if (ce.subTimer >= 1.2f) {
-                    ce.visitorVisible[0] = ce.visitorVisible[1] = false;
+                if (ce.subTimer >= 1.1f) {
+                    for (int v = 0; v < 3; ++v) ce.visitorVisible[v] = false;
                     ce.visitorInside = true;
                     house.isLightsOn = true;
                     house.silhouetteTimer = fmaxf(house.silhouetteTimer, 60.0f);
@@ -1028,8 +1829,8 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                 }
             }
         } else if (ce.mode == 2) {
-            // Visitors enjoying long cozy conversation inside the house (1.5 - 3.0 real hours!)
             ce.visitorInside = true;
+            ce.engineRunning = false;
             house.isLightsOn = true;
             house.silhouetteTimer = fmaxf(house.silhouetteTimer, 10.0f);
             ce.stayHoursTimer -= dt;
@@ -1037,7 +1838,7 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                 ce.mode = 3; ce.subPhase = 0; ce.subTimer = 0.0f;
             }
         } else if (ce.mode == 3) {
-            // Visitors step out of house -> walk back to car -> drive smoothly away!
+            // Visitor leaves house -> walks to car -> opens door -> boards -> fastens seatbelt -> starts engine -> 3-point turn -> drives away!
             if (ce.subPhase == 0) {
                 house.doorOpen = fminf(1.0f, house.doorOpen + dt * 2.6f);
                 if (ce.subTimer >= 0.6f) {
@@ -1046,6 +1847,7 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                         ce.visitorVisible[v] = true;
                         ce.visitorX[v] = house.x - v * 12.0f * S;
                         ce.visitorFacingLeft[v] = true;
+                        ce.visitorIsChild[v] = false;
                     }
                     ce.subPhase = 1; ce.subTimer = 0.0f;
                 }
@@ -1053,61 +1855,96 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                 bool allIn = true;
                 for (int v = 0; v < ce.visitorCount; ++v) {
                     if (!ce.visitorVisible[v]) continue;
-                    float goalX = ce.carX + (v == 0 ? 10.0f : -6.0f) * S;
+                    float goalX = ce.carX + (v == 0 ? 10.0f : -8.0f) * S;
+                    if (fabsf(ce.visitorX[v] - goalX) < 28.0f * S) ce.doorOpenAmt = fminf(1.0f, ce.doorOpenAmt + dt * 3.0f);
                     if (ce.visitorX[v] > goalX) {
                         ce.visitorX[v] -= 26.0f * S * dt;
                         ce.visitorWalk[v] += dt * 7.5f;
                         allIn = false;
                     } else {
                         ce.visitorVisible[v] = false;
+                        ce.seatedMask |= (1u << v);
                         if (sound) sound->triggerSfx(SFX_CAR_DOOR, 0.78f);
                     }
                 }
-                if (allIn) { ce.subPhase = 2; ce.subTimer = 0.0f; ce.carDir = -1; }
+                if (allIn) { ce.subPhase = 2; ce.subTimer = 0.0f; ce.seatbeltProg = 0.0f; }
             } else if (ce.subPhase == 2) {
+                // Close door -> fasten seatbelt -> start engine!
+                ce.doorOpenAmt = fmaxf(0.0f, ce.doorOpenAmt - dt * 2.8f);
+                if (ce.subTimer > 0.35f) ce.seatbeltProg = fminf(1.0f, (ce.subTimer - 0.35f) / 0.75f);
+                if (ce.subTimer > 1.15f) { ce.engineRunning = true; ce.engineAudioLevel = 0.25f; }
+                if (ce.subTimer >= 1.95f) { ce.subPhase = 3; ce.subTimer = 0.0f; ce.turnProgress = 0.0f; }
+            } else if (ce.subPhase == 3) {
+                // Realistic 3-point turn with steering wheel & inner-wheel-difference curve!
+                if (updateRealisticUTurn(ce.parkX, ce.parkY, -1)) {
+                    ce.subPhase = 4; ce.subTimer = 0.0f; ce.carSpeed = 18.0f * S;
+                }
+            } else if (ce.subPhase == 4) {
+                // Step on accelerator -> exhaust smoke puffs & smooth exit!
                 ce.carSpeed = fminf(98.0f * S, ce.carSpeed + 42.0f * S * dt);
                 ce.carX -= ce.carSpeed * dt;
-                ce.engineAudioLevel = constrain(ce.carSpeed / (90.0f * S), 0.15f, 0.75f);
-                if (ce.carX < -110.0f * S) {
-                    ce.mode = 0; ce.subPhase = 0; ce.carX = W * 0.545f; ce.carSpeed = 0.0f;
+                ce.engineAudioLevel = constrain(ce.carSpeed / (90.0f * S), 0.20f, 0.78f);
+                if (ce.carX < -115.0f * S) {
+                    ce.mode = 0; ce.subPhase = 0; ce.carX = W * 0.538f; ce.carY = house.y + 20.0f * S;
+                    ce.carSpeed = 0.0f; ce.engineRunning = false; ce.seatedMask = 0;
                 }
             }
         } else if (ce.mode == 4) {
-            // 3-Person Family walking out to family car & driving away for a multi-hour road trip!
+            // 3-PERSON FAMILY ROAD TRIP: Dad, Mom & Child walk out -> open doors -> Child sits in REAR seat -> fasten seatbelts -> engine start -> 3-point turn -> accelerate away with exhaust!
             if (ce.subPhase == 0) {
                 house.doorOpen = fminf(1.0f, house.doorOpen + dt * 2.6f);
-                if (ce.subTimer >= 0.6f) {
-                    ce.visitorCount = 2; // Reuse walker visuals for family boarding!
-                    for (int v = 0; v < 2; ++v) {
+                if (ce.subTimer >= 0.55f) {
+                    ce.visitorCount = 3; // 0:Dad (front), 1:Mom (front), 2:Child (REAR SEAT!)
+                    for (int v = 0; v < 3; ++v) {
                         ce.visitorVisible[v] = true;
-                        ce.visitorX[v] = house.x - v * 14.0f * S;
+                        ce.visitorX[v] = house.x - v * 12.0f * S;
                         ce.visitorFacingLeft[v] = true;
+                        ce.visitorIsChild[v] = (v == 2);
                     }
                     ce.subPhase = 1; ce.subTimer = 0.0f;
                 }
             } else if (ce.subPhase == 1) {
                 bool allBoarded = true;
-                for (int v = 0; v < 2; ++v) {
+                for (int v = 0; v < 3; ++v) {
                     if (!ce.visitorVisible[v]) continue;
-                    if (ce.visitorX[v] > ce.carX + 6.0f * S) {
+                    // Dad & Mom board front door (+10*S), Child boards REAR door (-12*S)!
+                    float goalX = ce.carX + ((v == 2) ? -12.0f : (v == 0 ? 10.0f : 4.0f)) * S;
+                    if (fabsf(ce.visitorX[v] - goalX) < 32.0f * S) ce.doorOpenAmt = fminf(1.0f, ce.doorOpenAmt + dt * 2.8f);
+                    if (ce.visitorX[v] > goalX) {
                         ce.visitorX[v] -= 28.0f * S * dt;
-                        ce.visitorWalk[v] += dt * 7.5f;
+                        ce.visitorWalk[v] += dt * 7.8f;
                         allBoarded = false;
                     } else {
                         ce.visitorVisible[v] = false;
+                        ce.seatedMask |= (1u << v); // bit2 = Child visibly seated in back seat!
                         if (sound) sound->triggerSfx(SFX_CAR_DOOR, 0.80f);
                     }
                 }
                 if (allBoarded) {
-                    ce.familyCarParked = false;
-                    ce.subPhase = 2; ce.subTimer = 0.0f; ce.carDir = -1;
+                    ce.subPhase = 2; ce.subTimer = 0.0f; ce.seatbeltProg = 0.0f;
                 }
             } else if (ce.subPhase == 2) {
+                // Shut doors -> fasten seatbelts -> start engine (gentle startup rumble + exhaust puff)!
+                ce.doorOpenAmt = fmaxf(0.0f, ce.doorOpenAmt - dt * 2.8f);
+                if (ce.subTimer > 0.40f) ce.seatbeltProg = fminf(1.0f, (ce.subTimer - 0.40f) / 0.80f);
+                if (ce.subTimer > 1.25f) { ce.engineRunning = true; ce.braking = true; ce.engineAudioLevel = 0.28f; }
+                if (ce.subTimer >= 2.20f) {
+                    ce.familyCarParked = false;
+                    ce.subPhase = 3; ce.subTimer = 0.0f; ce.turnProgress = 0.0f;
+                }
+            } else if (ce.subPhase == 3) {
+                // Realistic 3-point steering turn with inner-wheel-difference arc!
+                if (updateRealisticUTurn(ce.parkX, ce.parkY, -1)) {
+                    ce.subPhase = 4; ce.subTimer = 0.0f; ce.carSpeed = 18.0f * S;
+                }
+            } else if (ce.subPhase == 4) {
+                // Press accelerator -> exhaust smoke & smooth departure!
                 ce.carSpeed = fminf(102.0f * S, ce.carSpeed + 40.0f * S * dt);
                 ce.carX -= ce.carSpeed * dt;
-                ce.engineAudioLevel = constrain(ce.carSpeed / (90.0f * S), 0.15f, 0.78f);
-                if (ce.carX < -110.0f * S) {
+                ce.engineAudioLevel = constrain(ce.carSpeed / (90.0f * S), 0.22f, 0.80f);
+                if (ce.carX < -115.0f * S) {
                     ce.mode = 5; ce.subPhase = 0; ce.subTimer = 0.0f;
+                    ce.engineRunning = false;
                     house.isLightsOn = false;
                     for (int m = 0; m < 3; ++m) house.indoor[m].curRoom = 0;
                 }
@@ -1116,36 +1953,47 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
             // Family away on road trip (2.0 - 4.5 real hours!): house dark & quiet, car gone!
             house.isLightsOn = false;
             ce.familyCarParked = false;
+            ce.engineRunning = false;
             ce.stayHoursTimer -= dt;
             if (ce.stayHoursTimer <= 0.0f) {
-                ce.mode = 6; ce.subPhase = 0; ce.subTimer = 0.0f;
-                ce.carDir = 1; ce.carX = -105.0f * S; ce.carSpeed = 75.0f * S;
+                triggerFamilyCarTrip();
             }
         } else if (ce.mode == 6) {
-            // Family driving smoothly back home, parking, stepping out & walking into the house!
+            // Family driving back home (headlights/taillights/wipers + brake glow) -> engine off -> doors open -> Dad/Mom/Child walk inside!
             if (ce.subPhase == 0) {
-                float parkGoal = W * 0.545f;
-                float dist = parkGoal - ce.carX;
-                ce.carSpeed = constrain(dist * 1.15f, 22.0f * S, 96.0f * S);
+                float dist = ce.parkX - ce.carX;
+                ce.carSpeed = constrain(dist * 1.08f, 18.0f * S, 96.0f * S);
+                ce.braking = (dist < 78.0f * S);
                 ce.carX += ce.carSpeed * dt;
+                ce.engineRunning = true;
                 ce.engineAudioLevel = constrain(ce.carSpeed / (90.0f * S), 0.15f, 0.75f);
-                if (ce.carX >= parkGoal) {
-                    ce.carX = parkGoal; ce.carSpeed = 0.0f; ce.familyCarParked = true;
+                if (ce.carX >= ce.parkX) {
+                    ce.carX = ce.parkX; ce.carSpeed = 0.0f; ce.familyCarParked = true;
+                    ce.braking = false; ce.engineRunning = false; ce.seatbeltProg = 0.0f;
                     ce.subPhase = 1; ce.subTimer = 0.0f;
                     if (sound) sound->triggerSfx(SFX_CAR_DOOR, 0.80f);
-                    for (int v = 0; v < 2; ++v) {
-                        ce.visitorVisible[v] = true;
-                        ce.visitorX[v] = ce.carX + (v == 0 ? 12.0f : -6.0f) * S;
-                        ce.visitorFacingLeft[v] = false;
-                    }
                 }
             } else if (ce.subPhase == 1) {
+                ce.doorOpenAmt = fminf(1.0f, ce.doorOpenAmt + dt * 2.8f);
+                if (ce.subTimer >= 0.55f) {
+                    ce.seatedMask = 0;
+                    ce.visitorCount = 3;
+                    for (int v = 0; v < 3; ++v) {
+                        ce.visitorVisible[v] = true;
+                        ce.visitorX[v] = ce.carX + ((v == 2) ? -12.0f : (v == 0 ? 10.0f : 2.0f)) * S;
+                        ce.visitorFacingLeft[v] = false;
+                        ce.visitorIsChild[v] = (v == 2);
+                    }
+                    ce.subPhase = 2; ce.subTimer = 0.0f;
+                }
+            } else if (ce.subPhase == 2) {
+                ce.doorOpenAmt = fmaxf(0.0f, ce.doorOpenAmt - dt * 2.8f);
                 bool allHome = true;
-                for (int v = 0; v < 2; ++v) {
+                for (int v = 0; v < 3; ++v) {
                     if (!ce.visitorVisible[v]) continue;
                     if (ce.visitorX[v] < house.x - 2.0f * S) {
                         ce.visitorX[v] += 28.0f * S * dt;
-                        ce.visitorWalk[v] += dt * 7.5f;
+                        ce.visitorWalk[v] += dt * 7.8f;
                         allHome = false;
                     } else {
                         ce.visitorVisible[v] = false;
@@ -1161,13 +2009,12 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
     }
 
     // =========================================================================
-    // 8. HELICOPTERS (Smooth low-altitude flight + spinning rotors + beacon!)
+    // 8. HELICOPTERS (Smooth low-altitude flight + ultra-fast realistic rotor blur + beacon!)
     // =========================================================================
     for (auto& h : helicopters) {
         h.x += h.speed * (float)h.direction * dt;
-        h.rotorPhase += dt * 36.0f;
+        h.rotorPhase += dt * 115.0f; // Realistic high-speed spinning rotor disc!
         h.blinkPhase += dt * 5.2f;
-        // Subtle organic altitude bobbing in air currents
         h.y += sinf(h.blinkPhase * 0.35f) * 3.8f * S * dt;
         if ((h.direction == 1 && h.x > W + 110.0f * S) || (h.direction == -1 && h.x < -110.0f * S)) {
             h.alive = false;
@@ -1204,28 +2051,57 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
     float sunRefStr  = (sunUp && celVis > 0.12f) ? (celVis * (1.0f - eclipseDark * 0.92f)) : 0.0f;
     float moonIllum  = (eclipse.active && eclipse.isLunar) ? 1.0f : (0.5f * (1.0f - cosf(moonPhase * 6.2831853f)));
     float moonRefStr = (moonUp && celVis > 0.12f && moonIllum > 0.05f) ? (celVis * moonIllum) : 0.0f;
-    float waveSpeed  = 1.2f + currentWindSpeed * 2.2f;
+    // Calm, steady incremental phase (NEVER multiplied by changing wind speed!)
+    float wp = pond.ripplePhase;
 
-    // 1. Broad, meandering countryside River sweeping down from the left valley into the wide basin!
-    for (int seg = 0; seg < 16; ++seg) {
-        float t = (float)seg / 15.0f;
-        float bx = -12.0f * S + t * (cx - rx * 0.28f + 12.0f * S);
-        float by = (H * 0.692f) + t * (cy - H * 0.692f) + sinf(t * 4.2f) * 8.5f * S;
-        float bw = (22.0f + t * 54.0f) * S;
-        float bh = (7.5f + t * 14.5f) * S;
-        uint16_t segCol = lerp565(deepWater, midWater, 0.35f + 0.55f * t);
-        fillEllipseRot(fb, W, H, bx, by, bw, bh, 0.14f, segCol, 0.84f);
-        // Rippling river current glints!
-        float rip = fastSin(pond.ripplePhase * waveSpeed * 1.4f + seg * 1.35f);
-        if (rip > 0.20f) {
-            float gLen = bw * (0.28f + 0.25f * rip);
-            uint16_t gCol = (sunRefStr > 0.25f) ? rgb565(255, 246, 206) : sheenCol;
-            drawLineBlend(fb, W, H, bx - gLen * 0.5f, by - bh * 0.15f, bx + gLen * 0.5f, by - bh * 0.15f,
-                          gCol, (0.28f + 0.30f * rip), fmaxf(1.0f, 1.3f * S));
+    // 1. Naturally Winding S-Curve Countryside River ("自然な蛇行の川" with pebbly banks & graceful bends!)
+    auto evalRiverPt = [&](float t, float& ox, float& oy, float& obw, float& obh) {
+        // S-shaped winding meander from upper-left foothills into the wide pond basin
+        ox = -14.0f * S + t * (cx - rx * 0.16f + 14.0f * S) + sinf(t * 3.14159f) * 16.0f * S;
+        oy = (H * 0.688f) + t * (cy - H * 0.688f) + sinf(t * 5.6f) * 12.5f * S - cosf(t * 2.8f) * 4.5f * S;
+        obw = (14.0f + t * 44.0f) * S;
+        obh = (5.5f + t * 14.0f) * S;
+    };
+    uint16_t gravelCol = lerp565(rgb565(138, 134, 122), rgb565(42, 46, 52), nightBlend * 0.74f);
+    // Soft organic riverbank gravel & shaded grassy shore along both curves of the meandering river!
+    for (int seg = 0; seg < 22; ++seg) {
+        float t = (float)seg / 21.0f;
+        float bx, by, bw, bh;
+        evalRiverPt(t, bx, by, bw, bh);
+        fillEllipseRot(fb, W, H, bx, by + 1.5f * S, bw * 1.18f, bh * 1.24f, 0.12f, bankGrass, 0.42f);
+        if ((seg % 3) == 1) {
+            fillEllipseRot(fb, W, H, bx - bw * 0.45f, by + bh * 0.85f, 5.0f * S, 2.2f * S, 0.0f, gravelCol, 0.75f);
+            fillEllipseRot(fb, W, H, bx + bw * 0.42f, by - bh * 0.80f, 4.2f * S, 1.9f * S, 0.0f, gravelCol, 0.72f);
         }
     }
+    for (int seg = 0; seg < 22; ++seg) {
+        float t = (float)seg / 21.0f;
+        float bx, by, bw, bh;
+        evalRiverPt(t, bx, by, bw, bh);
+        float nx, ny, nbw, nbh;
+        evalRiverPt(fminf(1.0f, t + 0.05f), nx, ny, nbw, nbh);
+        float tang = atan2f(ny - by, nx - bx);
+        uint16_t segCol = lerp565(deepWater, midWater, 0.30f + 0.62f * t);
+        fillEllipseRot(fb, W, H, bx, by, bw, bh, tang * 0.45f, segCol, 0.90f);
+    }
+    // 1b. Continuous gentle downstream-flowing current streaks ("川のせせらぎの流れ") gliding smoothly into the pond!
+    uint16_t flowCol = (sunRefStr > 0.25f) ? lerp565(sheenCol, rgb565(255, 248, 214), 0.45f) : sheenCol;
+    for (int k = 0; k < 9; ++k) {
+        float lane = ((k % 3) - 1) * 0.34f; // Left, center, right flow lanes inside the river channel
+        float ft = fmodf(pond.streamFlowPhase + (float)k * 0.111f, 1.0f);
+        float ftNext = fminf(1.0f, ft + 0.085f);
+        float xA, yA, bwA, bhA, xB, yB, bwB, bhB;
+        evalRiverPt(ft, xA, yA, bwA, bhA);
+        evalRiverPt(ftNext, xB, yB, bwB, bhB);
+        float env = sinf(ft * 3.1415926f);
+        if (env <= 0.05f) continue;
+        float oxA = lane * bwA * 0.55f, oyA = lane * bhA * 0.42f;
+        float oxB = lane * bwB * 0.55f, oyB = lane * bhB * 0.42f;
+        drawGradLineBlend(fb, W, H, xA + oxA, yA + oyA, xB + oxB, yB + oyB,
+                          flowCol, 0.04f, env * 0.46f, fmaxf(1.0f, 1.35f * S));
+    }
 
-    // 2. Wide grounded River-Pond Basin with animated wave shading & Sun/Moon specular glitter!
+    // 2. Tranquil, Glassy River-Pond Basin (fast 2px horizontal water shader + soft sky/sun/moon reflection!)
     int x0 = max(0, (int)floorf(cx - rx * 1.15f));
     int x1 = min(W - 1, (int)ceilf(cx + rx * 1.15f));
     int y0 = max(0, (int)floorf(cy - ry * 1.18f));
@@ -1234,15 +2110,13 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
 
     // Precompute celestial reflection anchor X inside pond & reflection tint!
     float refSrcX = (sunRefStr > moonRefStr) ? sunX : moonX;
-    // Project distant sky X softly into the pond's perspective glitter column
-    float pondRefX = cx + constrain((refSrcX - cx) * 0.42f, -rx * 0.72f, rx * 0.72f);
+    float pondRefX = cx + constrain((refSrcX - cx) * 0.42f, -rx * 0.68f, rx * 0.68f);
     float celRefStr = fmaxf(sunRefStr, moonRefStr);
     bool isBloodMoonRef = (moonRefStr >= sunRefStr && eclipse.active && eclipse.isLunar &&
                            eclipse.progress > 0.25f && eclipse.progress < 0.75f);
     uint16_t celRefCol = (sunRefStr >= moonRefStr)
-                             ? lerp565(rgb565(255, 244, 186), rgb565(255, 168, 92), constrain((fabsf(currentHourFloat - 12.0f) - 4.0f) * 0.45f, 0.0f, 1.0f))
+                             ? lerp565(rgb565(255, 244, 194), rgb565(255, 174, 102), constrain((fabsf(currentHourFloat - 12.0f) - 4.0f) * 0.45f, 0.0f, 1.0f))
                              : (isBloodMoonRef ? rgb565(216, 78, 48) : rgb565(232, 242, 255));
-    float wp = pond.ripplePhase * waveSpeed;
 
     for (int py = y0; py <= y1; ++py) {
         float ny = ((py + 0.5f) - cy) * invRy;
@@ -1251,11 +2125,12 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
         uint16_t* row = fb + py * W;
         float bankGrad = constrain((ny + 0.9f) * 0.55f, 0.0f, 1.0f);
         uint16_t rowWater = lerp565(deepWater, midWater, bankGrad);
-        // Animated horizontal wave-ripple phase per scanline!
-        float rowWave = fastSin((float)py * 0.42f - wp * 1.7f) * 0.5f + 0.5f;
-        float rowGlintWave = fastSin((float)py * 0.68f + wp * 2.4f);
+        // Very gentle, slow, multi-directional breathing sheen (zero fast diagonal bands!)
+        float breatheA = fastSin(ny * 3.1f + wp * 0.55f);
+        float breatheB = fastSin(ny * 4.7f - wp * 0.37f + 1.4f);
+        float invRefW = 1.0f / fmaxf(8.0f, rx * (0.20f + 0.14f * (1.0f + ny * 0.45f)));
 
-        for (int px = x0; px <= x1; ++px) {
+        for (int px = x0; px <= x1; px += 2) {
             float nx = ((px + 0.5f) - cx) * invRx;
             float warp = 0.10f * fastSin(nx * 3.4f + 0.7f) + 0.05f * fastSin(nx * 6.2f - ny * 2.2f);
             float d2 = nx * nx + ny2 + warp;
@@ -1263,59 +2138,112 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
             if (d2 >= 0.96f) {
                 float f = (1.24f - d2) * (1.0f / 0.28f);
                 uint8_t da = (uint8_t)(f * f * 12.0f);
-                if (da > 0) row[px] = blend565_32(row[px], bankGrass, da);
+                if (da > 0) {
+                    row[px] = blend565_32(row[px], bankGrass, da);
+                    if (px + 1 <= x1) row[px + 1] = blend565_32(row[px + 1], bankGrass, da);
+                }
             } else {
                 float edge = constrain((0.96f - d2) * 4.2f, 0.0f, 1.0f);
                 uint16_t wc = rowWater;
-                // Dynamic rippling surface wave light modulation!
-                float waveCrest = fastSin(nx * 14.0f + ny * 9.0f - wp * 2.1f) * rowWave;
-                if (waveCrest > 0.35f) {
-                    wc = lerp565(wc, sheenCol, (waveCrest - 0.35f) * 0.55f);
+                // Calm organic counter-drifting surface luster
+                float luster = 0.5f + 0.25f * fastSin(nx * 4.2f + wp * 0.42f + breatheA)
+                                    + 0.25f * fastSin(nx * 5.8f - wp * 0.31f + breatheB);
+                if (luster > 0.58f) {
+                    wc = lerp565(wc, sheenCol, (luster - 0.58f) * 0.45f);
                 }
-                // Shimmering broken-ripple Sun / Moon glitter column across the water!
+                // Soft, diffused Sun / Moon light glow across the calm water surface
                 if (celRefStr > 0.08f) {
-                    float dxRef = ((float)px - pondRefX) / (rx * (0.14f + 0.12f * (1.0f + ny * 0.5f)));
+                    float dxRef = ((float)px - pondRefX) * invRefW;
                     float colMask = 1.0f - dxRef * dxRef;
                     if (colMask > 0.0f) {
-                        float sparkle = 0.5f + 0.5f * fastSin(nx * 24.0f + rowGlintWave * 3.5f - wp * 3.2f);
-                        float glint = colMask * colMask * sparkle * sparkle * celRefStr * (0.65f + 0.35f * rowWave);
-                        if (glint > 0.06f) {
-                            wc = lerp565(wc, celRefCol, constrain(glint * 0.95f, 0.0f, 0.92f));
-                        }
+                        float softGlow = colMask * colMask * celRefStr * (0.26f + 0.22f * luster);
+                        wc = lerp565(wc, celRefCol, constrain(softGlow, 0.0f, 0.52f));
                     }
                 }
-                uint8_t a32 = (uint8_t)constrain((int)((0.50f + 0.44f * edge) * 32.0f), 4, 30);
+                uint8_t a32 = (uint8_t)constrain((int)((0.52f + 0.42f * edge) * 32.0f), 4, 30);
                 row[px] = blend565_32(row[px], wc, a32);
+                if (px + 1 <= x1) row[px + 1] = blend565_32(row[px + 1], wc, a32);
             }
         }
     }
 
-    // 2b. Crisp sparkling wave-crest highlights & reflected celestial disc ripple bars!
-    if (celRefStr > 0.12f) {
-        for (int b = 0; b < 7; ++b) {
-            float bt = ((float)b + 0.5f) / 7.0f;
-            float ryPos = cy - ry * 0.65f + bt * ry * 1.30f;
-            float wob = fastSin(wp * 2.6f + b * 1.9f) * (5.0f + 4.0f * currentWindSpeed) * S;
-            float halfW = (14.0f - fabsf(bt - 0.45f) * 14.0f + fastSin(wp * 3.4f + b * 2.7f) * 4.0f) * S;
-            float glintA = celRefStr * (0.32f + 0.45f * fmaxf(0.0f, fastSin(wp * 3.1f + b * 2.3f)));
-            if (glintA > 0.08f && halfW > 2.0f) {
-                drawLineBlend(fb, W, H, pondRefX + wob - halfW, ryPos, pondRefX + wob + halfW, ryPos,
-                              celRefCol, constrain(glintA, 0.0f, 0.82f), fmaxf(1.0f, 1.5f * S));
-            }
-        }
-    }
-
-    // 2c. REALISTIC MIRRORED WATER REFLECTIONS OF OVERHEAD BIRDS, AIRPLANES & HELICOPTERS!
     auto inWater = [&](float wx, float wy) -> bool {
         float nx = (wx - cx) * invRx, ny = (wy - cy) * invRy;
         return (nx * nx + ny * ny) < 0.88f;
     };
+
+    // 2b. GENTLE RANDOM EXPANDING CONCENTRIC RIPPLES ("ゆったりした波紋")!
+    for (int i = 0; i < 6; ++i) {
+        const auto& rp = pond.ripples[i];
+        if (!rp.active) continue;
+        float t = rp.age / fmaxf(0.1f, rp.maxAge);
+        // Smooth ease-out expansion + gentle fade in & dissolve out!
+        float ease = 1.0f - (1.0f - t) * (1.0f - t);
+        float env = (t < 0.18f) ? (t / 0.18f) : (1.0f - (t - 0.18f) / 0.82f);
+        float a = env * env * 0.42f;
+        if (a <= 0.02f) continue;
+        float rrx = (2.0f + ease * rp.maxR);
+        float rry = rrx * 0.30f;
+        uint16_t rCol = (celRefStr > 0.25f && fabsf(rp.x - pondRefX) < rx * 0.32f) ? celRefCol : sheenCol;
+        uint8_t a32 = (uint8_t)constrain((int)(a * 32.0f), 1, 16);
+        const int SEG = 20;
+        for (int k = 0; k < SEG; ++k) {
+            float ang = k * (6.283185f / (float)SEG);
+            float px = rp.x + fastSin(ang + 1.5708f) * rrx;
+            float py = rp.y + fastSin(ang) * rry;
+            if (inWater(px, py)) putPixelBlend(fb, W, H, (int)px, (int)py, rCol, a32);
+        }
+    }
+
+    // 2c. PEACEFUL RANDOMLY BREATHING WATER LIGHT GLINTS (organic twinkle, zero repetitive direction!)
+    for (int i = 0; i < 12; ++i) {
+        const auto& gl = pond.glints[i];
+        if (!gl.active) continue;
+        float t = gl.age / fmaxf(0.1f, gl.maxAge);
+        float env = sinf(t * 3.1415926f);
+        env = env * env; // Extra smooth fade in & fade out!
+        if (env <= 0.03f) continue;
+        float gx = gl.x, gy = gl.y;
+        uint16_t gCol = sheenCol;
+        float gAlpha = env * 0.30f;
+        if (gl.isCelestial && celRefStr > 0.12f) {
+            // Pull celestial sparkles gently toward the Sun / Moon reflection path
+            gx = pondRefX + (gl.x - cx) * 0.28f;
+            if (!inWater(gx, gy)) continue;
+            gCol = celRefCol;
+            gAlpha = env * celRefStr * 0.56f;
+        }
+        float hw = gl.halfW * (0.65f + 0.35f * env);
+        drawLineBlend(fb, W, H, gx - hw, gy, gx + hw, gy, gCol, gAlpha, fmaxf(1.0f, 1.25f * S));
+    }
+
+    // 2d. REALISTIC MIRRORED WATER REFLECTIONS OF OVERHEAD CLOUDS, BIRDS, AIRPLANES & HELICOPTERS!
+    // Soft wave-undulated drifting cloud reflections on the calm river/pond surface!
+    for (const auto& cl : clouds) {
+        float cSpan = 75.0f * cl.scale;
+        if (cl.x + cSpan < cx - rx * 1.1f || cl.x - cSpan > cx + rx * 1.1f) continue;
+        float altFrac = constrain((H * 0.55f - cl.y) / fmaxf(1.0f, H * 0.55f), 0.0f, 1.0f);
+        float ryp = cy - ry * 0.52f + altFrac * ry * 1.04f;
+        float rxp = cl.x + fastSin(wp * 0.45f + cl.y * 0.02f) * 3.5f * S;
+        uint16_t clRefC = cl.isDark
+                              ? lerp565(deepWater, rgb565(92, 102, 118), 0.55f)
+                              : lerp565(midWater, lerp565(rgb565(242, 248, 255), rgb565(120, 134, 162), nightBlend * 0.72f), 0.58f);
+        float clAlpha = constrain(cl.opacity * (cl.isDark ? 0.24f : 0.28f), 0.06f, 0.26f);
+        for (int p = -1; p <= 1; ++p) {
+            float px = rxp + p * 26.0f * cl.scale;
+            float py = ryp + (p == 0 ? 0.0f : 2.6f * S);
+            if (!inWater(px, py)) continue;
+            float prx = fminf(rx * 0.42f, (26.0f - fabsf((float)p) * 6.0f) * cl.scale);
+            float pry = fminf(ry * 0.22f, (5.5f - fabsf((float)p) * 1.0f) * cl.scale);
+            fillEllipseRot(fb, W, H, px, py, prx, pry, 0.0f, clRefC, clAlpha);
+        }
+    }
     uint16_t refDark = lerp565(deepWater, rgb565(18, 28, 42), 0.55f);
     uint16_t refLite = lerp565(midWater, rgb565(220, 232, 245), 0.42f);
     for (const auto& b : birds) {
         if (!b.visible || b.x < cx - rx * 0.92f || b.x > cx + rx * 0.92f) continue;
         float altFrac = constrain((H * 0.68f - b.y) / fmaxf(1.0f, H * 0.65f), 0.0f, 1.0f);
-        float rxp = b.x + fastSin(wp * 3.2f + b.x * 0.1f) * 2.8f * S;
+        float rxp = b.x + fastSin(wp * 0.85f + b.x * 0.06f) * 2.0f * S;
         float ryp = cy - ry * 0.55f + altFrac * ry * 1.15f;
         if (!inWater(rxp, ryp)) continue;
         float rSpan = (5.5f + b.scale * 3.5f) * S;
@@ -1327,7 +2255,7 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
     for (const auto& a : airplanes) {
         if (!a.alive || a.x < cx - rx * 0.95f || a.x > cx + rx * 0.95f) continue;
         float altFrac = constrain((H * 0.65f - a.y) / fmaxf(1.0f, H * 0.62f), 0.0f, 1.0f);
-        float rxp = a.x + fastSin(wp * 2.8f) * 3.2f * S;
+        float rxp = a.x + fastSin(wp * 0.75f) * 2.2f * S;
         float ryp = cy - ry * 0.50f + altFrac * ry * 1.05f;
         if (!inWater(rxp, ryp)) continue;
         drawLineBlend(fb, W, H, rxp - 12.0f * S, ryp, rxp + 12.0f * S, ryp, refLite, 0.34f, fmaxf(1.5f, 2.2f * S));
@@ -1336,21 +2264,42 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
     for (const auto& h : helicopters) {
         if (!h.alive || h.x < cx - rx * 0.95f || h.x > cx + rx * 0.95f) continue;
         float altFrac = constrain((H * 0.65f - h.y) / fmaxf(1.0f, H * 0.62f), 0.0f, 1.0f);
-        float rxp = h.x + fastSin(wp * 3.4f) * 3.0f * S;
+        float rxp = h.x + fastSin(wp * 0.80f) * 2.0f * S;
         float ryp = cy - ry * 0.50f + altFrac * ry * 1.05f;
         if (!inWater(rxp, ryp)) continue;
         fillEllipseRot(fb, W, H, rxp, ryp, 11.0f * S, 4.2f * S, 0.0f, refDark, 0.30f);
         drawLineBlend(fb, W, H, rxp - 18.0f * S, ryp + 4.5f * S, rxp + 18.0f * S, ryp + 4.5f * S, refLite, 0.24f, fmaxf(1.0f, 1.4f * S));
     }
 
-    // 3. Smooth basking stone & bank pebbles + pond reeds!
-    uint16_t stoneCol = lerp565(rgb565(128, 134, 140), rgb565(46, 52, 62), nightBlend * 0.72f);
-    uint16_t stoneHi  = lerp565(rgb565(172, 178, 184), rgb565(68, 76, 88), nightBlend * 0.72f);
+    // 3. Smooth basking stone, LARGE CENTRAL POND BOULDER ("池の真ん中の大きな岩" for birds & basking turtle!), & bank skipping pebbles!
+    uint16_t stoneCol  = lerp565(rgb565(128, 134, 140), rgb565(46, 52, 62), nightBlend * 0.72f);
+    uint16_t stoneDark = lerp565(rgb565(88, 94, 102),   rgb565(32, 36, 44), nightBlend * 0.72f);
+    uint16_t stoneHi   = lerp565(rgb565(172, 178, 184), rgb565(68, 76, 88), nightBlend * 0.72f);
+    uint16_t mossCol   = lerp565(rgb565(74, 126, 62),   rgb565(24, 46, 26), nightBlend * 0.72f);
     fillEllipseRot(fb, W, H, pond.rockX, pond.rockY, 10.5f * S, 4.4f * S, 0.0f, stoneCol, 0.95f);
     fillEllipseRot(fb, W, H, pond.rockX - 1.5f * S, pond.rockY - 1.0f * S, 6.2f * S, 2.2f * S, 0.0f, stoneHi, 0.70f);
-    // Cute small shore stones
+    // Larger natural central pond boulder with subtle water-line ripple ring & mossy shoulder!
+    {
+        float crx = pond.centerRockX, cry = pond.centerRockY;
+        fillEllipseRot(fb, W, H, crx, cry + 2.8f * S, 18.0f * S, 6.2f * S, 0.0f, sheenCol, 0.34f); // Gentle lapping water ring
+        fillEllipseRot(fb, W, H, crx, cry + 1.0f * S, 15.2f * S, 7.2f * S, -0.06f, stoneDark, 0.96f);
+        fillEllipseRot(fb, W, H, crx - 1.2f * S, cry - 1.6f * S, 13.4f * S, 6.0f * S, -0.04f, stoneCol, 0.98f);
+        fillEllipseRot(fb, W, H, crx - 3.0f * S, cry - 3.6f * S, 7.8f * S, 3.0f * S, -0.08f, stoneHi, 0.75f);
+        fillEllipseRot(fb, W, H, crx + 5.2f * S, cry - 2.6f * S, 4.4f * S, 1.8f * S, 0.15f, mossCol, 0.72f);
+    }
+    // Cute small shore stones & flat skipping pebbles along the right bank ("石切り用の小石")!
     fillEllipseRot(fb, W, H, cx + rx * 0.78f, cy - ry * 0.45f, 5.2f * S, 2.4f * S, 0.0f, stoneCol, 0.90f);
     fillEllipseRot(fb, W, H, cx - rx * 0.72f, cy + ry * 0.55f, 4.4f * S, 2.0f * S, 0.0f, stoneCol, 0.88f);
+    static const float PB_X[6] = { 0.88f, 0.93f, 0.97f, 0.85f, 0.91f, 0.99f };
+    static const float PB_Y[6] = { 0.14f, 0.28f, 0.06f, 0.36f, -0.10f, 0.22f };
+    static const float PB_R[6] = { 2.5f,  2.1f,  2.8f,  1.9f,  2.3f,  2.0f };
+    for (int p = 0; p < 6; ++p) {
+        float px = cx + rx * PB_X[p];
+        float py = cy + ry * PB_Y[p];
+        uint16_t pCol = (p & 1) ? stoneCol : lerp565(stoneCol, rgb565(162, 156, 144), 0.45f);
+        fillEllipseRot(fb, W, H, px, py, PB_R[p] * S, PB_R[p] * 0.52f * S, 0.0f, pCol, 0.92f);
+        fillEllipseRot(fb, W, H, px - 0.5f * S, py - 0.35f * S, PB_R[p] * 0.55f * S, PB_R[p] * 0.28f * S, 0.0f, stoneHi, 0.55f);
+    }
 
     // 4. Underwater Koi Fish gliding beneath the surface!
     static const uint16_t KOI_MAIN[4] = { rgb565(242, 74, 38), rgb565(248, 198, 42), rgb565(248, 246, 240), rgb565(232, 118, 32) };
@@ -1398,6 +2347,12 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
             fillEllipseRot(fb, W, H, dk.x, dy - 1.8f * ds, 6.2f * ds, 3.0f * ds, 0.0f, bodyC, 0.96f);
             fillCircleBlend(fb, W, H, dk.x + dk.dir * 5.0f * ds, dy - 5.2f * ds, 2.4f * ds, headC, 0.98f);
             drawLineBlend(fb, W, H, dk.x + dk.dir * 6.8f * ds, dy - 5.0f * ds, dk.x + dk.dir * 9.6f * ds, dy - 4.4f * ds, beakC, 0.98f, fmaxf(1.2f, 1.6f * ds));
+        }
+        // Startled "!" icon when Child playfully tossed a pebble nearby!
+        if (dk.scareTimer > 8.2f) {
+            float ex = dk.x, ey = dy - 13.0f * ds;
+            drawLineBlend(fb, W, H, ex, ey - 3.2f * S, ex, ey, rgb565(255, 110, 92), 0.98f, fmaxf(1.3f, 1.7f * S));
+            fillCircleBlend(fb, W, H, ex, ey + 2.0f * S, fmaxf(0.9f, 1.1f * S), rgb565(255, 110, 92), 0.98f);
         }
     }
 
@@ -1456,11 +2411,11 @@ void NatureScene::drawSeasonalMeadowFlora(uint16_t* fb, bool isNight) {
         }
     }
 
-    // 2. JUNE / EARLY-SUMMER HYDRANGEA BUSHES (紫陽花 — blue, lavender & soft pink clusters near house & pond!)
+    // 2. JUNE / EARLY-SUMMER HYDRANGEA BUSHES (紫陽花 — cleanly clear of the doghouse!)
     bool isHydrangeaSeason = (curMonth == 6) || (curMonth == 7 && curDay <= 12) || (activeSeason == SEASON_SUMMER && isRainyWeather());
     if (isHydrangeaSeason) {
-        static const float HX[3] = { 0.255f, 0.640f, 0.795f };
-        static const float HY[3] = { 0.768f, 0.702f, 0.708f };
+        static const float HX[3] = { 0.355f, 0.640f, 0.945f };
+        static const float HY[3] = { 0.768f, 0.702f, 0.735f };
         static const uint16_t H_COLS[3] = { rgb565(92, 154, 242), rgb565(166, 128, 236), rgb565(232, 136, 186) };
         uint16_t leafC = lerp565(rgb565(34, 96, 44), rgb565(12, 34, 20), nightBlend * 0.76f);
         for (int b = 0; b < 3; ++b) {
@@ -1584,70 +2539,269 @@ void NatureScene::drawHouseDecorations(uint16_t* fb, bool isNight) {
 // =========================================================================
 // DRAWING: FISHING ROD, BOBBER, BUCKET & AUTUMN OTSUKIMI DANGO STAND!
 // =========================================================================
-// 1. POND FISHING PROPS (Wooden Bucket, Fishing Rod, Line, Red-White Bobber & Wiggling Caught Fish!)
+// 1. POND FISHING PROPS (Brown-Handle Rod + Physics Curved/Fluttering Line + Detailed Caught Fish + Child Mini-Rod + Family Catch Showcase!)
 void NatureScene::drawFishingPropsOnly(uint16_t* fb) {
-    if (fishing.active) {
-        ResidentEnt* angler = nullptr;
-        for (auto& r : house.residents) {
-            if (r.alive && r.action == RES_ACT_FISHING) { angler = &r; break; }
-        }
-        // Wooden / blue fishing bucket on the pond bank (carried home when stage==9!)
-        float bkx = (fishing.stage == 9 && angler) ? (angler->x + 6.0f * S) : fishing.bucketX;
-        float bky = (fishing.stage == 9 && angler) ? (angler->y - 6.0f * S) : fishing.bucketY;
-        uint16_t bktC = lerp565(rgb565(64, 144, 212), rgb565(26, 56, 92), nightBlend * 0.7f);
-        fillRectBlend(fb, W, H, (int)(bkx - 4.2f * S), (int)(bky - 7.0f * S), max(4, (int)(8.4f * S)), max(4, (int)(7.0f * S)), bktC, 245);
-        fillEllipseRot(fb, W, H, bkx, bky - 7.0f * S, 4.4f * S, 1.4f * S, 0.0f, rgb565(132, 202, 248), 0.90f);
-        // Cute fish tail peeking out of bucket once a fish is caught!
-        if (fishing.fishInBucket > 0) {
-            drawLineBlend(fb, W, H, bkx, bky - 7.5f * S, bkx + 3.2f * S, bky - 11.2f * S, rgb565(242, 108, 48), 0.96f, fmaxf(1.4f, 2.2f * S));
-        }
+    if (!fishing.active) return;
+    ResidentEnt* angler = nullptr;
+    ResidentEnt* childEnt = nullptr;
+    ResidentEnt* momEnt = nullptr;
+    for (auto& r : house.residents) {
+        if (!r.alive || r.action != RES_ACT_FISHING) continue;
+        if (r.style == STYLE_DAD) angler = &r;
+        else if (r.style == STYLE_CHILD) childEnt = &r;
+        else if (r.style == STYLE_MOM) momEnt = &r;
+    }
 
-        if (angler && angler->isVisible) {
-            float handX = angler->x - 5.5f * angler->scale;
-            float handY = angler->y - 16.0f * angler->scale;
-            float rodBend = (fishing.stage == 4 || fishing.stage == 5) ? (6.5f * S + sinf(fishing.timer * 14.0f) * 2.2f * S) : 0.0f;
-            float castAng = (fishing.stage == 2) ? (1.1f - constrain(fishing.timer / 0.85f, 0.0f, 1.0f) * 1.4f) : -0.35f;
-            float tipX = handX - cosf(castAng) * 32.0f * S;
-            float tipY = handY - 14.0f * S + sinf(castAng) * 16.0f * S + rodBend;
-            uint16_t rodC = lerp565(rgb565(168, 128, 76), rgb565(72, 56, 38), nightBlend * 0.65f);
-            drawLineBlend(fb, W, H, handX, handY, tipX, tipY, rodC, 0.98f, fmaxf(1.2f, 1.7f * S));
+    uint16_t gripC = lerp565(rgb565(126, 74, 34), rgb565(56, 36, 20), nightBlend * 0.65f); // Rich wood-brown handle grip!
+    uint16_t rodC  = lerp565(rgb565(178, 146, 98), rgb565(78, 66, 48), nightBlend * 0.65f);
+    uint16_t reelC = lerp565(rgb565(198, 208, 220), rgb565(92, 100, 114), nightBlend * 0.65f);
+    uint16_t lineC = lerp565(rgb565(228, 240, 252), rgb565(142, 158, 178), nightBlend * 0.55f);
 
-            // Baiting hook close-up indicator
+    // Helper: draw fishing rod with rich brown wooden handle grip + silver reel + slender tapered shaft!
+    auto drawBrownHandleRod = [&](float hx, float hy, float tx, float ty, float thickScale) {
+        float dx = tx - hx, dy = ty - hy;
+        float buttX = hx - dx * 0.14f, buttY = hy - dy * 0.14f;
+        float gripEndX = hx + dx * 0.22f, gripEndY = hy + dy * 0.22f;
+        drawLineBlend(fb, W, H, gripEndX, gripEndY, tx, ty, rodC, 0.98f, fmaxf(1.2f, 1.7f * thickScale * S));
+        drawLineBlend(fb, W, H, buttX, buttY, gripEndX, gripEndY, gripC, 1.0f, fmaxf(2.2f, 3.0f * thickScale * S));
+        // Small silver spinning reel right in front of the hand grip!
+        fillCircleBlend(fb, W, H, hx + dx * 0.14f, hy + dy * 0.14f + 1.6f * S, fmaxf(1.3f, 1.8f * thickScale * S), reelC, 0.96f);
+    };
+
+    // Helper: 8-segment physics-driven curved/fluttering fishing line (catenary gravity sag + wind bow + cast whip!)
+    auto drawPhysicsLine = [&](float x0, float y0, float x1, float y1, float sagAmt, float flutterAmt, float phase) {
+        const int SEG = 8;
+        float windBow = -tanhf(currentWindSpeed * 0.35f) * 6.5f * S;
+        float px = x0, py = y0;
+        for (int i = 1; i <= SEG; ++i) {
+            float t = (float)i / (float)SEG;
+            float arch = 4.0f * t * (1.0f - t);
+            float wave = sinf(t * 6.28318f - phase) * flutterAmt * arch;
+            float nx = x0 + (x1 - x0) * t + windBow * arch + wave * 0.45f;
+            float ny = y0 + (y1 - y0) * t + sagAmt * arch + wave;
+            drawLineBlend(fb, W, H, px, py, nx, ny, lineC, 0.72f, 1.0f);
+            px = nx; py = ny;
+        }
+    };
+
+    // Helper: detailed, clearly visible caught fish (~1.8x larger with vibrant species color, forked tail, fin & eye!)
+    auto drawCaughtFish = [&](float fx, float fy, float wig, float fScale, bool facingLeft) {
+        static const uint16_t F_MAIN[4] = { rgb565(242, 92, 46), rgb565(96, 178, 224), rgb565(244, 192, 52), rgb565(126, 188, 134) };
+        static const uint16_t F_BELLY[4]= { rgb565(254, 232, 206), rgb565(232, 246, 255), rgb565(255, 242, 186), rgb565(228, 248, 228) };
+        uint16_t fc = lerp565(F_MAIN[fishing.caughtColorIdx & 3], rgb565(72, 84, 102), nightBlend * 0.55f);
+        uint16_t bc = lerp565(F_BELLY[fishing.caughtColorIdx & 3], rgb565(118, 128, 144), nightBlend * 0.55f);
+        float d = facingLeft ? -1.0f : 1.0f;
+        float s = fScale * S;
+        // Plump iridescent fish body + bright belly sheen
+        fillEllipseRot(fb, W, H, fx, fy, 7.6f * s, 3.6f * s, wig, fc, 0.99f);
+        fillEllipseRot(fb, W, H, fx, fy + 1.3f * s, 5.4f * s, 1.5f * s, wig, bc, 0.92f);
+        // Forked tail fin wiggling dynamically!
+        float tx0 = fx - d * 6.5f * s, ty0 = fy;
+        float tx1 = fx - d * 11.4f * s, ty1 = fy - 3.6f * s + wig * 4.2f * s;
+        float tx2 = fx - d * 11.4f * s, ty2 = fy + 3.6f * s + wig * 4.2f * s;
+        float tpx[3] = { tx0, tx1, tx2 };
+        float tpy[3] = { ty0, ty1, ty2 };
+        fillPolygonBlend(fb, W, H, tpx, tpy, 3, fc, 0.98f);
+        // Cute dorsal fin + bright eye
+        float dpx[3] = { fx - d * 2.5f * s, fx + d * 0.5f * s, fx + d * 2.2f * s };
+        float dpy[3] = { fy - 3.0f * s, fy - 6.0f * s, fy - 3.0f * s };
+        fillPolygonBlend(fb, W, H, dpx, dpy, 3, fc, 0.95f);
+        fillCircleBlend(fb, W, H, fx + d * 4.2f * s, fy - 0.8f * s, fmaxf(1.0f, 1.35f * s), rgb565(250, 250, 252), 1.0f);
+        fillCircleBlend(fb, W, H, fx + d * 4.5f * s, fy - 0.8f * s, fmaxf(0.65f, 0.75f * s), rgb565(20, 24, 30), 1.0f);
+    };
+
+    // Wooden / blue fishing bucket (sits on pond bank during fishing, carried in hand walking to showcase/home, rests at feet during showcase!)
+    bool carryingBucket = ((fishing.stage == 9 || fishing.stage == 11) && angler && angler->isVisible);
+    bool showcaseBucket = (fishing.stage == 10 && angler && angler->isVisible);
+    float bkx = carryingBucket ? (angler->x + angler->faceDir * 4.2f * angler->scale)
+                               : (showcaseBucket ? (angler->x - 10.5f * S) : fishing.bucketX);
+    float bky = carryingBucket ? (angler->y - 3.5f * angler->scale)
+                               : (showcaseBucket ? (angler->y + 1.5f * S) : fishing.bucketY);
+    uint16_t bktC = lerp565(rgb565(64, 144, 212), rgb565(26, 56, 92), nightBlend * 0.7f);
+    if (carryingBucket || showcaseBucket || fishing.stage >= 1) {
+        if (carryingBucket) {
+            drawLineBlend(fb, W, H, bkx - 3.2f * S, bky - 7.0f * S, bkx, bky - 10.5f * S, rgb565(200, 210, 224), 0.9f, 1.0f);
+            drawLineBlend(fb, W, H, bkx + 3.2f * S, bky - 7.0f * S, bkx, bky - 10.5f * S, rgb565(200, 210, 224), 0.9f, 1.0f);
+        }
+        fillRectBlend(fb, W, H, (int)(bkx - 4.4f * S), (int)(bky - 7.2f * S), max(4, (int)(8.8f * S)), max(4, (int)(7.2f * S)), bktC, 248);
+        fillEllipseRot(fb, W, H, bkx, bky - 7.2f * S, 4.6f * S, 1.5f * S, 0.0f, rgb565(132, 202, 248), 0.92f);
+        if (fishing.fishInBucket > 0 && fishing.stage != 10) {
+            // Tail of caught fish peeking visibly out of the water bucket!
+            drawLineBlend(fb, W, H, bkx - 0.5f * S, bky - 7.5f * S, bkx + 3.6f * S, bky - 12.2f * S, rgb565(242, 108, 48), 0.98f, fmaxf(1.8f, 2.6f * S));
+        }
+    }
+
+    // Stage 10: Proud Family Catch Showcase! Dad holds the big caught fish up for Mom & Child with floating hearts!
+    if (fishing.stage == 10 && angler && angler->isVisible) {
+        float sc = angler->scale;
+        float handX = angler->x + 5.8f * sc;
+        float handY = angler->y - 19.2f * sc;
+        // Dad's rod resting casually upright behind him
+        drawBrownHandleRod(angler->x - 4.0f * sc, angler->y - 11.0f * sc, angler->x - 10.0f * sc, angler->y - 36.0f * S, 0.95f);
+        // Short string + big proudly-displayed caught fish!
+        drawLineBlend(fb, W, H, handX, handY, handX + 1.5f * S, handY + 5.0f * S, lineC, 0.8f, 1.0f);
+        drawCaughtFish(handX + 2.0f * S, handY + 7.5f * S, sinf(fishing.fishWiggle) * 0.22f, 1.15f, false);
+        // Joyful floating hearts between Mom & Dad!
+        if (momEnt && momEnt->isVisible) {
+            float hx = (angler->x + momEnt->x) * 0.5f;
+            float hy = angler->y - 34.0f * S - sinf(fishing.timer * 3.5f) * 3.5f * S;
+            fillHeartBlend(fb, W, H, hx, hy, 0.68f * S, 0.68f * S, rgb565(255, 108, 152), 0.92f);
+        }
+        return;
+    }
+
+    // Child's cute miniature brown-handle fishing rod when fishing side-by-side with Dad!
+    if (fishing.withChild && childEnt && childEnt->isVisible && childEnt->state == 4 && fishing.stage >= 1 && fishing.stage <= 8) {
+        float csc = childEnt->scale;
+        float cshX = childEnt->x;
+        float cshY = childEnt->y - 15.6f * csc;
+        float chX = cshX - 4.2f * csc;
+        float chY = (fishing.stage == 6) ? (cshY - 4.6f * csc) : (cshY + 1.4f * csc);
+        float cTipX = chX - 21.0f * S;
+        float cTipY = chY - (fishing.stage == 6 ? 17.0f : 10.5f) * S;
+        drawBrownHandleRod(chX, chY, cTipX, cTipY, 0.78f);
+        if (fishing.stage >= 3 && fishing.stage <= 5) {
+            float cBobX = pond.cx + pond.rx * 0.48f;
+            float cBobY = pond.cy + pond.ry * 0.34f + sinf(windOffset * 3.1f + 1.2f) * 0.7f * S;
+            drawPhysicsLine(cTipX, cTipY, cBobX, cBobY, 7.5f * S, 1.2f * S, windOffset * 2.4f);
+            fillCircleBlend(fb, W, H, cBobX, cBobY - 1.2f * S, fmaxf(1.2f, 1.7f * S), rgb565(242, 72, 72), 0.96f);
+            fillCircleBlend(fb, W, H, cBobX, cBobY + 0.4f * S, fmaxf(1.1f, 1.5f * S), rgb565(250, 250, 250), 0.96f);
+        }
+    }
+
+    if (angler && angler->isVisible) {
+        float sc = angler->scale;
+        float fdir = (angler->faceDir >= 0.0f) ? 1.0f : -1.0f;
+        float walkBob = fabsf(sinf(angler->animCycle)) * 1.05f * sc * angler->walkBlend;
+        float shoulderX = angler->x;
+        float shoulderY = angler->y - 15.6f * sc - walkBob;
+
+        if (angler->state != 4 || fishing.stage == 0 || fishing.stage == 9 || fishing.stage == 11) {
+            // Walking to/from pond or to showcase: brown-handled rod gripped cleanly over shoulder!
+            float handX = shoulderX + fdir * 2.6f * sc;
+            float handY = shoulderY + 1.4f * sc;
+            float tipX  = handX - fdir * 25.0f * S;
+            float tipY  = handY - 14.5f * S;
+            drawBrownHandleRod(handX, handY, tipX, tipY, 1.0f);
+        } else {
+            // Actively fishing at the pond bank: brown handle anchored EXACTLY in angler's front hand!
+            float handX = shoulderX - 4.6f * sc;
+            float handY = shoulderY + 1.4f * sc;
             if (fishing.stage == 1) {
-                drawLineBlend(fb, W, H, tipX, tipY, handX - 8.0f * S, handY - 2.0f * S, rgb565(230, 236, 244), 0.72f, 1.0f);
-                fillCircleBlend(fb, W, H, handX - 8.0f * S, handY - 2.0f * S, fmaxf(1.1f, 1.5f * S), rgb565(248, 146, 152), 0.95f);
-            }
-            // Fishing line + Red-White Bobber ("浮き") in pond water + splash ripples!
-            if (fishing.lineInWater) {
-                float by = fishing.bobberY + sinf(windOffset * 3.5f) * 0.8f * S + fishing.bobberSubmerge * 4.5f * S;
-                drawLineBlend(fb, W, H, tipX, tipY, fishing.bobberX, by, rgb565(224, 236, 248), 0.68f, 1.0f);
-                if (fishing.bobberSubmerge < 0.85f) {
-                    fillCircleBlend(fb, W, H, fishing.bobberX, by - 1.5f * S, fmaxf(1.3f, 2.0f * S), rgb565(242, 52, 52), 0.98f);
-                    fillCircleBlend(fb, W, H, fishing.bobberX, by + 0.5f * S, fmaxf(1.2f, 1.8f * S), rgb565(250, 250, 250), 0.98f);
+                // Baiting hook: curved slack line + pink bait held RIGHT IN BOTH HANDS (zero floating!)
+                handX = shoulderX - 4.2f * sc;
+                handY = shoulderY + 1.8f * sc;
+                float tipX = handX - 18.0f * S;
+                float tipY = handY - 22.0f * S;
+                float hookX = handX - 1.2f * sc;
+                float hookY = handY - 0.6f * sc;
+                drawBrownHandleRod(handX, handY, tipX, tipY, 1.0f);
+                drawPhysicsLine(tipX, tipY, hookX, hookY, 4.5f * S, 1.0f * S, windOffset * 2.8f);
+                fillCircleBlend(fb, W, H, hookX, hookY, fmaxf(1.2f, 1.5f * S), rgb565(248, 146, 152), 0.98f);
+            } else {
+                float rodBend = (fishing.stage == 4 || fishing.stage == 5) ? (7.2f * S + sinf(fishing.timer * 14.0f) * 2.4f * S) : 0.0f;
+                float castAng = (fishing.stage == 2) ? (1.05f - constrain(fishing.timer / 0.85f, 0.0f, 1.0f) * 1.4f) : -0.35f;
+                if (fishing.stage == 2) {
+                    float csP = constrain(fishing.timer / 0.85f, 0.0f, 1.0f);
+                    handX = shoulderX - (2.6f + 2.4f * csP) * sc;
+                    handY = shoulderY - (2.8f - 4.2f * csP) * sc;
+                } else if (fishing.stage == 6) {
+                    handX = shoulderX - 3.8f * sc;
+                    handY = shoulderY - 3.2f * sc;
                 }
-                if (fishing.rippleT > 0.02f) {
-                    float rp = 1.0f - fishing.rippleT;
-                    float rrx = (3.5f + rp * 14.0f) * S, rry = (1.2f + rp * 4.2f) * S;
-                    uint8_t a32 = (uint8_t)(fishing.rippleT * 26.0f);
-                    for (int k = 0; k < 20; ++k) {
-                        float a = k * (6.283185f / 20.0f);
-                        putPixelBlend(fb, W, H, (int)(fishing.bobberX + fastSin(a + 1.5708f) * rrx), (int)(fishing.bobberY + fastSin(a) * rry), rgb565(232, 248, 255), a32);
+                float tipX = handX - cosf(castAng) * 32.0f * S;
+                float tipY = handY - 14.0f * S + sinf(castAng) * 16.0f * S + rodBend;
+                drawBrownHandleRod(handX, handY, tipX, tipY, 1.0f);
+
+                // Stage 2: Dynamic airborne whipping S-curve fishing line & flying bobber during cast!
+                if (fishing.stage == 2) {
+                    float csP = constrain(fishing.timer / 0.85f, 0.0f, 1.0f);
+                    float airX = tipX - (6.0f + csP * 54.0f) * S;
+                    float airY = tipY + (14.0f * (1.0f - csP) - sinf(csP * 3.14159f) * 22.0f + csP * 34.0f) * S;
+                    drawPhysicsLine(tipX, tipY, airX, airY, -8.5f * S * sinf(csP * 3.14159f), 4.2f * S, fishing.timer * 18.0f);
+                    fillCircleBlend(fb, W, H, airX, airY, fmaxf(1.3f, 1.9f * S), rgb565(242, 52, 52), 0.98f);
+                }
+
+                // Fishing line (gravity catenary sag + wind flutter, taut vibrating on bite!) + Red-White Bobber!
+                if (fishing.lineInWater) {
+                    float by = fishing.bobberY + sinf(windOffset * 3.5f) * 0.8f * S + fishing.bobberSubmerge * 4.5f * S;
+                    bool taut = (fishing.stage == 4 || fishing.stage == 5);
+                    float sag = taut ? (1.2f * S) : (10.5f * S);
+                    float flt = taut ? (1.6f * S) : ((1.5f + currentWindSpeed * 0.9f) * S);
+                    drawPhysicsLine(tipX, tipY, fishing.bobberX, by, sag, flt, windOffset * 3.2f + (taut ? fishing.timer * 22.0f : 0.0f));
+                    if (fishing.bobberSubmerge < 0.85f) {
+                        fillCircleBlend(fb, W, H, fishing.bobberX, by - 1.5f * S, fmaxf(1.3f, 2.0f * S), rgb565(242, 52, 52), 0.98f);
+                        fillCircleBlend(fb, W, H, fishing.bobberX, by + 0.5f * S, fmaxf(1.2f, 1.8f * S), rgb565(250, 250, 250), 0.98f);
+                    }
+                    if (fishing.rippleT > 0.02f) {
+                        float rp = 1.0f - fishing.rippleT;
+                        float rrx = (3.5f + rp * 14.0f) * S, rry = (1.2f + rp * 4.2f) * S;
+                        uint8_t a32 = (uint8_t)(fishing.rippleT * 26.0f);
+                        for (int k = 0; k < 20; ++k) {
+                            float a = k * (6.283185f / 20.0f);
+                            putPixelBlend(fb, W, H, (int)(fishing.bobberX + fastSin(a + 1.5708f) * rrx), (int)(fishing.bobberY + fastSin(a) * rry), rgb565(232, 248, 255), a32);
+                        }
+                    }
+                    if (fishing.stage == 4) {
+                        float ex = angler->x, ey = angler->y - 38.0f * S;
+                        drawLineBlend(fb, W, H, ex, ey - 4.0f * S, ex, ey, rgb565(255, 224, 72), 0.98f, fmaxf(1.4f, 1.8f * S));
+                        fillCircleBlend(fb, W, H, ex, ey + 2.5f * S, fmaxf(1.0f, 1.2f * S), rgb565(255, 224, 72), 0.98f);
                     }
                 }
-                if (fishing.stage == 4) {
-                    // Excited "!" above angler when bobber plunges!
-                    float ex = angler->x, ey = angler->y - 38.0f * S;
-                    drawLineBlend(fb, W, H, ex, ey - 4.0f * S, ex, ey, rgb565(255, 224, 72), 0.98f, fmaxf(1.4f, 1.8f * S));
-                    fillCircleBlend(fb, W, H, ex, ey + 2.5f * S, fmaxf(1.0f, 1.2f * S), rgb565(255, 224, 72), 0.98f);
+                // Clearly visible wiggling caught fish on curved line / being unhooked into bucket!
+                if (fishing.fishOnHook) {
+                    float wig = sinf(fishing.fishWiggle) * 0.32f;
+                    if (fishing.stage == 5 || fishing.stage == 6) {
+                        drawPhysicsLine(tipX, tipY, fishing.fishX, fishing.fishY, 3.2f * S, 1.8f * S, fishing.fishWiggle * 0.8f);
+                    }
+                    drawCaughtFish(fishing.fishX, fishing.fishY, wig, 1.0f, true);
                 }
             }
-            // Wiggling caught fish on hook / being dropped into bucket!
-            if (fishing.fishOnHook) {
-                float wig = sinf(fishing.fishWiggle) * 0.35f;
-                uint16_t fc = (fishing.caughtColorIdx == 0) ? rgb565(242, 92, 46) : rgb565(132, 198, 232);
-                fillEllipseRot(fb, W, H, fishing.fishX, fishing.fishY, 4.8f * S, 2.2f * S, wig, fc, 0.98f);
-                drawLineBlend(fb, W, H, fishing.fishX + 4.2f * S, fishing.fishY, fishing.fishX + 7.2f * S, fishing.fishY + wig * 4.0f * S, fc, 0.95f, fmaxf(1.2f, 1.8f * S));
-            }
+        }
+    }
+}
+
+void NatureScene::drawStoneSkipPropsOnly(uint16_t* fb) {
+    if (!stoneSkip.active) return;
+    // 1. Airborne flat skipping pebble + subtle reflection shadow on the water!
+    if (stoneSkip.stoneInFlight) {
+        uint16_t pebC = lerp565(rgb565(138, 144, 152), rgb565(56, 62, 74), nightBlend * 0.65f);
+        uint16_t pebHi = lerp565(rgb565(204, 210, 218), rgb565(92, 98, 112), nightBlend * 0.65f);
+        fillEllipseRot(fb, W, H, stoneSkip.stoneX, stoneSkip.stoneY + 1.0f * S, 2.8f * S, 1.0f * S, 0.0f, rgb565(24, 42, 58), 0.35f);
+        float sy = stoneSkip.stoneY - stoneSkip.stoneZ;
+        fillEllipseRot(fb, W, H, stoneSkip.stoneX, sy, 2.8f * S, 1.4f * S, 0.0f, pebC, 0.98f);
+        fillEllipseRot(fb, W, H, stoneSkip.stoneX - 0.5f * S, sy - 0.3f * S, 1.4f * S, 0.6f * S, 0.0f, pebHi, 0.72f);
+    }
+    // 2. Crisp white water splash crown droplets on skip bounce & final "ポチャン！" plunge!
+    if (stoneSkip.splashT > 0.04f) {
+        float sp = 1.0f - stoneSkip.splashT;
+        float a = stoneSkip.splashT * 0.90f;
+        uint16_t spCol = lerp565(rgb565(238, 250, 255), rgb565(132, 154, 178), nightBlend * 0.55f);
+        float arcH = sinf(sp * 3.14159f) * (stoneSkip.stoneInFlight ? 8.5f : 14.0f) * S;
+        for (int k = -2; k <= 2; ++k) {
+            float dx = k * (2.6f + sp * 5.2f) * S;
+            float dy = -arcH * (1.0f - fabsf((float)k) * 0.22f);
+            fillCircleBlend(fb, W, H, stoneSkip.splashX + dx, stoneSkip.splashY + dy, fmaxf(1.0f, (1.8f - sp * 0.8f) * S), spCol, a);
+        }
+    }
+}
+
+void NatureScene::drawDuckPrankPropsOnly(uint16_t* fb) {
+    if (!duckPrank.active) return;
+    if (duckPrank.pebbleInFlight) {
+        uint16_t pebC = lerp565(rgb565(132, 138, 146), rgb565(56, 62, 74), nightBlend * 0.65f);
+        float py = duckPrank.pebbleY - duckPrank.pebbleZ;
+        fillCircleBlend(fb, W, H, duckPrank.pebbleX, py, 2.2f * S, pebC, 0.98f);
+    }
+    if (duckPrank.splashT > 0.04f) {
+        float sp = 1.0f - duckPrank.splashT;
+        float a = duckPrank.splashT * 0.92f;
+        uint16_t spCol = lerp565(rgb565(238, 250, 255), rgb565(132, 154, 178), nightBlend * 0.55f);
+        float arcH = sinf(sp * 3.14159f) * 14.5f * S;
+        for (int k = -2; k <= 2; ++k) {
+            float dx = k * (2.8f + sp * 5.6f) * S;
+            float dy = -arcH * (1.0f - fabsf((float)k) * 0.20f);
+            fillCircleBlend(fb, W, H, duckPrank.splashX + dx, duckPrank.splashY + dy, fmaxf(1.0f, (1.9f - sp * 0.8f) * S), spCol, a);
         }
     }
 }
@@ -1696,69 +2850,71 @@ void NatureScene::drawFishingAndOtsukimiProps(uint16_t* fb, bool isNight) {
 // DRAWING: DOGHOUSE, FAMILY PET DOG (RED COLLAR + FRISBEE/LEASH) & PET CAT (BELL COLLAR!)
 // =========================================================================
 void NatureScene::drawDoghouseOnly(uint16_t* fb) {
-    // 1. Real-world proportioned Wooden Doghouse (~28x30px at 720p, fits our Shiba Inu comfortably inside!)
-    float hx = petDog.homeX, hy = petDog.homeY, hs = 1.38f * S;
-    uint16_t wallC = lerp565(rgb565(206, 158, 102), rgb565(78, 60, 44), nightBlend * 0.72f);
-    uint16_t shadeW= lerp565(rgb565(174, 128, 78), rgb565(62, 46, 34), nightBlend * 0.72f);
-    uint16_t roofC = lerp565(rgb565(178, 62, 52), rgb565(68, 26, 28), nightBlend * 0.72f);
-    uint16_t darkC = rgb565(20, 16, 14);
-    int dw = max(14, (int)(20.5f * hs)), dh = max(10, (int)(14.8f * hs));
-    fillEllipseRot(fb, W, H, hx, hy + 1.2f * hs, 13.5f * hs, 3.2f * hs, 0.0f, rgb565(12, 22, 14), 0.36f);
+    // 1. Spacious Wooden Doghouse (~44x52px at 720p — sleeping Shiba inside & sitting Shiba outside read clearly, ZERO dark green blob in front!)
+    float hx = petDog.homeX, hy = petDog.homeY, hs = 2.15f * S;
+    uint16_t wallC = lerp565(rgb565(208, 160, 104), rgb565(80, 62, 46), nightBlend * 0.72f);
+    uint16_t shadeW= lerp565(rgb565(176, 130, 80), rgb565(64, 48, 36), nightBlend * 0.72f);
+    uint16_t roofC = lerp565(rgb565(182, 64, 54), rgb565(70, 28, 30), nightBlend * 0.72f);
+    uint16_t darkC = rgb565(24, 19, 16);
+    int dw = max(18, (int)(20.8f * hs)), dh = max(14, (int)(15.2f * hs));
     fillRectBlend(fb, W, H, (int)(hx - dw * 0.5f), (int)(hy - dh), dw, dh, wallC, 255);
     // Subtle wood plank shadow on side
-    fillRectBlend(fb, W, H, (int)(hx + dw * 0.25f), (int)(hy - dh), max(2, dw / 4), dh, shadeW, 180);
-    // Generous arched entrance doorway
-    fillRectBlend(fb, W, H, (int)(hx - 4.8f * hs), (int)(hy - 9.2f * hs), max(6, (int)(9.6f * hs)), max(6, (int)(9.2f * hs)), darkC, 248);
-    fillUpperSemiCircle(fb, W, H, hx, hy - 9.2f * hs, 4.8f * hs, darkC, 0.97f);
+    fillRectBlend(fb, W, H, (int)(hx + dw * 0.26f), (int)(hy - dh), max(2, dw / 4), dh, shadeW, 180);
+    // Wide open arched entrance doorway so sleeping Shiba is unmistakable!
+    fillRectBlend(fb, W, H, (int)(hx - 6.0f * hs), (int)(hy - 10.2f * hs), max(8, (int)(12.0f * hs)), max(8, (int)(10.2f * hs)), darkC, 248);
+    fillUpperSemiCircle(fb, W, H, hx, hy - 10.2f * hs, 6.0f * hs, darkC, 0.97f);
     // Pitched red roof with overhanging eaves
-    float rpx[3] = { hx - 13.4f * hs, hx, hx + 13.4f * hs };
-    float rpy[3] = { hy - dh + 1.0f * hs, hy - dh - 9.4f * hs, hy - dh + 1.0f * hs };
+    float rpx[3] = { hx - 13.8f * hs, hx, hx + 13.8f * hs };
+    float rpy[3] = { hy - dh + 1.0f * hs, hy - dh - 9.2f * hs, hy - dh + 1.0f * hs };
     fillPolygonBlend(fb, W, H, rpx, rpy, 3, roofC, 1.0f);
     if (snowLevel > 0.25f) {
         drawLineBlend(fb, W, H, rpx[0], rpy[0], rpx[1], rpy[1], rgb565(244, 248, 255), constrain(snowLevel, 0.0f, 0.95f), 2.4f * hs);
         drawLineBlend(fb, W, H, rpx[1], rpy[1], rpx[2], rpy[2], rgb565(244, 248, 255), constrain(snowLevel, 0.0f, 0.95f), 2.4f * hs);
     }
     if (petDog.state == 0) {
-        // Curled up sleeping peacefully INSIDE the doghouse doorway (breathing body + tucked paws + sleepy Zzz!)
-        float ds = 1.25f * S;
-        float breath = sinf(petDog.zzzPhase * 1.4f) * 0.45f * ds;
-        uint16_t furC   = lerp565(rgb565(224, 158, 72), rgb565(94, 68, 38), nightBlend * 0.70f);
-        uint16_t creamC = lerp565(rgb565(248, 234, 206), rgb565(112, 104, 94), nightBlend * 0.70f);
-        uint16_t colrC  = lerp565(rgb565(232, 42, 48), rgb565(112, 24, 28), nightBlend * 0.65f);
+        // Large clearly-visible curled Shiba Inu sleeping peacefully INSIDE the doghouse doorway!
+        float ds = 1.68f * S;
+        float breath = sinf(petDog.zzzPhase * 1.4f) * 0.50f * ds;
+        uint16_t furC   = lerp565(rgb565(228, 162, 74), rgb565(98, 70, 40), nightBlend * 0.70f);
+        uint16_t creamC = lerp565(rgb565(250, 236, 208), rgb565(116, 108, 96), nightBlend * 0.70f);
+        uint16_t colrC  = lerp565(rgb565(236, 44, 50), rgb565(116, 26, 30), nightBlend * 0.65f);
         // Curled sleeping body nestled on doghouse floor
-        fillEllipseRot(fb, W, H, hx + 0.6f * ds, hy - 2.8f * ds, 5.2f * ds, 3.0f * ds + breath * 0.5f, 0.0f, furC, 0.98f);
-        // Resting head on paws facing slightly out the entrance
-        fillCircleBlend(fb, W, H, hx - 2.0f * ds, hy - 3.6f * ds, 2.7f * ds, furC, 0.98f);
-        fillCircleBlend(fb, W, H, hx - 3.2f * ds, hy - 3.0f * ds, 1.3f * ds, creamC, 0.95f);
-        fillCircleBlend(fb, W, H, hx - 4.0f * ds, hy - 3.2f * ds, fmaxf(0.75f, 0.85f * ds), rgb565(24, 20, 20), 0.98f);
-        // Closed sleepy eye line & tiny red collar peek
-        drawLineBlend(fb, W, H, hx - 2.6f * ds, hy - 4.0f * ds, hx - 1.3f * ds, hy - 4.0f * ds, rgb565(28, 22, 20), 0.95f, 1.0f);
-        drawLineBlend(fb, W, H, hx - 0.3f * ds, hy - 5.2f * ds, hx + 0.6f * ds, hy - 2.2f * ds, colrC, 0.95f, fmaxf(1.2f, 1.5f * ds));
+        fillEllipseRot(fb, W, H, hx + 1.0f * ds, hy - 3.2f * ds, 5.6f * ds, 3.4f * ds + breath * 0.5f, 0.0f, furC, 0.99f);
+        // Resting head on paws facing slightly out the entrance + pointed Shiba ear!
+        fillCircleBlend(fb, W, H, hx - 2.2f * ds, hy - 4.2f * ds, 3.1f * ds, furC, 0.99f);
+        float earX[3] = { hx - 3.6f * ds, hx - 2.6f * ds, hx - 0.8f * ds };
+        float earY[3] = { hy - 6.2f * ds, hy - 9.4f * ds, hy - 6.4f * ds };
+        fillPolygonBlend(fb, W, H, earX, earY, 3, furC, 1.0f);
+        fillCircleBlend(fb, W, H, hx - 3.6f * ds, hy - 3.4f * ds, 1.5f * ds, creamC, 0.96f);
+        fillCircleBlend(fb, W, H, hx - 4.6f * ds, hy - 3.6f * ds, fmaxf(0.85f, 0.95f * ds), rgb565(24, 20, 20), 0.99f);
+        // Closed sleepy eye line & vivid red collar peek
+        drawLineBlend(fb, W, H, hx - 3.0f * ds, hy - 4.6f * ds, hx - 1.4f * ds, hy - 4.6f * ds, rgb565(28, 22, 20), 0.98f, 1.2f);
+        drawLineBlend(fb, W, H, hx - 0.1f * ds, hy - 6.0f * ds, hx + 0.9f * ds, hy - 2.4f * ds, colrC, 0.98f, fmaxf(1.5f, 1.8f * ds));
         // Gentle rising sleeping "z" breath indicator above roof!
         float zc = fmodf(petDog.zzzPhase * 0.45f, 1.0f);
-        float za = sinf(zc * 3.1415926f) * 0.82f;
+        float za = sinf(zc * 3.1415926f) * 0.86f;
         float zx = hx + 5.5f * hs + sinf(zc * 5.0f) * 2.5f * S;
         float zy = hy - dh - 7.5f * hs - zc * 14.0f * S;
         uint16_t zCol = rgb565(216, 232, 255);
-        float zs = (2.2f + zc * 1.4f) * S;
-        drawLineBlend(fb, W, H, zx - zs, zy - zs, zx + zs, zy - zs, zCol, za, 1.1f);
-        drawLineBlend(fb, W, H, zx + zs, zy - zs, zx - zs, zy + zs, zCol, za, 1.1f);
-        drawLineBlend(fb, W, H, zx - zs, zy + zs, zx + zs, zy + zs, zCol, za, 1.1f);
+        float zs = (2.4f + zc * 1.5f) * S;
+        drawLineBlend(fb, W, H, zx - zs, zy - zs, zx + zs, zy - zs, zCol, za, 1.2f);
+        drawLineBlend(fb, W, H, zx + zs, zy - zs, zx - zs, zy + zs, zCol, za, 1.2f);
+        drawLineBlend(fb, W, H, zx - zs, zy + zs, zx + zs, zy + zs, zCol, za, 1.2f);
     }
 }
 
 void NatureScene::drawPetDogOnly(uint16_t* fb) {
-    // 2. Family Pet Dog (Real-world sized Golden Shiba Inu with BRIGHT RED COLLAR + Sit / Lie / Walk postures!)
+    // 2. Family Pet Dog (Clear, expressive Golden Shiba Inu with BRIGHT RED COLLAR + Sit / Lie / Walk / Trick postures!)
     const auto& d = petDog;
     if (d.state == 0) return;
-    float ds = 1.32f * S;
+    float ds = 1.50f * S;
     float dir = (d.faceDir >= 0.0f) ? 1.0f : -1.0f;
     uint16_t furC   = lerp565(rgb565(224, 158, 72), rgb565(94, 68, 38), nightBlend * 0.70f);
     uint16_t creamC = lerp565(rgb565(248, 234, 206), rgb565(112, 104, 94), nightBlend * 0.70f);
     uint16_t colrC  = lerp565(rgb565(232, 42, 48), rgb565(112, 24, 28), nightBlend * 0.65f);
 
     float by = d.y - d.dogJumpY;
-    bool isSitting = (d.state == 1 && d.posture == 1 && d.walkBlend < 0.2f);
+    bool isSitting = ((d.state == 1 || d.state == 7) && d.posture == 1 && d.walkBlend < 0.2f);
     bool isLying   = (d.state == 1 && d.posture == 2 && d.walkBlend < 0.2f);
     float wag = sinf(d.tailPhase) * 2.4f * ds;
 
@@ -1838,38 +2994,73 @@ void NatureScene::drawFrisbeeOnly(uint16_t* fb) {
 }
 
 void NatureScene::drawPetCatOnly(uint16_t* fb) {
-    // 3. Family Pet Cat (Real-world sized Cream-Orange Tabby wearing BLUE COLLAR + GOLDEN BELL!)
+    // 3. Family Pet Cat (100% solid plump Cream-Orange Tabby wearing BLUE COLLAR + GOLDEN BELL — zero see-through gaps!)
     if (!petCat.indoors) {
         const auto& c = petCat;
-        float cs = 1.02f * S;
+        float cs = 1.06f * S;
         float dir = (c.faceDir >= 0.0f) ? 1.0f : -1.0f;
-        uint16_t furC  = lerp565(rgb565(246, 194, 118), rgb565(102, 82, 54), nightBlend * 0.70f);
-        uint16_t strpC = lerp565(rgb565(204, 128, 56), rgb565(82, 52, 28), nightBlend * 0.70f);
-        uint16_t colrC = rgb565(46, 152, 242); // Bright blue pet collar!
-        uint16_t bellC = rgb565(255, 224, 68); // Tiny golden bell!
-        float stride = sinf(c.animTime * 4.8f) * 2.5f * cs * c.walkBlend;
+        uint16_t furC   = lerp565(rgb565(246, 194, 118), rgb565(102, 82, 54), nightBlend * 0.70f);
+        uint16_t shadeC = lerp565(rgb565(214, 158, 86),  rgb565(82, 64, 42),  nightBlend * 0.70f);
+        uint16_t creamC = lerp565(rgb565(254, 238, 212), rgb565(118, 106, 92), nightBlend * 0.70f);
+        uint16_t strpC  = lerp565(rgb565(192, 118, 48),  rgb565(76, 48, 26),  nightBlend * 0.70f);
+        uint16_t colrC  = rgb565(46, 152, 242); // Bright blue pet collar!
+        uint16_t bellC  = rgb565(255, 224, 68); // Tiny golden bell!
+        float hopLift = (c.hopPhase > 0.0f) ? (sinf(c.hopPhase * 3.1415926f) * 9.0f * cs) : 0.0f;
+        bool inShallowWater = (hopLift < 0.5f && isPointInPondWater(c.x, c.y));
+        float sinkY = inShallowWater ? (3.2f * cs) : 0.0f;
+        float cy = c.y - hopLift + sinkY;
+        bool isSitting = (c.state == 3 && c.walkBlend < 0.2f && hopLift < 0.5f && !inShallowWater);
+        float tw = sinf(c.tailPhase) * 2.4f * cs;
 
-        fillEllipseRot(fb, W, H, c.x, c.y + 0.8f * cs, 6.5f * cs, 1.6f * cs, 0.0f, rgb565(12, 22, 14), 0.28f);
-        // Graceful swaying tail
-        float tw = sinf(c.tailPhase) * 2.2f * cs;
-        drawLineBlend(fb, W, H, c.x - dir * 6.0f * cs, c.y - 6.8f * cs, c.x - dir * 9.5f * cs + tw, c.y - 14.5f * cs, furC, 1.0f, fmaxf(1.4f, 2.0f * cs));
-        // Legs + body + tabby stripes
-        drawLineBlend(fb, W, H, c.x - 3.6f * cs, c.y - 4.8f * cs, c.x - 3.6f * cs - stride, c.y, furC, 1.0f, fmaxf(1.2f, 1.8f * cs));
-        drawLineBlend(fb, W, H, c.x + 3.6f * cs, c.y - 4.8f * cs, c.x + 3.6f * cs + stride, c.y, furC, 1.0f, fmaxf(1.2f, 1.8f * cs));
-        fillEllipseRot(fb, W, H, c.x, c.y - 7.0f * cs, 7.0f * cs, 3.8f * cs, 0.0f, furC, 1.0f);
-        drawLineBlend(fb, W, H, c.x - 1.5f * cs, c.y - 10.2f * cs, c.x - 1.5f * cs, c.y - 7.2f * cs, strpC, 0.85f, 1.3f);
-        drawLineBlend(fb, W, H, c.x + 1.2f * cs, c.y - 10.2f * cs, c.x + 1.2f * cs, c.y - 7.2f * cs, strpC, 0.85f, 1.3f);
-        // Blue pet collar + shiny golden bell!
-        drawLineBlend(fb, W, H, c.x + dir * 4.0f * cs, c.y - 9.8f * cs, c.x + dir * 6.4f * cs, c.y - 6.8f * cs, colrC, 1.0f, fmaxf(1.4f, 1.9f * cs));
-        fillCircleBlend(fb, W, H, c.x + dir * 6.5f * cs, c.y - 6.4f * cs, fmaxf(1.0f, 1.3f * cs), bellC, 1.0f);
-        // Head + pointed ears + eye
-        fillCircleBlend(fb, W, H, c.x + dir * 6.6f * cs, c.y - 11.4f * cs, 3.8f * cs, furC, 1.0f);
-        float cex[3] = { c.x + dir * 4.5f * cs, c.x + dir * 5.8f * cs, c.x + dir * 7.8f * cs };
-        float cey[3] = { c.y - 14.2f * cs, c.y - 17.8f * cs, c.y - 14.4f * cs };
-        fillPolygonBlend(fb, W, H, cex, cey, 3, furC, 1.0f);
-        fillCircleBlend(fb, W, H, c.x + dir * 8.2f * cs, c.y - 11.8f * cs, fmaxf(0.7f, 0.85f * cs), rgb565(32, 42, 32), 1.0f);
+        if (!inShallowWater) {
+            fillEllipseRot(fb, W, H, c.x, c.y + 0.8f * cs, (isSitting ? 5.8f : 7.0f) * cs, 1.8f * cs, 0.0f, rgb565(12, 22, 14), 0.30f);
+        }
+
+        float headX, headY;
+        if (isSitting) {
+            // Cozy solid sitting cat posture ("おすわり") with wrapped tail!
+            drawLineBlend(fb, W, H, c.x - dir * 4.5f * cs, cy - 2.0f * cs, c.x - dir * 8.2f * cs + tw * 0.6f, cy - 7.5f * cs, furC, 1.0f, fmaxf(1.6f, 2.2f * cs));
+            fillEllipseRot(fb, W, H, c.x - dir * 1.4f * cs, cy - 3.6f * cs, 4.4f * cs, 3.6f * cs, 0.0f, furC, 1.0f);
+            fillEllipseRot(fb, W, H, c.x + dir * 0.8f * cs, cy - 6.8f * cs, 4.0f * cs, 5.2f * cs, -dir * 0.28f, furC, 1.0f);
+            fillEllipseRot(fb, W, H, c.x + dir * 2.6f * cs, cy - 6.4f * cs, 2.0f * cs, 3.4f * cs, -dir * 0.20f, creamC, 1.0f);
+            drawLineBlend(fb, W, H, c.x + dir * 2.2f * cs, cy - 5.2f * cs, c.x + dir * 2.8f * cs, cy, furC, 1.0f, fmaxf(1.5f, 2.0f * cs));
+            drawLineBlend(fb, W, H, c.x + dir * 0.6f * cs, cy - 10.2f * cs, c.x + dir * 4.4f * cs, cy - 9.0f * cs, colrC, 1.0f, fmaxf(1.5f, 2.0f * cs));
+            fillCircleBlend(fb, W, H, c.x + dir * 4.5f * cs, cy - 8.4f * cs, fmaxf(1.1f, 1.4f * cs), bellC, 1.0f);
+            headX = c.x + dir * 3.0f * cs;
+            headY = cy - 12.6f * cs;
+        } else {
+            // Solid walking / roaming cat with 4 legs + filled neck/chest (ZERO gaps!)
+            float stride = sinf(c.animTime * 4.8f) * 2.6f * cs * c.walkBlend;
+            drawLineBlend(fb, W, H, c.x - dir * 5.8f * cs, cy - 6.8f * cs, c.x - dir * 9.5f * cs + tw, cy - 14.2f * cs, furC, 1.0f, fmaxf(1.5f, 2.1f * cs));
+            drawLineBlend(fb, W, H, c.x - 2.6f * cs, cy - 4.8f * cs, c.x - 2.6f * cs + stride, cy, shadeC, 1.0f, fmaxf(1.3f, 1.8f * cs));
+            drawLineBlend(fb, W, H, c.x + 2.6f * cs, cy - 4.8f * cs, c.x + 2.6f * cs - stride, cy, shadeC, 1.0f, fmaxf(1.3f, 1.8f * cs));
+            drawLineBlend(fb, W, H, c.x - 4.0f * cs, cy - 4.8f * cs, c.x - 4.0f * cs - stride, cy, furC, 1.0f, fmaxf(1.4f, 1.9f * cs));
+            drawLineBlend(fb, W, H, c.x + 4.0f * cs, cy - 4.8f * cs, c.x + 4.0f * cs + stride, cy, furC, 1.0f, fmaxf(1.4f, 1.9f * cs));
+            fillEllipseRot(fb, W, H, c.x, cy - 6.8f * cs, 7.2f * cs, 4.1f * cs, 0.0f, furC, 1.0f);
+            fillCircleBlend(fb, W, H, c.x + dir * 4.6f * cs, cy - 8.4f * cs, 3.6f * cs, furC, 1.0f); // Solid neck/chest!
+            fillEllipseRot(fb, W, H, c.x + dir * 0.8f * cs, cy - 5.2f * cs, 4.4f * cs, 1.8f * cs, 0.0f, creamC, 1.0f);
+            drawLineBlend(fb, W, H, c.x - 2.0f * cs, cy - 10.4f * cs, c.x - 2.0f * cs, cy - 7.0f * cs, strpC, 1.0f, fmaxf(1.2f, 1.5f * cs));
+            drawLineBlend(fb, W, H, c.x + 0.8f * cs, cy - 10.4f * cs, c.x + 0.8f * cs, cy - 7.0f * cs, strpC, 1.0f, fmaxf(1.2f, 1.5f * cs));
+            drawLineBlend(fb, W, H, c.x + dir * 3.4f * cs, cy - 10.2f * cs, c.x + dir * 6.4f * cs, cy - 7.4f * cs, colrC, 1.0f, fmaxf(1.5f, 2.0f * cs));
+            fillCircleBlend(fb, W, H, c.x + dir * 6.5f * cs, cy - 6.8f * cs, fmaxf(1.1f, 1.4f * cs), bellC, 1.0f);
+            headX = c.x + dir * 6.4f * cs;
+            headY = cy - 11.4f * cs;
+        }
+        fillCircleBlend(fb, W, H, headX, headY, 3.9f * cs, furC, 1.0f);
+        float ear1x[3] = { headX - dir * 2.2f * cs, headX - dir * 1.4f * cs, headX + dir * 0.4f * cs };
+        float ear1y[3] = { headY - 2.6f * cs, headY - 6.6f * cs, headY - 2.8f * cs };
+        float ear2x[3] = { headX + dir * 0.2f * cs, headX + dir * 1.8f * cs, headX + dir * 2.8f * cs };
+        float ear2y[3] = { headY - 2.8f * cs, headY - 6.4f * cs, headY - 2.4f * cs };
+        fillPolygonBlend(fb, W, H, ear1x, ear1y, 3, furC, 1.0f);
+        fillPolygonBlend(fb, W, H, ear2x, ear2y, 3, shadeC, 1.0f);
+        fillCircleBlend(fb, W, H, headX + dir * 1.6f * cs, headY - 0.5f * cs, fmaxf(0.75f, 0.9f * cs), rgb565(32, 46, 32), 1.0f);
+        fillCircleBlend(fb, W, H, headX + dir * 3.4f * cs, headY + 0.4f * cs, fmaxf(0.65f, 0.75f * cs), rgb565(242, 132, 146), 1.0f);
+        if (inShallowWater) {
+            // Shallow pond water visibly covers submerged paws with gentle surface ring!
+            drawShallowWaterOverlay(fb, c.x, c.y + 1.0f * cs, 7.2f * cs);
+        }
         if (c.heartTimer > 0.0f) {
-            fillHeartBlend(fb, W, H, c.x, c.y - 20.0f * cs, 0.55f * S, 0.55f * S, rgb565(255, 118, 168), fminf(1.0f, c.heartTimer));
+            fillHeartBlend(fb, W, H, headX, headY - 9.0f * cs, 0.55f * S, 0.55f * S, rgb565(255, 118, 168), fminf(1.0f, c.heartTimer));
         }
     }
 }
@@ -1883,80 +3074,206 @@ void NatureScene::drawDoghouseAndPets(uint16_t* fb, bool isNight) {
 }
 
 // =========================================================================
-// DRAWING: CARS (FAMILY CAR & VISITOR CAR) + WALKING VISITORS!
+// DRAWING: ULTRA-REALISTIC CARS (Doors, Front+Rear Child Occupants, Seatbelts, Exhaust, 3-Point Turn Handling, Night Lights, Brake Lamps & Rain Wipers!)
 // =========================================================================
 void NatureScene::drawSingleCar(uint16_t* fb, bool isNight, bool isVisitorCar) {
     const auto& ce = carEvent;
-    auto drawCarBody = [&](float cx, float cy, int8_t dir, uint16_t bodyCol, bool lightsOn) {
-        // Real-world compact car scale relative to 40px adult human (~76px wide x 34px tall -> roof right around shoulder/chin!)
-        float cs = 1.58f * S;
+    bool rainy = isRainyWeather();
+
+    auto drawCarBody = [&](float cx, float cy, int8_t dir, uint16_t bodyCol,
+                           bool engineOn, bool braking, float doorOpen, uint8_t seatedMask,
+                           float beltProg, float turnScaleX, float yaw, float steer, bool drawExhaust) {
+        float cs = 1.92f * S;
+        float sx = fmaxf(0.42f, fabsf(turnScaleX)); // Smooth perspective foreshortening during 3-point turn!
+        float vibY = engineOn ? (sinf(ce.engineVibPhase) * 0.45f * S) : 0.0f;
+        float y0 = cy + vibY;
+        float yawTilt = yaw * 14.0f * cs; // Subtle front/rear vertical lean during steering arc!
         uint16_t shadeC = lerp565(bodyCol, rgb565(18, 22, 30), 0.28f);
         uint16_t glassC = lerp565(rgb565(168, 212, 236), rgb565(46, 62, 86), nightBlend * 0.65f);
+        uint16_t cabInC = lerp565(rgb565(72, 82, 96), rgb565(28, 34, 44), nightBlend * 0.65f);
         uint16_t tireC  = rgb565(26, 28, 34);
         uint16_t hubC   = rgb565(192, 200, 212);
 
-        // Soft ground shadow
-        fillEllipseRot(fb, W, H, cx, cy + 1.2f * cs, 27.0f * cs, 4.2f * cs, 0.0f, rgb565(12, 20, 14), 0.42f);
-        // Lower chassis body
-        fillRectBlend(fb, W, H, (int)(cx - 24.0f * cs), (int)(cy - 12.5f * cs), max(12, (int)(48.0f * cs)), max(6, (int)(10.0f * cs)), bodyCol, 255);
-        fillRectBlend(fb, W, H, (int)(cx - 24.0f * cs), (int)(cy - 5.0f * cs), max(12, (int)(48.0f * cs)), max(2, (int)(2.8f * cs)), shadeC, 255);
-        // Rounded upper cabin roof & windows
-        float rx[4] = { cx - 14.5f * cs, cx - 9.0f * cs, cx + 10.5f * cs, cx + 16.0f * cs };
-        float ry[4] = { cy - 12.2f * cs, cy - 21.5f * cs, cy - 21.5f * cs, cy - 12.2f * cs };
-        fillPolygonBlend(fb, W, H, rx, ry, 4, bodyCol, 1.0f);
-        float gx[4] = { cx - 11.5f * cs, cx - 7.5f * cs, cx + 8.5f * cs, cx + 12.8f * cs };
-        float gy[4] = { cy - 13.0f * cs, cy - 19.6f * cs, cy - 19.6f * cs, cy - 13.0f * cs };
-        fillPolygonBlend(fb, W, H, gx, gy, 4, glassC, 0.94f);
-        drawLineBlend(fb, W, H, cx, cy - 19.8f * cs, cx, cy - 12.5f * cs, shadeC, 0.95f, fmaxf(1.2f, 1.6f * cs));
-        // Headlight & warm headlight beam at dusk/night when moving!
-        float frontX = cx + dir * 23.5f * cs;
-        float rearX  = cx - dir * 23.5f * cs;
-        fillCircleBlend(fb, W, H, frontX, cy - 8.5f * cs, 2.2f * cs, lightsOn ? rgb565(255, 246, 178) : rgb565(224, 232, 240), 0.98f);
-        fillCircleBlend(fb, W, H, rearX,  cy - 8.5f * cs, 1.8f * cs, lightsOn ? rgb565(242, 48, 48) : rgb565(142, 36, 36), 0.95f);
-        if (lightsOn && (isNight || nightBlend > 0.3f)) {
-            fillGlowAdd(fb, W, H, frontX + dir * 16.0f * cs, cy - 6.5f * cs, 22.0f * cs, 255, 236, 154, 0.34f);
+        // 0. Trailing soft exhaust smoke puffs from muffler!
+        if (drawExhaust) {
+            uint16_t smkC = lerp565(rgb565(232, 236, 242), rgb565(112, 120, 134), nightBlend * 0.62f);
+            for (int i = 0; i < 10; ++i) {
+                const auto& ex = ce.exhaust[i];
+                if (!ex.active) continue;
+                float t = ex.age / fmaxf(0.1f, ex.maxAge);
+                float a = (1.0f - t) * (1.0f - t) * 0.52f;
+                if (a > 0.02f) fillCircleBlend(fb, W, H, ex.x, ex.y, ex.r, smkC, a);
+            }
         }
-        // Two wheels with bright hubcaps
+
+        // 1. Soft ground shadow
+        fillEllipseRot(fb, W, H, cx, cy + 1.2f * cs, 27.0f * cs * sx, 4.2f * cs, yaw * 0.35f, rgb565(12, 20, 14), 0.42f);
+
+        // 2. Lower chassis body (shifted gently with steering yaw!)
+        int bw = max(12, (int)(48.0f * cs * sx));
+        fillRectBlend(fb, W, H, (int)(cx - bw * 0.5f), (int)(y0 - 12.5f * cs), bw, max(6, (int)(10.0f * cs)), bodyCol, 255);
+        fillRectBlend(fb, W, H, (int)(cx - bw * 0.5f), (int)(y0 - 5.0f * cs), bw, max(2, (int)(2.8f * cs)), shadeC, 255);
+
+        // 3. Rounded upper cabin roof & crystal-clear cabin windows!
+        float rx[4] = { cx - 14.5f * cs * sx, cx - 9.0f * cs * sx, cx + 10.5f * cs * sx, cx + 16.0f * cs * sx };
+        float ry[4] = { y0 - 12.2f * cs - yawTilt * 0.25f, y0 - 21.5f * cs, y0 - 21.5f * cs, y0 - 12.2f * cs + yawTilt * 0.25f };
+        fillPolygonBlend(fb, W, H, rx, ry, 4, bodyCol, 1.0f);
+        float gx[4] = { cx - 11.8f * cs * sx, cx - 7.6f * cs * sx, cx + 8.6f * cs * sx, cx + 13.0f * cs * sx };
+        float gy[4] = { y0 - 12.8f * cs, y0 - 19.8f * cs, y0 - 19.8f * cs, y0 - 12.8f * cs };
+        fillPolygonBlend(fb, W, H, gx, gy, 4, glassC, 0.90f);
+
+        // 4. VISIBLE OCCUPANTS INSIDE CABIN WINDOWS (Driver in Front Seat + Child visibly seated in REAR Seat + Diagonal Seatbelts!)
+        if (seatedMask != 0) {
+            uint16_t skinC = lerp565(rgb565(248, 210, 180), rgb565(132, 110, 98), nightBlend * 0.55f);
+            uint16_t hairD = rgb565(48, 36, 30);
+            uint16_t hairM = rgb565(92, 54, 36);
+            uint16_t beltC = rgb565(34, 38, 46);
+            // Front seat (driver side = toward car nose dir!)
+            float frontX = cx + dir * 4.4f * cs * sx;
+            float rearX  = cx - dir * 5.2f * cs * sx;
+            if (seatedMask & 0x02) {
+                // Front passenger (slightly behind driver)
+                float px = frontX - dir * 2.2f * cs * sx;
+                fillCircleBlend(fb, W, H, px, y0 - 17.4f * cs, 2.0f * cs, skinC, 0.94f);
+                fillUpperSemiCircle(fb, W, H, px, y0 - 18.0f * cs, 2.1f * cs, hairM, 0.95f);
+                fillRectBlend(fb, W, H, (int)(px - 1.8f * cs), (int)(y0 - 15.6f * cs), max(3, (int)(3.6f * cs)), max(2, (int)(2.8f * cs)), rgb565(212, 118, 138), 220);
+            }
+            if (seatedMask & 0x01) {
+                // Driver in front seat + steering wheel!
+                fillCircleBlend(fb, W, H, frontX, y0 - 17.6f * cs, 2.15f * cs, skinC, 0.96f);
+                fillUpperSemiCircle(fb, W, H, frontX, y0 - 18.2f * cs, 2.2f * cs, hairD, 0.96f);
+                fillRectBlend(fb, W, H, (int)(frontX - 2.0f * cs), (int)(y0 - 15.6f * cs), max(3, (int)(4.0f * cs)), max(2, (int)(3.0f * cs)), rgb565(64, 114, 154), 235);
+                // Diagonal front seatbelt fastening across chest!
+                if (beltProg > 0.08f) {
+                    float bx0 = frontX - dir * 1.8f * cs * sx, by0 = y0 - 16.0f * cs;
+                    float bx1 = bx0 + dir * 3.4f * cs * sx * beltProg, by1 = by0 + 3.0f * cs * beltProg;
+                    drawLineBlend(fb, W, H, bx0, by0, bx1, by1, beltC, 0.95f, fmaxf(1.0f, 1.25f * cs));
+                }
+                // Steering wheel right in front of driver!
+                drawLineBlend(fb, W, H, frontX + dir * 3.0f * cs * sx, y0 - 15.2f * cs,
+                              frontX + dir * 4.4f * cs * sx, y0 - 13.4f * cs, rgb565(36, 40, 48), 0.95f, fmaxf(1.1f, 1.3f * cs));
+            }
+            if (seatedMask & 0x04) {
+                // CHILD VISIBLY SEATED IN THE REAR SEAT (slightly smaller head + cute yellow/green top + rear seatbelt!)
+                fillCircleBlend(fb, W, H, rearX, y0 - 16.6f * cs, 1.85f * cs, skinC, 0.96f);
+                fillUpperSemiCircle(fb, W, H, rearX, y0 - 17.1f * cs, 1.9f * cs, hairD, 0.96f);
+                fillRectBlend(fb, W, H, (int)(rearX - 1.6f * cs), (int)(y0 - 14.9f * cs), max(3, (int)(3.2f * cs)), max(2, (int)(2.2f * cs)), rgb565(242, 186, 62), 235);
+                if (beltProg > 0.08f) {
+                    float bx0 = rearX - dir * 1.4f * cs * sx, by0 = y0 - 15.2f * cs;
+                    float bx1 = bx0 + dir * 2.8f * cs * sx * beltProg, by1 = by0 + 2.4f * cs * beltProg;
+                    drawLineBlend(fb, W, H, bx0, by0, bx1, by1, beltC, 0.95f, fmaxf(1.0f, 1.15f * cs));
+                }
+            }
+        }
+
+        // Center B-pillar window divider
+        drawLineBlend(fb, W, H, cx, y0 - 19.8f * cs, cx, y0 - 12.5f * cs, shadeC, 0.95f, fmaxf(1.2f, 1.6f * cs));
+
+        // 5. ANIMATED SWINGING CAR DOORS (open visibly when family/visitors board or alight!)
+        if (doorOpen > 0.04f) {
+            // Dark open cabin interior doorway + angled swinging door panel!
+            float fDoorX = cx + dir * 5.2f * cs * sx;
+            float rDoorX = cx - dir * 5.6f * cs * sx;
+            int dw = max(4, (int)(8.5f * cs * sx));
+            int dh = max(5, (int)(8.0f * cs));
+            fillRectBlend(fb, W, H, (int)(fDoorX - dw * 0.5f), (int)(y0 - 12.2f * cs), dw, dh, cabInC, (uint8_t)(doorOpen * 235));
+            // Hinged front door swinging outward
+            float hingeX = fDoorX + dir * 4.2f * cs * sx;
+            float swingX = hingeX - dir * (8.5f * (1.0f - doorOpen * 0.62f)) * cs * sx;
+            float swingY = y0 - 8.2f * cs + doorOpen * 2.2f * cs;
+            drawLineBlend(fb, W, H, hingeX, y0 - 12.0f * cs, swingX, swingY - 3.6f * cs, bodyCol, 0.98f, fmaxf(1.6f, 2.2f * cs));
+            drawLineBlend(fb, W, H, hingeX, y0 - 5.2f * cs,  swingX, swingY + 3.2f * cs, shadeC,  0.98f, fmaxf(1.6f, 2.2f * cs));
+            // Rear door also opens for Child on family car!
+            if (!isVisitorCar) {
+                fillRectBlend(fb, W, H, (int)(rDoorX - dw * 0.5f), (int)(y0 - 12.2f * cs), dw, dh, cabInC, (uint8_t)(doorOpen * 235));
+                float rHingeX = rDoorX + dir * 4.0f * cs * sx;
+                float rSwingX = rHingeX - dir * (8.0f * (1.0f - doorOpen * 0.62f)) * cs * sx;
+                drawLineBlend(fb, W, H, rHingeX, y0 - 12.0f * cs, rSwingX, swingY - 3.6f * cs, bodyCol, 0.98f, fmaxf(1.6f, 2.2f * cs));
+            }
+        }
+
+        // 6. ANIMATED WINDSHIELD WIPERS IN RAIN!
+        if (rainy && engineOn) {
+            float wxBase = cx + dir * 10.6f * cs * sx;
+            float wyBase = y0 - 13.0f * cs;
+            float wAng = sinf(ce.wiperPhase) * 0.65f;
+            float wTipX = wxBase - dir * (3.6f + sinf(wAng) * 1.4f) * cs * sx;
+            float wTipY = wyBase - (4.8f + cosf(wAng) * 1.5f) * cs;
+            drawLineBlend(fb, W, H, wxBase, wyBase, wTipX, wTipY, rgb565(26, 30, 36), 0.96f, fmaxf(1.2f, 1.5f * cs));
+        }
+
+        // 7. HEADLIGHTS (Night / Dusk / Rain) & RED TAILLIGHTS / BRIGHT RED BRAKE LAMPS!
+        bool headLightsOn = engineOn && (isNight || nightBlend > 0.22f || rainy);
+        bool tailLightsOn = headLightsOn;
+        float frontX = cx + dir * 23.5f * cs * sx;
+        float rearX  = cx - dir * 23.5f * cs * sx;
+        fillCircleBlend(fb, W, H, frontX, y0 - 8.5f * cs, 2.3f * cs,
+                        headLightsOn ? rgb565(255, 248, 186) : rgb565(224, 232, 240), 0.98f);
+        // Rear red taillight + intense red brake glow when slowing / turning!
+        uint16_t rearCol = braking ? rgb565(255, 36, 36) : (tailLightsOn ? rgb565(238, 44, 44) : rgb565(132, 34, 34));
+        fillCircleBlend(fb, W, H, rearX, y0 - 8.5f * cs, (braking ? 2.4f : 1.9f) * cs, rearCol, 0.98f);
+        if (headLightsOn) {
+            // Visible forward headlight beam cone at night / dusk / rain!
+            float beamLen = 28.0f * cs;
+            float bx[3] = { frontX, frontX + dir * beamLen, frontX + dir * beamLen };
+            float by[3] = { y0 - 8.5f * cs, y0 - 14.0f * cs, y0 - 1.5f * cs };
+            fillPolygonBlend(fb, W, H, bx, by, 3, rgb565(255, 244, 174), isNight ? 0.26f : 0.16f);
+            fillGlowAdd(fb, W, H, frontX + dir * 10.0f * cs, y0 - 7.5f * cs, 16.0f * cs, 255, 238, 164, isNight ? 0.42f : 0.24f);
+        }
+        if (tailLightsOn || braking) {
+            fillGlowAdd(fb, W, H, rearX - dir * 3.0f * cs, y0 - 8.5f * cs,
+                        (braking ? 11.5f : 7.5f) * cs, 255, 38, 38, braking ? 0.65f : 0.38f);
+        }
+
+        // 8. Two wheels with visible front-wheel steering cut (Ackermann angle during turns!)
         for (int w = -1; w <= 1; w += 2) {
-            float wx = cx + w * 14.5f * cs, wy = cy - 2.2f * cs;
-            fillCircleBlend(fb, W, H, wx, wy, 4.8f * cs, tireC, 1.0f);
-            fillCircleBlend(fb, W, H, wx, wy, 2.3f * cs, hubC, 0.95f);
+            bool isFrontWheel = (w == dir);
+            float wx = cx + w * 14.5f * cs * sx;
+            float wy = y0 - 2.2f * cs + (isFrontWheel ? (steer * 1.1f * cs) : 0.0f);
+            float wRx = 4.8f * cs * (isFrontWheel ? (1.0f - fabsf(steer) * 0.26f) : 1.0f);
+            fillEllipseRot(fb, W, H, wx, wy, wRx, 4.8f * cs, isFrontWheel ? (steer * 0.22f) : 0.0f, tireC, 1.0f);
+            fillEllipseRot(fb, W, H, wx, wy, wRx * 0.48f, 2.3f * cs, isFrontWheel ? (steer * 0.22f) : 0.0f, hubC, 0.95f);
         }
     };
 
     if (!isVisitorCar) {
-        // 1. Family Car (Warm Cream-Teal Compact, parked neatly beside the house unless away on a road trip!)
         uint16_t famCarCol = lerp565(rgb565(92, 166, 178), rgb565(34, 66, 76), nightBlend * 0.68f);
         if (ce.mode == 4 || ce.mode == 6) {
-            drawCarBody(ce.carX, ce.carY, ce.carDir, famCarCol, ce.carSpeed > 2.0f);
+            drawCarBody(ce.carX, ce.carY, ce.carDir, famCarCol,
+                        ce.engineRunning, ce.braking, ce.doorOpenAmt, ce.seatedMask,
+                        ce.seatbeltProg, ce.turnScaleX, ce.carYaw, ce.steerAngle, true);
         } else if (ce.familyCarParked && ce.mode != 5) {
-            float parkedX = (ce.mode >= 1 && ce.mode <= 3) ? (W * 0.578f) : (W * 0.535f);
-            drawCarBody(parkedX, house.y + 20.0f * S, -1, famCarCol, false);
+            float parkedX = (ce.mode >= 1 && ce.mode <= 3) ? (W * 0.582f) : (W * 0.538f);
+            drawCarBody(parkedX, house.y + 20.0f * S, 1, famCarCol,
+                        false, false, 0.0f, 0, 0.0f, 1.0f, 0.0f, 0.0f, false);
         }
     } else if (ce.mode >= 1 && ce.mode <= 3) {
-        // 2. Visitor Car (arriving, parked during multi-hour visit, or departing!)
         static const uint16_t V_COLS[4] = {
             rgb565(214, 78, 72), rgb565(234, 186, 68), rgb565(112, 152, 224), rgb565(236, 234, 228)
         };
         uint16_t vc = lerp565(V_COLS[ce.carColorIdx & 3], rgb565(56, 58, 72), nightBlend * 0.65f);
-        drawCarBody(ce.carX, ce.carY, ce.carDir, vc, ce.carSpeed > 2.0f);
+        drawCarBody(ce.carX, ce.carY, ce.carDir, vc,
+                    ce.engineRunning, ce.braking, ce.doorOpenAmt, ce.seatedMask,
+                    ce.seatbeltProg, ce.turnScaleX, ce.carYaw, ce.steerAngle, true);
     }
 }
 
 void NatureScene::drawSingleCarVisitor(uint16_t* fb, int v) {
     const auto& ce = carEvent;
-    if (v < 0 || v >= 2 || !ce.visitorVisible[v]) return;
+    if (v < 0 || v >= 3 || !ce.visitorVisible[v]) return;
     float vx = ce.visitorX[v];
-    // Smoothly interpolate depth Y between house-side car door (behind car!) and front porch door!
     float tDoor = constrain((vx - ce.carX) / fmaxf(10.0f * S, house.x - ce.carX), 0.0f, 1.0f);
     float startY = ce.carY - 3.5f * S;
     float endY   = house.y + 1.0f * S;
     float vy = startY + (endY - startY) * tDoor;
 
-    float vs = 1.60f * S;
+    bool isKid = ce.visitorIsChild[v];
+    float vs = (isKid ? 1.22f : 1.62f) * S;
     float st = sinf(ce.visitorWalk[v]) * 3.0f * vs;
-    uint16_t coatC = (v == 0) ? lerp565(rgb565(92, 128, 86), rgb565(36, 52, 38), nightBlend * 0.65f)
-                              : lerp565(rgb565(188, 118, 156), rgb565(74, 48, 66), nightBlend * 0.65f);
+    uint16_t coatC = isKid
+        ? lerp565(rgb565(242, 186, 62), rgb565(104, 82, 34), nightBlend * 0.65f)
+        : ((v == 0) ? lerp565(rgb565(72, 124, 158), rgb565(32, 52, 68), nightBlend * 0.65f)
+                    : lerp565(rgb565(214, 118, 146), rgb565(84, 48, 62), nightBlend * 0.65f));
     uint16_t skinC = lerp565(rgb565(250, 212, 182), rgb565(128, 108, 98), nightBlend * 0.65f);
     uint16_t pantC = rgb565(46, 52, 66);
     fillEllipseRot(fb, W, H, vx, vy + 0.8f * vs, 4.2f * vs, 1.2f * vs, 0.0f, rgb565(12, 22, 14), 0.30f);
@@ -1972,6 +3289,7 @@ void NatureScene::drawCarAndVisitors(uint16_t* fb, bool isNight) {
     drawSingleCar(fb, isNight, true);
     drawSingleCarVisitor(fb, 0);
     drawSingleCarVisitor(fb, 1);
+    drawSingleCarVisitor(fb, 2);
 }
 
 // =========================================================================
@@ -1992,6 +3310,8 @@ void NatureScene::drawGroundStageSorted(uint16_t* fb, bool isNight) {
         GK_ANIMAL,
         GK_RESIDENT,
         GK_FISHING_PROPS,
+        GK_STONE_SKIP_PROPS,
+        GK_DUCK_PRANK_PROPS,
         GK_FRISBEE
     };
     struct GroundItem {
@@ -2024,7 +3344,7 @@ void NatureScene::drawGroundStageSorted(uint16_t* fb, bool isNight) {
     if (ce.mode >= 1 && ce.mode <= 3) {
         pushItem(ce.carY, GK_VISITOR_CAR);
     }
-    for (int v = 0; v < 2; ++v) {
+    for (int v = 0; v < 3; ++v) {
         if (!ce.visitorVisible[v]) continue;
         float tDoor = constrain((ce.visitorX[v] - ce.carX) / fmaxf(10.0f * S, house.x - ce.carX), 0.0f, 1.0f);
         float vy = (ce.carY - 3.5f * S) + ((house.y + 1.0f * S) - (ce.carY - 3.5f * S)) * tDoor;
@@ -2048,9 +3368,24 @@ void NatureScene::drawGroundStageSorted(uint16_t* fb, bool isNight) {
         pushItem(a.y, GK_ANIMAL, (uint8_t)i);
     }
 
-    // 6. Otsukimi Dango Stand & Pond Fishing Props
+    // 6. Otsukimi Dango Stand, Pond Fishing Props & Stone Skipping Props
     if (otsukimi.active) pushItem(otsukimi.matY + 2.5f * S, GK_OTSUKIMI_STAND);
-    if (fishing.active)  pushItem(pond.cy + 3.0f * S, GK_FISHING_PROPS);
+    if (fishing.active) {
+        float fishSortY = pond.cy + 3.0f * S;
+        for (const auto& r : house.residents) {
+            if (r.alive && r.action == RES_ACT_FISHING && r.style == STYLE_DAD) {
+                fishSortY = ((r.state == 3 || r.state == 5) ? r.y : r.baseY) + 1.5f;
+                break;
+            }
+        }
+        pushItem(fishSortY, GK_FISHING_PROPS);
+    }
+    if (stoneSkip.active && (stoneSkip.stoneInFlight || stoneSkip.splashT > 0.04f)) {
+        pushItem(pond.cy + 8.0f * S, GK_STONE_SKIP_PROPS);
+    }
+    if (duckPrank.active && (duckPrank.pebbleInFlight || duckPrank.splashT > 0.04f)) {
+        pushItem(pond.cy + 8.5f * S, GK_DUCK_PRANK_PROPS);
+    }
 
     // Fast insertion sort ascending by sortY (back-to-front Painter's Algorithm!)
     for (int i = 1; i < cnt; ++i) {
@@ -2076,9 +3411,11 @@ void NatureScene::drawGroundStageSorted(uint16_t* fb, bool isNight) {
             case GK_CAR_VISITOR:    drawSingleCarVisitor(fb, it.idx); break;
             case GK_PET_DOG:        drawPetDogOnly(fb); break;
             case GK_PET_CAT:        drawPetCatOnly(fb); break;
-            case GK_RESIDENT:       drawResidents(fb, (int)it.idx); break;
-            case GK_FISHING_PROPS:  drawFishingPropsOnly(fb); break;
-            case GK_FRISBEE:        drawFrisbeeOnly(fb); break;
+            case GK_RESIDENT:         drawResidents(fb, (int)it.idx); break;
+            case GK_FISHING_PROPS:    drawFishingPropsOnly(fb); break;
+            case GK_STONE_SKIP_PROPS: drawStoneSkipPropsOnly(fb); break;
+            case GK_DUCK_PRANK_PROPS: drawDuckPrankPropsOnly(fb); break;
+            case GK_FRISBEE:          drawFrisbeeOnly(fb); break;
             case GK_ANIMAL: {
                 const auto& a = animals[it.idx];
                 drawGroundAnimal(fb, a);
@@ -2150,12 +3487,12 @@ void NatureScene::drawHelicopter(uint16_t* fb, const HelicopterEnt& h) {
     float fx[3] = { tailTipX + d * 4.5f * s, tailTipX - d * 2.2f * s, tailTipX - d * 0.2f * s };
     float fy[3] = { tailTipY, tailTipY - 8.5f * s, tailTipY + 2.2f * s };
     fillPolygonBlend(fb, W, H, fx, fy, 3, bodyC, 1.0f);
-    // Spinning tail rotor blur + blades
-    fillCircleBlend(fb, W, H, tailTipX - d * 1.2f * s, tailTipY - 3.5f * s, 4.6f * s, rgb565(200, 210, 224), 0.24f);
-    float trAng = h.rotorPhase * 1.8f;
-    float trx = cosf(trAng) * 4.4f * s, try_ = sinf(trAng) * 4.4f * s;
-    drawLineBlend(fb, W, H, tailTipX - d * 1.2f * s - trx, tailTipY - 3.5f * s - try_,
-                  tailTipX - d * 1.2f * s + trx, tailTipY - 3.5f * s + try_, darkC, 0.85f, fmaxf(1.0f, 1.1f * s));
+    // Ultra-fast spinning tail rotor motion-blur disc (invisible individual blades, realistic high-RPM ring!)
+    fillCircleBlend(fb, W, H, tailTipX - d * 1.2f * s, tailTipY - 3.5f * s, 4.8f * s, rgb565(212, 222, 236), 0.30f);
+    fillCircleBlend(fb, W, H, tailTipX - d * 1.2f * s, tailTipY - 3.5f * s, 2.2f * s, rgb565(180, 190, 206), 0.22f);
+    float trShimmer = fastSin(h.rotorPhase * 2.3f);
+    drawLineBlend(fb, W, H, tailTipX - d * 1.2f * s - 4.2f * s * trShimmer, tailTipY - 3.5f * s,
+                  tailTipX - d * 1.2f * s + 4.2f * s * trShimmer, tailTipY - 3.5f * s, rotorC, 0.24f, 1.0f);
 
     // 3. Rounded aerodynamic cabin fuselage + livery stripe + cockpit glass
     fillEllipseRot(fb, W, H, cx + d * 1.5f * s, cy, 13.5f * s, 6.8f * s, tilt, bodyC, 1.0f);
@@ -2165,16 +3502,19 @@ void NatureScene::drawHelicopter(uint16_t* fb, const HelicopterEnt& h) {
     fillRectBlend(fb, W, H, (int)(cx - d * 1.5f * s - 2.6f * s), (int)(cy - 3.6f * s),
                   max(3, (int)(5.2f * s)), max(2, (int)(3.4f * s)), glassC, 225);
 
-    // 4. Rotor mast + high-speed spinning main rotor disc & strobing blade sweep!
+    // 4. Rotor mast + ULTRA-FAST REALISTIC MOTION-BLUR MAIN ROTOR DISC (spinning too fast to see solid blades!)
     float hubX = cx - d * 0.5f * s;
     float hubY = cy - 10.6f * s;
     drawLineBlend(fb, W, H, cx, cy - 5.8f * s, hubX, hubY, darkC, 1.0f, fmaxf(1.6f, 2.2f * s));
-    // Translucent spinning rotor motion-blur disc
-    fillEllipseRot(fb, W, H, hubX, hubY, 27.5f * s, 2.2f * s, tilt, rgb565(215, 224, 236), 0.28f);
-    // Crisp spinning blades foreshortened by cosine of rotor phase!
-    float bladeHalf = (7.0f + 21.5f * fabsf(cosf(h.rotorPhase))) * s;
-    float dxB = bladeHalf * cosf(tilt), dyB = bladeHalf * sinf(tilt);
-    drawLineBlend(fb, W, H, hubX - dxB, hubY - dyB, hubX + dxB, hubY + dyB, rotorC, 0.92f, fmaxf(1.4f, 1.9f * s));
+    // Layered shimmering high-RPM translucent rotor blur disc (outer tip shimmer + inner blur + ultra-faint fast flicker!)
+    float shimmer = 0.24f + 0.08f * fabsf(fastSin(h.rotorPhase));
+    fillEllipseRot(fb, W, H, hubX, hubY, 29.0f * s, 2.5f * s, tilt, rgb565(220, 230, 244), shimmer);
+    fillEllipseRot(fb, W, H, hubX, hubY, 22.0f * s, 1.7f * s, tilt, rgb565(146, 156, 172), shimmer * 0.85f);
+    float dxFull = 28.5f * s * cosf(tilt), dyFull = 28.5f * s * sinf(tilt);
+    drawLineBlend(fb, W, H, hubX - dxFull, hubY - dyFull, hubX + dxFull, hubY + dyFull, rotorC, 0.26f, fmaxf(1.0f, 1.3f * s));
+    float fastFlick = (0.35f + 0.65f * fabsf(fastSin(h.rotorPhase * 1.73f))) * 26.5f * s;
+    drawLineBlend(fb, W, H, hubX - fastFlick * cosf(tilt), hubY - fastFlick * sinf(tilt),
+                  hubX + fastFlick * cosf(tilt), hubY + fastFlick * sinf(tilt), rgb565(242, 248, 255), 0.18f, 1.0f);
     fillCircleBlend(fb, W, H, hubX, hubY, 2.0f * s, darkC, 1.0f);
 
     // 5. Anti-collision strobe & nighttime nose searchlight

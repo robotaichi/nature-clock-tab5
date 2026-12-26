@@ -901,9 +901,12 @@ void NatureScene::drawNewGroundAnimal(uint16_t* fb, const GroundAnimalEnt& a) {
     float nuzzleRub = isNuzzling ? sinf(a.tailPhase * 2.2f) * 1.8f * s : 0.0f;
 
     float bounce = fabsf(sinf(a.animTime)) * ((a.type == ANIMAL_RABBIT) ? 4.8f : ((a.type == ANIMAL_SQUIRREL || a.type == ANIMAL_CHICK) ? 3.2f : 1.8f)) * s * wb;
+    bool inWater = isPointInPondWater(a.x, a.y);
+    float waterSink = inWater ? (3.2f * s) : 0.0f;
+    float drinkDip = (a.actionState == 7) ? (3.6f * s * (0.65f + 0.35f * sinf(a.drinkTimer * 4.5f))) : 0.0f;
     float ox = a.x;
-    float groundY = a.y;
-    float bodyY = groundY - bounce;
+    float groundY = a.y + waterSink;
+    float bodyY = groundY - bounce + drinkDip * 0.35f;
 
     auto tx = [&](float lx) { return ox + lx * dir; };
     auto ty = [&](float ly) { return bodyY + ly; };
@@ -1167,6 +1170,9 @@ void NatureScene::drawNewGroundAnimal(uint16_t* fb, const GroundAnimalEnt& a) {
         fillCircleBlend(fb, W, H, px, py, 6.5f * s * pulse, rgb565(238, 230, 212), 0.55f);
         drawLineBlend(fb, W, H, px - 5.0f * s, py - 4.0f * s, px + 5.0f * s, py + 4.0f * s, rgb565(255, 224, 92), 0.85f, 1.3f);
         drawLineBlend(fb, W, H, px + 5.0f * s, py - 4.0f * s, px - 5.0f * s, py + 4.0f * s, rgb565(255, 224, 92), 0.85f, 1.3f);
+    }
+    if (inWater) {
+        drawShallowWaterOverlay(fb, a.x, a.y + 1.2f * s, 9.5f * s);
     }
 }
 
