@@ -4560,15 +4560,13 @@ void NatureScene::drawSingleCar(uint16_t* fb, bool isNight, bool isVisitorCar) {
                 drawLineBlend(fb, W, H, px3(0.0f, roofNear), py3(0.0f, roofNear, -19.8f * cs),
                               px3(0.0f, cabNear), py3(0.0f, cabNear, -12.5f * cs), shadeC, 0.95f, fmaxf(1.2f, 1.6f * cs));
 
-                // Rear taillight on side corner matching 2D exact position (-23.5*cs, y0 - 8.5*cs)!
+                // Rear taillight on side corner matching 2D exact position & identical circle shape whether ON or OFF!
                 float rlX = px3(-23.5f * cs, lzNear * 0.86f);
                 float rlY = py3(-23.5f * cs, lzNear * 0.86f, -8.5f * cs);
+                uint16_t rc = brakeOn ? rgb565(255, 36, 36) : (tailLightsOn ? rgb565(238, 44, 44) : tailOffC);
+                fillCircleBlend(fb, W, H, rlX, rlY, 1.9f * cs, rc, 0.98f * absCos);
                 if (tailLightsOn || brakeOn) {
-                    uint16_t rc = brakeOn ? rgb565(255, 36, 36) : rgb565(238, 44, 44);
-                    fillCircleBlend(fb, W, H, rlX, rlY, (brakeOn ? 2.4f : 1.9f) * cs, rc, 0.98f * absCos);
                     fillGlowAdd(fb, W, H, rlX, rlY, (brakeOn ? 4.2f : 3.2f) * cs, 255, 42, 42, (brakeOn ? 0.55f : 0.36f) * absCos);
-                } else {
-                    fillEllipseRot(fb, W, H, rlX, rlY, 1.1f * cs, 1.5f * cs, 0.0f, tailOffC, 0.90f * absCos);
                 }
             }
 
@@ -4780,21 +4778,13 @@ void NatureScene::drawSingleCar(uint16_t* fb, bool isNight, bool isVisitorCar) {
         bool brakeOn      = braking && engineOn && occupied;
         float frontX = cx + dir * 23.5f * cs * sx;
         float rearX  = cx - dir * 23.5f * cs * sx;
-        // Flush dark smoked-glass lens when OFF (NEVER a bright white dot that looks like a lit headlight!)
+        // Identical lens shape & position whether ON or OFF — only the color/glow changes!
         uint16_t headOffCol = lerp565(shadeC, rgb565(20, 26, 36), 0.62f);
         uint16_t tailOffCol = lerp565(shadeC, rgb565(46, 16, 20), 0.60f);
-        if (headLightsOn) {
-            fillCircleBlend(fb, W, H, frontX, y0 - 8.5f * cs, 2.3f * cs, rgb565(255, 248, 186), 0.98f);
-        } else {
-            fillEllipseRot(fb, W, H, frontX - dir * 0.9f * cs * sx, y0 - 8.5f * cs, 1.3f * cs, 1.7f * cs, 0.0f, headOffCol, 0.92f);
-        }
-        // Rear red taillight + intense red brake glow when slowing / turning!
-        if (tailLightsOn || brakeOn) {
-            uint16_t rearCol = brakeOn ? rgb565(255, 36, 36) : rgb565(238, 44, 44);
-            fillCircleBlend(fb, W, H, rearX, y0 - 8.5f * cs, (brakeOn ? 2.4f : 1.9f) * cs, rearCol, 0.98f);
-        } else {
-            fillEllipseRot(fb, W, H, rearX + dir * 0.8f * cs * sx, y0 - 8.5f * cs, 1.1f * cs, 1.5f * cs, 0.0f, tailOffCol, 0.90f);
-        }
+        fillCircleBlend(fb, W, H, frontX, y0 - 8.5f * cs, 2.3f * cs,
+                        headLightsOn ? rgb565(255, 248, 186) : headOffCol, 0.98f);
+        uint16_t rearCol = brakeOn ? rgb565(255, 36, 36) : (tailLightsOn ? rgb565(238, 44, 44) : tailOffCol);
+        fillCircleBlend(fb, W, H, rearX, y0 - 8.5f * cs, 1.9f * cs, rearCol, 0.98f);
         if (headLightsOn) {
             // Single seamless per-pixel volumetric additive low-beam cone radiating directly from the headlight lens!
             // (ZERO disconnected round circles, ZERO detached ground ovals, ZERO hard polygon cut-off!)
