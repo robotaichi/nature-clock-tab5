@@ -956,8 +956,9 @@ void NatureScene::drawNewGroundAnimal(uint16_t* fb, const GroundAnimalEnt& a) {
     float dir = a.faceDir;
     float s = a.scale;
     float wb = a.walkBlend;
-    bool isNuzzling = (a.actionState == 3 && a.nuzzleTimer > 0.0f);
-    float nuzzleRub = isNuzzling ? sinf(a.tailPhase * 2.2f) * 1.8f * s : 0.0f;
+    bool isNuzzling = (a.actionState == 3 && a.nuzzleTouching && a.nuzzleTimer > 0.0f);
+    float nuzzleRub = isNuzzling ? (1.2f + sinf(a.tailPhase * 1.45f) * 2.6f) * s : 0.0f;
+    float nuzzleBob = isNuzzling ? cosf(a.tailPhase * 1.45f) * 1.0f * s : 0.0f;
 
     float rabHopArc = 0.0f;
     float rabHopU = 1.0f;
@@ -975,7 +976,7 @@ void NatureScene::drawNewGroundAnimal(uint16_t* fb, const GroundAnimalEnt& a) {
     float drinkDip = (a.actionState == 7) ? (3.6f * s * (0.65f + 0.35f * sinf(a.drinkTimer * 4.5f))) : 0.0f;
     float ox = a.x;
     float groundY = a.y + waterSink;
-    float bodyY = groundY - bounce + drinkDip * 0.35f;
+    float bodyY = groundY - bounce + drinkDip * 0.35f + nuzzleBob;
 
     auto tx = [&](float lx) { return ox + lx * dir; };
     auto ty = [&](float ly) { return bodyY + ly; };
@@ -1327,9 +1328,12 @@ void NatureScene::updateWildlifeInteractions(float dt) {
                              (a.type == ANIMAL_RABBIT && b.type == ANIMAL_RABBIT) ||
                              (a.type == ANIMAL_HORSE && (b.type == ANIMAL_SHEEP || b.type == ANIMAL_GOAT)) ||
                              (b.type == ANIMAL_HORSE && (a.type == ANIMAL_SHEEP || a.type == ANIMAL_GOAT)));
-            if (friendly && fabsf(dx) < 28.0f * S && a.nuzzleCooldown <= 0.0f && b.nuzzleCooldown <= 0.0f) {
+            if (friendly && fabsf(dx) < 32.0f * S && a.nuzzleCooldown <= 0.0f && b.nuzzleCooldown <= 0.0f) {
                 a.actionState = 3; b.actionState = 3;
-                a.nuzzleTimer = 2.6f; b.nuzzleTimer = 2.6f;
+                a.nuzzleTimer = 2.8f; b.nuzzleTimer = 2.8f;
+                a.nuzzleTouching = false; b.nuzzleTouching = false;
+                a.mateId = b.entityId; b.mateId = a.entityId;
+                a.heartTimer = 0.30f; b.heartTimer = 99.0f;
                 a.nuzzleCooldown = 18.0f; b.nuzzleCooldown = 18.0f;
                 a.direction = (b.x >= a.x) ? 1 : -1;
                 b.direction = -a.direction;

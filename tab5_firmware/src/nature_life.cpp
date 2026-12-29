@@ -2103,7 +2103,10 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                         break;
                     }
                 }
-                if ((petDog.state == 1 || petDog.state == 2) && fabsf(petDog.x - c.x) < 30.0f * S && c.heartTimer <= 0.0f) {
+                if ((petDog.state == 1 || petDog.state == 2) &&
+                    fabsf(petDog.x - c.x) < 16.0f * S && fabsf(petDog.y - c.y) < 8.0f * S && c.heartTimer <= 0.0f) {
+                    petDog.faceDir = (c.x >= petDog.x) ? 1.0f : -1.0f;
+                    c.faceDir = -petDog.faceDir;
                     c.heartTimer = 1.8f;
                     petDog.heartTimer = 1.8f;
                 }

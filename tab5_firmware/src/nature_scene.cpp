@@ -3892,13 +3892,14 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
                 float dur = frand(3.4f, 4.8f);
                 a.actionState = 3; b.actionState = 3;
                 a.nuzzleTimer = dur; b.nuzzleTimer = dur;
-                a.heartTimer = 0.25f; b.heartTimer = 99.0f; // a spawns shared hearts!
+                a.nuzzleTouching = false; b.nuzzleTouching = false;
+                a.heartTimer = 0.25f; b.heartTimer = 99.0f; // a spawns shared hearts ONLY once touching!
                 a.mateId = b.entityId; b.mateId = a.entityId;
                 a.direction = (b.x >= a.x) ? 1 : -1;
                 b.direction = -a.direction;
-                // Align vertically gently so they really nuzzle cheek-to-cheek!
+                // Smoothly target shared midY (converges during walk-in — zero sudden vertical snap!)
                 float midY = (a.y + b.y) * 0.5f;
-                a.y = midY; b.y = midY + 1.0f * S;
+                a.targetY = midY; b.targetY = midY + 0.8f * S;
                 playAnimalVoice(a.type, 0.55f);
                 break;
             }
@@ -3991,19 +3992,41 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
                 a.actionTimer = frand(2.5f, 5.0f);
             }
         } else if (a.actionState == 5) {
-            // Happily being petted ("なでなで") by a human!
+            // Happily being petted ("なでなで") by a human — walk right up to the person's hand before showing hearts!
             a.petTimer -= dt;
-            a.heartTimer -= dt;
-            if (a.heartTimer <= 0.0f) {
-                a.heartTimer = 0.95f;
-                LoveEffectEnt lv;
-                lv.x = a.x + frand(-4.0f, 4.0f) * S;
-                lv.y = a.y - 22.0f * a.scale;
-                lv.age = 0.0f; lv.maxAge = 1.9f;
-                lv.baseScale = frand(0.58f, 0.82f);
-                lv.swayPhase = frand(0.0f, 6.283f);
-                lv.alive = true;
-                loveEffects.push_back(lv);
+            const ResidentEnt* petter = nullptr;
+            for (const auto& res : house.residents) {
+                if (res.alive && res.petTargetAnimalId == a.entityId) { petter = &res; break; }
+            }
+            bool closeToHand = true;
+            if (petter) {
+                float handGap = animalNoseReach(a.type, a.scale) + 5.5f * petter->scale;
+                float dirToP = (petter->x >= a.x) ? 1.0f : -1.0f;
+                a.direction = (int)dirToP;
+                float wantX = petter->x - dirToP * handGap;
+                float dxH = wantX - a.x;
+                float dyH = petter->y - a.y;
+                if (fabsf(dxH) > 2.2f * S || fabsf(dyH) > 3.5f * S) {
+                    closeToHand = false;
+                    float stepX = constrain(dxH, -36.0f * S * dt, 36.0f * S * dt);
+                    float stepY = constrain(dyH, -20.0f * S * dt, 20.0f * S * dt);
+                    a.x += stepX;
+                    a.y = constrain(a.y + stepY, H * 0.68f, H * 0.88f);
+                }
+            }
+            if (closeToHand) {
+                a.heartTimer -= dt;
+                if (a.heartTimer <= 0.0f) {
+                    a.heartTimer = 0.95f;
+                    LoveEffectEnt lv;
+                    lv.x = a.x + frand(-3.0f, 3.0f) * S;
+                    lv.y = a.y - 22.0f * a.scale;
+                    lv.age = 0.0f; lv.maxAge = 1.9f;
+                    lv.baseScale = frand(0.58f, 0.82f);
+                    lv.swayPhase = frand(0.0f, 6.283f);
+                    lv.alive = true;
+                    loveEffects.push_back(lv);
+                }
             }
             if (a.petTimer <= 0.0f) {
                 a.actionState = 0;
@@ -4021,33 +4044,55 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
                 a.actionTimer = frand(2.0f, 4.0f);
             }
         } else if (a.actionState == 3) {
-            // Affectionate nuzzling ("すりすり") with dainty floating pink hearts!
+            // Affectionate nuzzling ("すりすり"): walk ALL THE WAY into physical cheek-to-cheek contact FIRST,
+            // THEN rub cheeks affectionately & spawn hearts directly above their touching faces!
             GroundAnimalEnt* mate = findAnimalById(a.mateId);
-            a.nuzzleTimer -= dt;
             if (mate && mate->actionState == 3) {
                 a.direction = (mate->x >= a.x) ? 1 : -1;
                 float midX = (a.x + mate->x) * 0.5f;
-                float closeGap = (a.type == ANIMAL_HORSE || a.type == ANIMAL_BEAR) ? (18.5f * S) : (12.5f * S);
-                float targetX = midX - (float)a.direction * closeGap;
-                a.x += (targetX - a.x) * fminf(1.0f, dt * 5.0f);
-                if (a.heartTimer < 50.0f) {
-                    a.heartTimer -= dt;
-                    if (a.heartTimer <= 0.0f) {
-                        a.heartTimer = 0.92f;
-                        LoveEffectEnt lv;
-                        lv.x = midX + frand(-4.0f, 4.0f) * S;
-                        lv.y = a.y - 24.0f * a.scale;
-                        lv.age = 0.0f;
-                        lv.maxAge = 2.0f;
-                        lv.baseScale = frand(0.62f, 0.88f);
-                        lv.swayPhase = frand(0.0f, 6.283f);
-                        lv.alive = true;
-                        loveEffects.push_back(lv);
+                float midY = (a.y + mate->y) * 0.5f;
+                // Exact species- & scale-aware cheek-to-cheek touching distance!
+                float contactDist = (animalNoseReach(a.type, a.scale) + animalNoseReach(mate->type, mate->scale)) * 0.84f;
+                float targetX = midX - (float)a.direction * (contactDist * 0.5f);
+                float dxToMate = fabsf(a.x - mate->x) - contactDist;
+                float dyToMate = fabsf(a.y - mate->y);
+
+                // Smoothly walk & align into physical cheek contact (never teleporting or rubbing thin air!)
+                float stepX = constrain(targetX - a.x, -36.0f * S * dt, 36.0f * S * dt);
+                float stepY = constrain((midY - a.y),  -22.0f * S * dt, 22.0f * S * dt);
+                a.x += stepX;
+                a.y = constrain(a.y + stepY, H * 0.68f, H * 0.88f);
+
+                bool touching = (dxToMate <= 1.8f * S) && (dyToMate <= 2.4f * S);
+                a.nuzzleTouching = touching;
+                if (touching) {
+                    a.nuzzleTimer -= dt;
+                    if (a.heartTimer < 50.0f) {
+                        a.heartTimer -= dt;
+                        if (a.heartTimer <= 0.0f) {
+                            a.heartTimer = 0.92f;
+                            LoveEffectEnt lv;
+                            lv.x = midX + frand(-2.5f, 2.5f) * S;
+                            lv.y = midY - fmaxf(a.scale, mate->scale) * 23.0f;
+                            lv.age = 0.0f;
+                            lv.maxAge = 2.0f;
+                            lv.baseScale = frand(0.62f, 0.88f);
+                            lv.swayPhase = frand(0.0f, 6.283f);
+                            lv.alive = true;
+                            loveEffects.push_back(lv);
+                        }
                     }
+                } else {
+                    // Safety cap so unreachable animals never stall forever
+                    a.nuzzleTimer -= dt * 0.25f;
                 }
+            } else {
+                a.nuzzleTouching = false;
+                a.nuzzleTimer = 0.0f;
             }
             if (a.nuzzleTimer <= 0.0f || !mate) {
                 a.actionState = 0;
+                a.nuzzleTouching = false;
                 a.actionTimer = frand(2.5f, 5.0f);
                 a.nuzzleCooldown = frand(9.0f, 15.0f);
             }
@@ -4097,10 +4142,14 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
         float targetFace = (float)a.direction;
         a.faceDir += (targetFace - a.faceDir) * fminf(1.0f, dt * 7.5f);
         bool fleeing = (a.actionState == 4);
+        bool approachingMate = (a.actionState == 3 && !a.nuzzleTouching);
         bool walking = (a.actionState == 0 || fleeing) && (fabsf(a.faceDir - targetFace) < 0.45f);
-        a.walkBlend += ((walking ? 1.0f : 0.0f) - a.walkBlend) * fminf(1.0f, dt * 8.0f);
+        a.walkBlend += (((walking || approachingMate) ? 1.0f : 0.0f) - a.walkBlend) * fminf(1.0f, dt * 8.0f);
+        if (approachingMate) {
+            a.animTime += dt * 8.5f;
+        }
         a.tailPhase += dt * ((a.actionState == 3 || a.actionState == 5) ? 9.0f : (walking ? 5.5f : 2.6f));
-        if (a.walkBlend > 0.02f) {
+        if (walking && a.walkBlend > 0.02f) {
             float spdMul = fleeing ? 2.25f : 1.0f;
             if (a.type == ANIMAL_RABBIT) {
                 // Realistic discrete rabbit hops: forward motion happens ONLY during the airborne leap arc (u < 0.44), pausing calmly on all fours between hops!
@@ -7603,16 +7652,18 @@ void NatureScene::drawGroundAnimal(uint16_t* fb, const GroundAnimalEnt& a) {
     float bodyWidthMul = fmaxf(0.42f, fabsf(dir));
     float s = a.scale;
     float wb = a.walkBlend; // 0 = standing planted, 1 = full stride
-    float nuzzleShift = (a.actionState == 3 && a.nuzzleTimer > 0.0f) ? sinf(a.tailPhase * 2.2f) * 1.4f * s : 0.0f;
+    bool isRubbing = (a.actionState == 3 && a.nuzzleTouching && a.nuzzleTimer > 0.0f);
+    float nuzzleShift = isRubbing ? (1.4f + sinf(a.tailPhase * 1.45f) * 2.4f) * s : 0.0f;
+    float nuzzleVert  = isRubbing ? cosf(a.tailPhase * 1.45f) * 1.1f * s : 0.0f;
 
     // Gentle body bob synced to stride (damped smoothly to 0 when stopped) + shallow pond water wading submerge!
     float bounce = fabsf(sinf(a.animTime)) * 1.8f * s * wb;
     bool inWater = isPointInPondWater(a.x, a.y);
     float waterSink = inWater ? (3.2f * s) : 0.0f;
     float drinkDip = (a.actionState == 7) ? (3.8f * s * (0.65f + 0.35f * sinf(a.drinkTimer * 4.5f))) : 0.0f;
-    float ox = a.x + nuzzleShift * 0.5f;
+    float ox = a.x + dir * nuzzleShift;
     float groundY = a.y + waterSink;
-    float bodyY = groundY - bounce + drinkDip * 0.35f;
+    float bodyY = groundY - bounce + drinkDip * 0.35f + nuzzleVert;
 
     auto tx = [&](float lx) { return ox + lx * dir; };
     auto ty = [&](float ly) { return bodyY + ly; };

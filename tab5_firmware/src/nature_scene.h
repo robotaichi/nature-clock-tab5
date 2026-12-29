@@ -207,6 +207,7 @@ struct GroundAnimalEnt {
     float followOffset = 0.0f;
     float nuzzleTimer = 0.0f;    // >0: rubbing cheeks affectionately + floating hearts!
     float nuzzleCooldown = 0.0f;
+    bool nuzzleTouching = false; // true ONLY once physically cheek-to-cheek with mate (hearts & rubbing wait for real contact!)
     float heartTimer = 0.0f;
     int8_t direction;
     float faceDir = 1.0f;    // Smooth -1..+1 horizontal turn interpolation!
@@ -541,6 +542,25 @@ struct RainCritterEnt {
     int8_t dir = 1;
     uint8_t colorIdx = 0;
 };
+
+// Exact drawn nose/cheek X reach from animal center (a.x) at its live scale -> ensures 100% physical cheek-to-cheek nuzzle contact!
+static inline float animalNoseReach(AnimalType t, float scale) {
+    switch (t) {
+        case ANIMAL_CAT:      return 13.0f * scale;
+        case ANIMAL_TANUKI:   return 15.5f * scale;
+        case ANIMAL_FOX:      return 16.2f * scale;
+        case ANIMAL_DOG:      return 15.5f * scale;
+        case ANIMAL_SHEEP:    return 16.2f * scale;
+        case ANIMAL_GOAT:     return 16.0f * scale;
+        case ANIMAL_HORSE:    return 19.6f * scale;
+        case ANIMAL_CHICKEN:  return 12.2f * scale;
+        case ANIMAL_CHICK:    return  7.4f * scale;
+        case ANIMAL_BEAR:     return 18.2f * scale;
+        case ANIMAL_SQUIRREL: return 10.2f * scale;
+        case ANIMAL_RABBIT:   return 10.8f * scale;
+        default:              return 13.0f * scale;
+    }
+}
 
 // Shared Stylish Visitor Appearance (completely distinct from the 3-person family, matched outdoors, in-car & indoors!)
 struct VisitorStyleDef {
