@@ -404,6 +404,7 @@ void NatureScene::triggerStoneSkipping() {
     house.taisoActive = false;
     otsukimi.active = false;
     fishing.active = false;
+    duckPrank.active = false;
 
     stoneSkip = StoneSkipState{};
     stoneSkip.active = true;
@@ -3417,11 +3418,6 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
             fillCircleBlend(fb, W, H, dk.x + dk.dir * 5.0f * ds, dy - 5.2f * ds, 2.4f * ds, headC, 0.98f);
             drawLineBlend(fb, W, H, dk.x + dk.dir * 6.8f * ds, dy - 5.0f * ds, dk.x + dk.dir * 9.6f * ds, dy - 4.4f * ds, beakC, 0.98f, fmaxf(1.2f, 1.6f * ds));
         }
-        if (dk.scareTimer > 8.2f) {
-            float ex = dk.x, ey = dy - 13.0f * ds;
-            drawLineBlend(fb, W, H, ex, ey - 3.2f * S, ex, ey, rgb565(255, 110, 92), 0.98f, fmaxf(1.3f, 1.7f * S));
-            fillCircleBlend(fb, W, H, ex, ey + 2.0f * S, fmaxf(0.9f, 1.1f * S), rgb565(255, 110, 92), 0.98f);
-        }
     };
 
     // 5a. Ducks swimming BEHIND the central pond boulder!
@@ -4585,8 +4581,10 @@ void NatureScene::drawSingleCar(uint16_t* fb, bool isNight, bool isVisitorCar) {
             bool headLightsOn  = engineOn && occupied && (isNight || nightBlend > 0.22f || rainy);
             bool tailLightsOn  = headLightsOn;
             bool brakeOn       = braking && engineOn && occupied;
-            uint16_t headOffC  = lerp565(shadeC, rgb565(20, 26, 36), 0.62f);
-            uint16_t tailOffC  = lerp565(shadeC, rgb565(46, 16, 20), 0.60f);
+            uint16_t headOffC  = lerp565(rgb565(178, 190, 204), rgb565(76, 86, 102), nightBlend * 0.85f);
+            uint16_t headHiC   = lerp565(rgb565(214, 224, 234), rgb565(104, 116, 134), nightBlend * 0.85f);
+            uint16_t tailOffC  = lerp565(rgb565(152, 46, 52),   rgb565(74, 28, 34),  nightBlend * 0.82f);
+            uint16_t tailHiC   = lerp565(rgb565(198, 92, 96),   rgb565(108, 52, 58), nightBlend * 0.82f);
             uint16_t headCol   = headLightsOn ? rgb565(255, 248, 186) : headOffC;
 
             // 1. 3D Shadow seated cleanly at the bottom of the tires (cy + 2.4*cs)!
@@ -4659,13 +4657,15 @@ void NatureScene::drawSingleCar(uint16_t* fb, bool isNight, bool isVisitorCar) {
                 drawLineBlend(fb, W, H, px3(0.0f, roofNear), py3(0.0f, roofNear, -19.8f * cs),
                               px3(0.0f, cabNear), py3(0.0f, cabNear, -12.5f * cs), shadeC, 0.95f, fmaxf(1.2f, 1.6f * cs));
 
-                // Rear taillight on side corner matching 2D exact position & identical circle shape whether ON or OFF!
-                float rlX = px3(-23.5f * cs, lzNear * 0.86f);
-                float rlY = py3(-23.5f * cs, lzNear * 0.86f, -8.5f * cs);
+                // Rear taillight seated flush inside bumper corner (identical circle shape whether ON or OFF!)
+                float rlX = px3(-22.1f * cs, lzNear * 0.86f);
+                float rlY = py3(-22.1f * cs, lzNear * 0.86f, -8.5f * cs);
                 uint16_t rc = brakeOn ? rgb565(255, 36, 36) : (tailLightsOn ? rgb565(238, 44, 44) : tailOffC);
                 fillCircleBlend(fb, W, H, rlX, rlY, 1.9f * cs, rc, 0.98f * absCos);
                 if (tailLightsOn || brakeOn) {
                     fillGlowAdd(fb, W, H, rlX, rlY, (brakeOn ? 4.2f : 3.2f) * cs, 255, 42, 42, (brakeOn ? 0.55f : 0.36f) * absCos);
+                } else {
+                    fillCircleBlend(fb, W, H, rlX - cosT * 0.35f * cs, rlY - 0.55f * cs, 0.72f * cs, tailHiC, 0.45f * absCos);
                 }
             }
 
@@ -4741,14 +4741,15 @@ void NatureScene::drawSingleCar(uint16_t* fb, bool isNight, bool isVisitorCar) {
                     fillPolygonBlend(fb, W, H, plx, ply, 4, plateCol, dA);
                 }
 
-                // BOTH Left & Right Headlight lenses (near-side matches 2D exact headlight position at sinT -> 0!)
+                // BOTH Left & Right Headlight lenses (seated flush inside front bumper, matching 2D position at sinT -> 0!)
                 for (int h = -1; h <= 1; h += 2) {
                     bool isNearHl = ((h < 0 && cosT >= 0.0f) || (h > 0 && cosT < 0.0f));
                     if (!isNearHl && sinT < 0.14f) continue;
-                    float hlX = px3(+halfL - 0.5f * cs, h * 8.2f * cs);
-                    float hlY = py3(+halfL - 0.5f * cs, h * 8.2f * cs, -8.5f * cs);
-                    float hlA = isNearHl ? 0.96f : constrain((sinT - 0.14f) * 2.4f, 0.0f, 0.96f);
-                    fillEllipseRot(fb, W, H, hlX, hlY, (1.3f + 1.1f * sinT) * cs, 1.8f * cs, 0.0f, headCol, hlA);
+                    float hlX = px3(+halfL - 2.1f * cs, h * 8.2f * cs);
+                    float hlY = py3(+halfL - 2.1f * cs, h * 8.2f * cs, -8.5f * cs);
+                    float hlA = isNearHl ? 0.98f : constrain((sinT - 0.14f) * 2.4f, 0.0f, 0.98f);
+                    float hlRx = (2.15f + 0.35f * sinT) * cs;
+                    fillEllipseRot(fb, W, H, hlX, hlY, hlRx, 2.15f * cs, 0.0f, headCol, hlA);
                     if (headLightsOn) {
                         float str = (isNight ? 1.0f : (0.45f + 0.55f * nightBlend)) * hlA;
                         fillGlowAdd(fb, W, H, hlX, hlY, 4.6f * cs, 255, 250, 214, 0.52f * str);
@@ -4758,6 +4759,8 @@ void NatureScene::drawSingleCar(uint16_t* fb, bool isNight, bool isVisitorCar) {
                             float by = hlY + sinT * d * 0.40f + (float)b * 2.0f * cs;
                             fillGlowAdd(fb, W, H, bx, by, (6.0f + b * 4.2f) * cs, 255, 244, 192, (0.26f - b * 0.055f) * str);
                         }
+                    } else {
+                        fillEllipseRot(fb, W, H, hlX, hlY - 0.6f * cs, hlRx * 0.55f, 0.75f * cs, 0.0f, headHiC, 0.55f * hlA);
                     }
                 }
             }
@@ -4875,15 +4878,23 @@ void NatureScene::drawSingleCar(uint16_t* fb, bool isNight, bool isVisitorCar) {
         bool headLightsOn = engineOn && occupied && (isNight || nightBlend > 0.22f || rainy);
         bool tailLightsOn = headLightsOn;
         bool brakeOn      = braking && engineOn && occupied;
-        float frontX = cx + dir * 23.5f * cs * sx;
-        float rearX  = cx - dir * 23.5f * cs * sx;
-        // Identical lens shape & position whether ON or OFF — only the color/glow changes!
-        uint16_t headOffCol = lerp565(shadeC, rgb565(20, 26, 36), 0.62f);
-        uint16_t tailOffCol = lerp565(shadeC, rgb565(46, 16, 20), 0.60f);
-        fillCircleBlend(fb, W, H, frontX, y0 - 8.5f * cs, 2.3f * cs,
+        float frontX = cx + dir * 21.9f * cs * sx;
+        float rearX  = cx - dir * 22.1f * cs * sx;
+        // Identical lens shape & flush bumper-seated position whether ON or OFF (convex glass lens, ZERO sunken dent!)
+        uint16_t headOffCol = lerp565(rgb565(178, 190, 204), rgb565(76, 86, 102), nightBlend * 0.85f);
+        uint16_t headHiCol  = lerp565(rgb565(214, 224, 234), rgb565(104, 116, 134), nightBlend * 0.85f);
+        uint16_t tailOffCol = lerp565(rgb565(152, 46, 52),   rgb565(74, 28, 34),  nightBlend * 0.82f);
+        uint16_t tailHiCol  = lerp565(rgb565(198, 92, 96),   rgb565(108, 52, 58), nightBlend * 0.82f);
+        fillCircleBlend(fb, W, H, frontX, y0 - 8.5f * cs, 2.15f * cs,
                         headLightsOn ? rgb565(255, 248, 186) : headOffCol, 0.98f);
+        if (!headLightsOn) {
+            fillEllipseRot(fb, W, H, frontX - dir * 0.25f * cs, y0 - 9.15f * cs, 1.15f * cs, 0.72f * cs, 0.0f, headHiCol, 0.55f);
+        }
         uint16_t rearCol = brakeOn ? rgb565(255, 36, 36) : (tailLightsOn ? rgb565(238, 44, 44) : tailOffCol);
         fillCircleBlend(fb, W, H, rearX, y0 - 8.5f * cs, 1.9f * cs, rearCol, 0.98f);
+        if (!tailLightsOn && !brakeOn) {
+            fillCircleBlend(fb, W, H, rearX - dir * 0.25f * cs, y0 - 9.05f * cs, 0.72f * cs, tailHiCol, 0.45f);
+        }
         if (headLightsOn) {
             // Single seamless per-pixel volumetric additive low-beam cone radiating directly from the headlight lens!
             // (ZERO disconnected round circles, ZERO detached ground ovals, ZERO hard polygon cut-off!)

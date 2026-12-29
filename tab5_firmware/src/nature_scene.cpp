@@ -6045,7 +6045,8 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
                                     r.action == RES_ACT_ROPE_JUMP || r.action == RES_ACT_TAG_PLAY ||
                                     r.action == RES_ACT_BUILD_SNOWMAN || r.action == RES_ACT_RADIO_TAISO ||
                                     r.action == RES_ACT_PUDDLE_SPLASH || r.action == RES_ACT_VALENTINE ||
-                                    r.action == RES_ACT_HANAMI);
+                                    r.action == RES_ACT_HANAMI || r.action == RES_ACT_STONE_SKIP ||
+                                    r.action == RES_ACT_DUCK_PRANK || r.action == RES_ACT_FISHING);
         if (r.action == RES_ACT_PUDDLE_SPLASH) {
             // Bright yellow raincoat + yellow hood + tall bright yellow rain boots ("長靴")!
             o.isCoat = true;

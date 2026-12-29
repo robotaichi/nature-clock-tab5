@@ -1292,8 +1292,8 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
                                        cmd.id == SFX_BEAR_GROWL || cmd.id == SFX_ANIMAL_STARTLE ||
                                        cmd.id == SFX_SHEEP_BAA || cmd.id == SFX_HORSE_NEIGH ||
                                        cmd.id == SFX_CHICKEN_CLUCK || cmd.id == SFX_SQUIRREL_CHIRP);
-            if (isFoxOrTanuki)           g *= 0.22f;
-            else if (isNonHealingAnimal) g *= 0.36f;
+            if (isFoxOrTanuki)           g *= 0.48f;
+            else if (isNonHealingAnimal) g *= 0.56f;
             else if (cmd.id == SFX_WIND_GUST && st.weather != WEATHER_WINDY && st.weather != WEATHER_TYPHOON) g *= 0.20f;
         }
         spawnVoice(cmd.id, g);
