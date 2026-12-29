@@ -6431,7 +6431,7 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
         // Subtle moving rope shadow on meadow ONLY when direct Sun/Moon light is present!
         if (sinP > 0.25f) {
             float sa, dxH, dyH;
-            getCastShadowParams(sa, dxH, dyH);
+            getCastShadowParams(sa, dxH, dyH, (x0 + x1) * 0.5f);
             if (sa > 0.02f) {
                 drawLineBlend(fb, W, H, x0 + 6 * S + dxH * 4 * S, groundY + 1.5f * S, x1 - 6 * S + dxH * 4 * S, groundY + 1.5f * S,
                               rgb565(16, 28, 18), (sinP - 0.25f) * sa, fmaxf(1.0f, 1.5f * S));

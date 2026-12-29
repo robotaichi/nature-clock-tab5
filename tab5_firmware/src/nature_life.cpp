@@ -207,7 +207,6 @@ void NatureScene::drawShallowWaterOverlay(uint16_t* fb, float wx, float wy, floa
 // - Real-world shadow direction & length driven by live Sun (day) & Moon (clear moonlit night) elevation & azimuth!
 // =========================================================================
 void NatureScene::getCastShadowParams(float& outAlpha, float& outDxPerH, float& outDyPerH, float objX) const {
-    (void)objX; // Real Sun & Moon are at astronomical infinity -> ALL shadows across the landscape are strictly PARALLEL!
     float cloudOccl = fmaxf(cloudyBlend * 1.15f, fmaxf(rainSkyBlend * 1.45f, fmaxf(snowSkyBlend * 1.35f, stormSkyBlend * 1.6f)));
     float celVis = (weather == WEATHER_PARTLY_CLOUDY || cloudyBlend > 0.42f)
                        ? 0.0f
@@ -222,19 +221,23 @@ void NatureScene::getCastShadowParams(float& outAlpha, float& outDxPerH, float& 
     getCelestialPosition(currentHourFloat, 0.7f, 0.0f, sunX, sunY, sunUp);
     getCelestialPosition(currentHourFloat, 0.7f, 12.0f, moonX, moonY, moonUp);
     float R = fmaxf(1.0f, (float)min(W, H) * 0.70f);
+    float refObjX = (objX >= 0.0f) ? objX : (W * 0.5f);
 
+    // True visual screen-space ray projection from the visible Sun / Moon (celX, celY) through each object (refObjX):
+    // - Whenever Sun/Moon is to the LEFT of an object (celX < refObjX) -> shadow ALWAYS casts RIGHT (+dx), AWAY from light!
+    // - Whenever Sun/Moon is to the RIGHT of an object (celX > refObjX) -> shadow ALWAYS casts LEFT (-dx), AWAY from light!
+    // - Directly overhead (celX == refObjX) -> compact shadow straight underfoot (dx == 0)!
     if (sunUp) {
         float eclipseDark = 0.0f;
         if (eclipse.active && !eclipse.isLunar) {
             float dTot = fabsf(eclipse.progress - 0.50f);
             eclipseDark = constrain(1.0f - dTot / 0.16f, 0.0f, 1.0f);
         }
-        // True astronomical parallel ray: East/Left Sun (sunX < W/2) -> +dx (shadows cast RIGHT);
-        // High Noon (sunX == W/2) -> dx == 0 (compact shadow directly underfoot); West/Right Sun -> -dx (shadows cast LEFT)!
         float elev = constrain((H * 0.80f - sunY) / R, 0.12f, 1.0f);
-        float azim = (W * 0.5f - sunX) / R; // -1..+1
-        outDxPerH = constrain(azim / (0.42f + elev * 0.92f), -1.55f, 1.55f);
-        outDyPerH = 0.07f + 0.15f * (1.0f - elev);
+        float relX = refObjX - sunX;
+        float relY = fmaxf(H * 0.16f, H * 0.74f - sunY);
+        outDxPerH = constrain((relX / relY) * 0.62f, -1.55f, 1.55f);
+        outDyPerH = 0.08f + 0.14f * (1.0f - elev);
         outAlpha  = 0.36f * celVis * (0.42f + 0.58f * sqrtf(elev)) * (1.0f - eclipseDark * 0.92f);
         return;
     }
@@ -242,9 +245,10 @@ void NatureScene::getCastShadowParams(float& outAlpha, float& outDxPerH, float& 
     float moonIllum = (eclipse.active && eclipse.isLunar) ? 0.12f : (0.5f * (1.0f - cosf(moonPhase * 6.2831853f)));
     if (moonUp && moonIllum > 0.18f) {
         float elev = constrain((H * 0.80f - moonY) / R, 0.12f, 1.0f);
-        float azim = (W * 0.5f - moonX) / R;
-        outDxPerH = constrain(azim / (0.45f + elev * 0.92f), -1.45f, 1.45f);
-        outDyPerH = 0.07f + 0.13f * (1.0f - elev);
+        float relX = refObjX - moonX;
+        float relY = fmaxf(H * 0.16f, H * 0.74f - moonY);
+        outDxPerH = constrain((relX / relY) * 0.62f, -1.45f, 1.45f);
+        outDyPerH = 0.08f + 0.12f * (1.0f - elev);
         outAlpha  = 0.22f * celVis * moonIllum * (0.42f + 0.58f * sqrtf(elev));
         return;
     }
