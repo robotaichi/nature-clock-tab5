@@ -2226,24 +2226,45 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
             } else if (ce.subPhase == 2) {
                 if (ce.subTimer > 0.22f) ce.doorOpenAmt = fmaxf(0.0f, ce.doorOpenAmt - dt * 2.4f);
                 for (int v = 0; v < ce.visitorCount; ++v) {
-                    float goalX = house.x - (v * 10.0f) * S;
+                    float goalX = house.x - (3.5f + v * 13.5f) * S;
                     if (ce.visitorX[v] < goalX) {
                         ce.visitorX[v] += 26.0f * S * dt;
                         ce.visitorWalk[v] += dt * 7.5f;
                     }
                 }
-                if (ce.visitorX[0] >= house.x - 3.0f * S) {
+                if (ce.visitorX[0] >= house.x - 4.0f * S) {
                     ce.subPhase = 3; ce.subTimer = 0.0f;
                     if (sound) sound->triggerSfx(SFX_DOOR_KNOCK, 0.85f);
                 }
             } else if (ce.subPhase == 3) {
-                house.doorOpen = fminf(1.0f, house.doorOpen + dt * 2.6f);
-                if (ce.subTimer >= 1.1f) {
-                    for (int v = 0; v < 3; ++v) ce.visitorVisible[v] = false;
+                // Knock politely (0..0.60s) -> door opens -> visitors step INSIDE ONE BY ONE through the open doorway!
+                int leadV = -1;
+                for (int v = 0; v < ce.visitorCount; ++v) {
+                    if (ce.visitorVisible[v]) { leadV = v; break; }
+                }
+                if (leadV < 0) {
                     ce.visitorInside = true;
                     house.isLightsOn = true;
                     house.silhouetteTimer = fmaxf(house.silhouetteTimer, 60.0f);
                     ce.mode = 2; ce.subPhase = 0; ce.subTimer = 0.0f;
+                } else {
+                    // Trailing guest(s) finish walking up politely to queue behind the doorway!
+                    for (int v = leadV + 1; v < ce.visitorCount; ++v) {
+                        if (!ce.visitorVisible[v]) continue;
+                        float queueX = house.x - (14.5f + (v - leadV - 1) * 13.0f) * S;
+                        if (ce.visitorX[v] < queueX) {
+                            ce.visitorX[v] += 24.0f * S * dt;
+                            ce.visitorWalk[v] += dt * 7.2f;
+                        }
+                    }
+                    // Only once the front door is visibly open does the front-most guest walk straight inside!
+                    if (ce.subTimer >= 0.65f && house.doorOpen >= 0.80f) {
+                        ce.visitorX[leadV] += 22.0f * S * dt;
+                        ce.visitorWalk[leadV] += dt * 7.2f;
+                        if (ce.visitorX[leadV] >= house.x + 11.0f * S) {
+                            ce.visitorVisible[leadV] = false;
+                        }
+                    }
                 }
             }
         } else if (ce.mode == 2) {
@@ -2256,18 +2277,29 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                 ce.mode = 3; ce.subPhase = 0; ce.subTimer = 0.0f;
             }
         } else if (ce.mode == 3) {
-            // Visitor leaves house -> walks to car -> opens door -> boards -> fastens seatbelt -> starts engine -> 3-point turn -> drives away!
+            // Visitor leaves house ONE BY ONE out of the open doorway -> walks to car -> opens door -> boards -> U-turn -> departs!
             if (ce.subPhase == 0) {
-                house.doorOpen = fminf(1.0f, house.doorOpen + dt * 2.6f);
-                if (ce.subTimer >= 0.6f) {
-                    ce.visitorInside = false;
+                if (house.doorOpen >= 0.80f) {
+                    bool allOut = true;
                     for (int v = 0; v < ce.visitorCount; ++v) {
-                        ce.visitorVisible[v] = true;
-                        ce.visitorX[v] = house.x - v * 12.0f * S;
-                        ce.visitorFacingLeft[v] = true;
-                        ce.visitorIsChild[v] = false;
+                        if (!ce.visitorVisible[v]) {
+                            // Step out from house.x once the person ahead has cleared the doorway by >= 13*S!
+                            bool prevClear = (v == 0) || (ce.visitorVisible[v - 1] && ce.visitorX[v - 1] < house.x - 13.0f * S);
+                            if (prevClear) {
+                                ce.visitorVisible[v] = true;
+                                ce.visitorX[v] = house.x + 4.0f * S;
+                                ce.visitorFacingLeft[v] = true;
+                                ce.visitorIsChild[v] = false;
+                            }
+                            allOut = false;
+                            break;
+                        } else if (ce.visitorX[v] > house.x - 16.0f * S) {
+                            ce.visitorX[v] -= 25.0f * S * dt;
+                            ce.visitorWalk[v] += dt * 7.5f;
+                            if (v == ce.visitorCount - 1) allOut = false;
+                        }
                     }
-                    ce.subPhase = 1; ce.subTimer = 0.0f;
+                    if (allOut) { ce.subPhase = 1; ce.subTimer = 0.0f; }
                 }
             } else if (ce.subPhase == 1) {
                 bool allIn = true;
@@ -2318,16 +2350,27 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
         } else if (ce.mode == 4) {
             // 3-PERSON FAMILY ROAD TRIP: Dad, Mom & Child walk out -> open doors -> Child sits in REAR seat -> fasten seatbelts -> engine start -> 3-point turn -> accelerate away with exhaust!
             if (ce.subPhase == 0) {
-                house.doorOpen = fminf(1.0f, house.doorOpen + dt * 2.6f);
-                if (ce.subTimer >= 0.55f) {
-                    ce.visitorCount = 3; // 0:Dad (front), 1:Mom (front), 2:Child (REAR SEAT!)
+                ce.visitorCount = 3; // 0:Dad (front), 1:Mom (front), 2:Child (REAR SEAT!)
+                if (house.doorOpen >= 0.80f) {
+                    bool allOut = true;
                     for (int v = 0; v < 3; ++v) {
-                        ce.visitorVisible[v] = true;
-                        ce.visitorX[v] = house.x - v * 12.0f * S;
-                        ce.visitorFacingLeft[v] = true;
-                        ce.visitorIsChild[v] = (v == 2);
+                        if (!ce.visitorVisible[v]) {
+                            bool prevClear = (v == 0) || (ce.visitorVisible[v - 1] && ce.visitorX[v - 1] < house.x - 13.0f * S);
+                            if (prevClear) {
+                                ce.visitorVisible[v] = true;
+                                ce.visitorX[v] = house.x + 4.0f * S;
+                                ce.visitorFacingLeft[v] = true;
+                                ce.visitorIsChild[v] = (v == 2);
+                            }
+                            allOut = false;
+                            break;
+                        } else if (ce.visitorX[v] > house.x - 16.0f * S) {
+                            ce.visitorX[v] -= 26.0f * S * dt;
+                            ce.visitorWalk[v] += dt * 7.8f;
+                            if (v == 2) allOut = false;
+                        }
                     }
-                    ce.subPhase = 1; ce.subTimer = 0.0f;
+                    if (allOut) { ce.subPhase = 1; ce.subTimer = 0.0f; }
                 }
             } else if (ce.subPhase == 1) {
                 bool allBoarded = true;
@@ -2422,21 +2465,35 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                 }
             } else if (ce.subPhase == 2) {
                 if (ce.subTimer > 0.22f) ce.doorOpenAmt = fmaxf(0.0f, ce.doorOpenAmt - dt * 2.4f);
-                bool allHome = true;
+                // Family walks home and enters the open front doorway ONE BY ONE (Dad -> Mom -> Child)!
+                int leadV = -1;
                 for (int v = 0; v < 3; ++v) {
-                    if (!ce.visitorVisible[v]) continue;
-                    if (ce.visitorX[v] < house.x - 2.0f * S) {
-                        ce.visitorX[v] += 28.0f * S * dt;
-                        ce.visitorWalk[v] += dt * 7.8f;
-                        allHome = false;
-                    } else {
-                        ce.visitorVisible[v] = false;
-                    }
+                    if (ce.visitorVisible[v]) { leadV = v; break; }
                 }
-                if (allHome) {
+                if (leadV < 0) {
                     house.isLightsOn = true;
                     for (int m = 0; m < 3; ++m) house.indoor[m].travelTimer = frand(2.0f, 3.6f);
                     ce.mode = 0; ce.subPhase = 0; ce.subTimer = 0.0f;
+                } else {
+                    for (int v = leadV + 1; v < 3; ++v) {
+                        if (!ce.visitorVisible[v]) continue;
+                        float queueX = house.x - (14.0f + (v - leadV - 1) * 12.5f) * S;
+                        if (ce.visitorX[v] < queueX) {
+                            ce.visitorX[v] += 26.0f * S * dt;
+                            ce.visitorWalk[v] += dt * 7.6f;
+                        }
+                    }
+                    // Lead family member walks to doorstep; waits only if door hasn't opened yet, then walks straight inside!
+                    if (ce.visitorX[leadV] < house.x - 3.5f * S) {
+                        ce.visitorX[leadV] += 28.0f * S * dt;
+                        ce.visitorWalk[leadV] += dt * 7.8f;
+                    } else if (house.doorOpen >= 0.80f) {
+                        ce.visitorX[leadV] += 23.0f * S * dt;
+                        ce.visitorWalk[leadV] += dt * 7.5f;
+                        if (ce.visitorX[leadV] >= house.x + 11.0f * S) {
+                            ce.visitorVisible[leadV] = false;
+                        }
+                    }
                 }
             }
         }
@@ -4960,13 +5017,21 @@ void NatureScene::drawSingleCarVisitor(uint16_t* fb, int v) {
     float vx = ce.visitorX[v];
     float vy = calcCarOccupantGroundY(ce, W, house.x, house.y, S, vx);
 
+    // Smooth physical doorway entry/exit: as person steps past house.x into the open doorway (vx: house.x .. house.x+11*S),
+    // keep them tucked cleanly INSIDE the open doorway frame and gently shade them into the dim hallway (ZERO ghostly lawn vanish!)
+    float inDoorProg = constrain((vx - house.x) / (11.0f * S), 0.0f, 1.0f);
+    if (inDoorProg >= 0.99f) return;
+    float drawX = (vx > house.x) ? (house.x + (vx - house.x) * 0.18f) : vx;
+    float drawY = vy - inDoorProg * 1.8f * S;
+    float doorAlpha = 1.0f - inDoorProg * inDoorProg; // Smoothly disappears into interior shadow inside doorway!
+
     bool isKid = ce.visitorIsChild[v];
-    float vs = (isKid ? 1.22f : 1.62f) * S;
+    float vs = (isKid ? 1.22f : 1.62f) * S * (1.0f - inDoorProg * 0.10f);
     float dir = ce.visitorFacingLeft[v] ? -1.0f : 1.0f;
-    bool knocking = (ce.mode == 1 && ce.subPhase == 3 && v == 0);
-    bool walking = !knocking && ((ce.mode == 1 && ce.subPhase == 2) ||
-                                 (ce.mode == 3 && ce.subPhase == 1) ||
-                                 (ce.mode == 4 && ce.subPhase == 1) ||
+    bool knocking = (ce.mode == 1 && ce.subPhase == 3 && v == 0 && ce.subTimer < 0.62f);
+    bool walking = !knocking && ((ce.mode == 1 && (ce.subPhase == 2 || (ce.subPhase == 3 && house.doorOpen >= 0.80f))) ||
+                                 (ce.mode == 3 && (ce.subPhase == 0 || ce.subPhase == 1)) ||
+                                 (ce.mode == 4 && (ce.subPhase == 0 || ce.subPhase == 1)) ||
                                  (ce.mode == 6 && ce.subPhase == 2));
     float walkPhase = ce.visitorWalk[v];
     float st = walking ? (sinf(walkPhase) * 3.0f * vs) : 0.0f;
@@ -4982,44 +5047,56 @@ void NatureScene::drawSingleCarVisitor(uint16_t* fb, int v) {
     uint16_t pantC = lerp565(rgb565(46, 52, 66), rgb565(22, 26, 36), nightBlend * 0.55f);
     uint16_t shoeC = rgb565(34, 30, 32);
     uint16_t hairC = (!isKid && v == 1) ? rgb565(92, 54, 36) : rgb565(48, 36, 30);
+    if (inDoorProg > 0.02f) {
+        // Gently blend into warm dim hallway interior as they step inside!
+        uint16_t hallC = house.isLightsOn ? rgb565(112, 86, 48) : rgb565(20, 22, 28);
+        float dMix = inDoorProg * 0.68f;
+        coatC = lerp565(coatC, hallC, dMix);
+        backArmC = lerp565(backArmC, hallC, dMix);
+        skinC = lerp565(skinC, hallC, dMix);
+        pantC = lerp565(pantC, hallC, dMix);
+        hairC = lerp565(hairC, hallC, dMix);
+    }
     float armW = fmaxf(1.4f, 1.85f * vs);
     float handR = fmaxf(0.95f, 1.15f * vs);
-    float shY = vy - 14.8f * vs - bob;
+    float shY = drawY - 14.8f * vs - bob;
 
-    drawGroundCastShadow(fb, vx, vy, 3.8f * vs, 1.1f * vs, 20.0f * vs, 0.85f);
+    if (inDoorProg < 0.35f) {
+        drawGroundCastShadow(fb, drawX, drawY, 3.8f * vs, 1.1f * vs, 20.0f * vs, 0.85f * (1.0f - inDoorProg * 2.5f));
+    }
 
     // 1. Back arm & hand (swings smoothly behind torso!)
-    float bHandX = vx + dir * 0.6f * vs + armSwing;
-    float bHandY = vy - 8.6f * vs - bob - fabsf(armSwing) * 0.20f;
-    drawLineBlend(fb, W, H, vx + dir * 0.8f * vs, shY, bHandX, bHandY, backArmC, 1.0f, armW);
-    fillCircleBlend(fb, W, H, bHandX, bHandY, handR, skinC, 0.96f);
+    float bHandX = drawX + dir * 0.6f * vs + armSwing;
+    float bHandY = drawY - 8.6f * vs - bob - fabsf(armSwing) * 0.20f;
+    drawLineBlend(fb, W, H, drawX + dir * 0.8f * vs, shY, bHandX, bHandY, backArmC, doorAlpha, armW);
+    fillCircleBlend(fb, W, H, bHandX, bHandY, handR, skinC, 0.96f * doorAlpha);
 
     // 2. Legs & shoes
-    float lFootX = vx - 1.0f * vs - st;
-    float rFootX = vx + 1.0f * vs + st;
-    drawLineBlend(fb, W, H, vx - 1.0f * vs, vy - 8.0f * vs - bob, lFootX, vy, pantC, 1.0f, fmaxf(1.5f, 2.0f * vs));
-    drawLineBlend(fb, W, H, vx + 1.0f * vs, vy - 8.0f * vs - bob, rFootX, vy, pantC, 1.0f, fmaxf(1.5f, 2.0f * vs));
-    fillCircleBlend(fb, W, H, lFootX + dir * 0.4f * vs, vy - 0.3f * vs, fmaxf(0.9f, 1.15f * vs), shoeC, 0.98f);
-    fillCircleBlend(fb, W, H, rFootX + dir * 0.4f * vs, vy - 0.3f * vs, fmaxf(0.9f, 1.15f * vs), shoeC, 0.98f);
+    float lFootX = drawX - 1.0f * vs - st;
+    float rFootX = drawX + 1.0f * vs + st;
+    drawLineBlend(fb, W, H, drawX - 1.0f * vs, drawY - 8.0f * vs - bob, lFootX, drawY, pantC, doorAlpha, fmaxf(1.5f, 2.0f * vs));
+    drawLineBlend(fb, W, H, drawX + 1.0f * vs, drawY - 8.0f * vs - bob, rFootX, drawY, pantC, doorAlpha, fmaxf(1.5f, 2.0f * vs));
+    fillCircleBlend(fb, W, H, lFootX + dir * 0.4f * vs, drawY - 0.3f * vs, fmaxf(0.9f, 1.15f * vs), shoeC, 0.98f * doorAlpha);
+    fillCircleBlend(fb, W, H, rFootX + dir * 0.4f * vs, drawY - 0.3f * vs, fmaxf(0.9f, 1.15f * vs), shoeC, 0.98f * doorAlpha);
 
     // 3. Torso coat & Head + Hair + Eye
-    fillRectBlend(fb, W, H, (int)(vx - 2.8f * vs), (int)(vy - 16.0f * vs - bob), max(4, (int)(5.6f * vs)), max(6, (int)(8.5f * vs)), coatC, 255);
-    fillCircleBlend(fb, W, H, vx, vy - 19.5f * vs - bob, 3.0f * vs, skinC, 1.0f);
-    fillUpperSemiCircle(fb, W, H, vx, vy - 20.5f * vs - bob, 3.2f * vs, hairC, 1.0f);
-    fillCircleBlend(fb, W, H, vx + dir * 1.4f * vs, vy - 19.3f * vs - bob, fmaxf(0.55f, 0.52f * vs), rgb565(32, 26, 24), 0.95f);
+    fillRectBlend(fb, W, H, (int)(drawX - 2.8f * vs), (int)(drawY - 16.0f * vs - bob), max(4, (int)(5.6f * vs)), max(6, (int)(8.5f * vs)), coatC, (uint8_t)(255.0f * doorAlpha));
+    fillCircleBlend(fb, W, H, drawX, drawY - 19.5f * vs - bob, 3.0f * vs, skinC, doorAlpha);
+    fillUpperSemiCircle(fb, W, H, drawX, drawY - 20.5f * vs - bob, 3.2f * vs, hairC, doorAlpha);
+    fillCircleBlend(fb, W, H, drawX + dir * 1.4f * vs, drawY - 19.3f * vs - bob, fmaxf(0.55f, 0.52f * vs), rgb565(32, 26, 24), 0.95f * doorAlpha);
 
     // 4. Front arm & hand (swings naturally while walking, OR raises politely to knock at the front door!)
     float fHandX, fHandY;
     if (knocking) {
         float knock = sinf(ce.subTimer * 18.0f) * 1.1f * vs;
-        fHandX = vx + dir * (4.2f * vs + knock);
-        fHandY = vy - 14.5f * vs - bob;
+        fHandX = drawX + dir * (4.2f * vs + knock);
+        fHandY = drawY - 14.5f * vs - bob;
     } else {
-        fHandX = vx - dir * 0.6f * vs - armSwing;
-        fHandY = vy - 8.5f * vs - bob - fabsf(armSwing) * 0.20f;
+        fHandX = drawX - dir * 0.6f * vs - armSwing;
+        fHandY = drawY - 8.5f * vs - bob - fabsf(armSwing) * 0.20f;
     }
-    drawLineBlend(fb, W, H, vx - dir * 0.9f * vs, shY, fHandX, fHandY, coatC, 1.0f, armW);
-    fillCircleBlend(fb, W, H, fHandX, fHandY, handR, skinC, 1.0f);
+    drawLineBlend(fb, W, H, drawX - dir * 0.9f * vs, shY, fHandX, fHandY, coatC, doorAlpha, armW);
+    fillCircleBlend(fb, W, H, fHandX, fHandY, handR, skinC, doorAlpha);
 }
 
 void NatureScene::drawCarAndVisitors(uint16_t* fb, bool isNight) {

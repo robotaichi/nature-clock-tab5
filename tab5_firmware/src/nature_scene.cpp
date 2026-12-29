@@ -2432,11 +2432,20 @@ void NatureScene::updateHouse(float dt, bool isNight) {
     if (petCat.state == 9 && house.doorOpen > 0.35f) {
         wantDoorOpen = true;
     }
-    // Car visitors / family stepping through front door
-    if ((carEvent.mode == 1 && carEvent.subPhase == 3) ||
+    // Car visitors / family stepping through front door (stays open until the LAST person has stepped inside/outside!)
+    bool anyCarWalkerAtDoor = false;
+    if (carEvent.mode == 6 && carEvent.subPhase == 2) {
+        for (int v = 0; v < 3; ++v) {
+            if (carEvent.visitorVisible[v] && carEvent.visitorX[v] > house.x - 24.0f * S) {
+                anyCarWalkerAtDoor = true;
+                break;
+            }
+        }
+    }
+    if ((carEvent.mode == 1 && carEvent.subPhase == 3 && carEvent.subTimer >= 0.60f) ||
         (carEvent.mode == 3 && carEvent.subPhase == 0) ||
         (carEvent.mode == 4 && carEvent.subPhase == 0) ||
-        (carEvent.mode == 6 && carEvent.subPhase == 2 && carEvent.visitorVisible[0] && carEvent.visitorX[0] > house.x - 18.0f * S)) {
+        anyCarWalkerAtDoor) {
         wantDoorOpen = true;
     }
     if (wantDoorOpen && !house.prevDoorWantOpen) {
