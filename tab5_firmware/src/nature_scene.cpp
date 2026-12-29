@@ -5821,66 +5821,143 @@ void NatureScene::drawTree(uint16_t* fb) {
     float gustWave = (fastSin(windOffset * 1.15f) + 0.45f * fastSin(windOffset * 2.7f) - 0.35f) * currentWindSpeed * 7.8f * S;
     float rustleAmp = currentWindSpeed * 1.1f * S;
 
-    // 0. TRUE RAY-CAST TREE SILHOUETTE SHADOW:
-    // Projects EVERY pixel span of the actual tree (trunk + boughs + swaying canopy) onto the ground plane
-    // starting PIXEL-EXACTLY at the very bottom tip/base of the trunk (h=0 -> y=treeTrunkBotY, x=[trX0..trX1])!
-    // Single-pass scanline union -> ZERO double-alpha seam, ZERO detached oval, ZERO misalignment!
-    {
-        float sa, dxH, dyH;
-        getCastShadowParams(sa, dxH, dyH, treeTrunkX);
-        if (sa > 0.015f && !treeSpans.empty()) {
-            uint16_t shCol = lerp565(rgb565(12, 22, 16), rgb565(6, 12, 22), nightBlend * 0.72f);
-            uint8_t a32 = (uint8_t)constrain((int)(constrain(sa * 0.72f, 0.0f, 0.30f) * 32.0f + 0.5f), 0, 12);
-            if (a32 > 0) {
-                static constexpr int MAX_SH_ROWS = 64;
-                int16_t rowMinX[MAX_SH_ROWS];
-                int16_t rowMaxX[MAX_SH_ROWS];
-                for (int r = 0; r < MAX_SH_ROWS; ++r) { rowMinX[r] = 32000; rowMaxX[r] = -32000; }
+    float sa = 0.0f, dxH = 0.0f, dyH = 0.0f;
+    getCastShadowParams(sa, dxH, dyH, treeTrunkX);
 
-                int baseRowY = (int)roundf(treeTrunkBotY);
-                // Foreshortened ground-plane projection scale: h=0 at trunk bottom -> row 0 (exact weld!);
-                // higher boughs project smoothly along (dxH, dyProj) across the meadow!
-                float dxProj = dxH * 0.68f;
-                float dyProj = fmaxf(0.14f, dyH * 0.90f);
-                int maxUsedRow = -1;
+    // 0. PHOTOREALISTIC RAY-CAST TREE SHADOW (Soft Distance-Widening Penumbra + Root Contact AO + Dancing Komorebi "木漏れ日"!):
+    // Welded PIXEL-EXACTLY to the bottom of the trunk (h=0 -> y=treeTrunkBotY, x=[trX0..trX1])!
+    if (sa > 0.015f && !treeSpans.empty()) {
+        // Physically tinted shadow color: cool blue-green sky-bounce in daytime, deep violet-plum at golden hour, cool indigo at night!
+        float golden = 0.0f;
+        if (currentHourFloat >= 5.0f && currentHourFloat <= 7.4f)      golden = 1.0f - fabsf(currentHourFloat - 6.1f) / 1.3f;
+        else if (currentHourFloat >= 16.4f && currentHourFloat <= 18.7f) golden = 1.0f - fabsf(currentHourFloat - 17.6f) / 1.2f;
+        golden = constrain(golden, 0.0f, 1.0f);
+        uint16_t daySh = lerp565(rgb565(12, 30, 26), rgb565(28, 18, 34), golden * 0.65f);
+        uint16_t shCol = lerp565(daySh, rgb565(6, 12, 24), nightBlend * 0.78f);
+        float baseAlpha = constrain(sa * 0.86f, 0.0f, 0.36f);
 
-                for (const auto& sp : treeSpans) {
-                    float h = treeTrunkBotY - (float)sp.y;
-                    if (h < -0.5f) continue;
-                    if (h < 0.0f) h = 0.0f;
-                    int swayX = 0;
-                    if (!sp.isTrunk) {
-                        float hFrac = constrain((float)(treeBaseY - sp.y) * invTreeH, 0.0f, 1.0f);
-                        swayX = (int)roundf(gustWave * hFrac * hFrac);
-                    }
-                    int sx0 = (int)roundf((float)(sp.x0 + swayX) + dxProj * h);
-                    int sx1 = (int)roundf((float)(sp.x1 + swayX) + dxProj * h);
-                    int r0 = (int)floorf(dyProj * h);
-                    int r1 = (int)ceilf(dyProj * (h + 1.0f));
-                    if (r0 < 0) r0 = 0;
-                    if (r1 >= MAX_SH_ROWS) r1 = MAX_SH_ROWS - 1;
-                    for (int r = r0; r <= r1; ++r) {
-                        if (sx0 < rowMinX[r]) rowMinX[r] = (int16_t)sx0;
-                        if (sx1 > rowMaxX[r]) rowMaxX[r] = (int16_t)sx1;
-                        if (r > maxUsedRow) maxUsedRow = r;
-                    }
+        static constexpr int MAX_SH_ROWS = 72;
+        int16_t rawMinX[MAX_SH_ROWS];
+        int16_t rawMaxX[MAX_SH_ROWS];
+        for (int r = 0; r < MAX_SH_ROWS; ++r) { rawMinX[r] = 32000; rawMaxX[r] = -32000; }
+
+        int baseRowY = (int)roundf(treeTrunkBotY);
+        float dxProj = dxH * 0.72f;
+        float dyProj = fmaxf(0.16f, dyH * 1.05f);
+        int maxUsedRow = -1;
+
+        for (const auto& sp : treeSpans) {
+            float h = treeTrunkBotY - (float)sp.y;
+            if (h < -0.5f) continue;
+            if (h < 0.0f) h = 0.0f;
+            int swayX = 0;
+            if (!sp.isTrunk) {
+                float hFrac = constrain((float)(treeBaseY - sp.y) * invTreeH, 0.0f, 1.0f);
+                swayX = (int)roundf(gustWave * hFrac * hFrac);
+            }
+            int sx0 = (int)roundf((float)(sp.x0 + swayX) + dxProj * h);
+            int sx1 = (int)roundf((float)(sp.x1 + swayX) + dxProj * h);
+            int r0 = (int)floorf(dyProj * h);
+            int r1 = (int)ceilf(dyProj * (h + 1.0f));
+            if (r0 < 0) r0 = 0;
+            if (r1 >= MAX_SH_ROWS) r1 = MAX_SH_ROWS - 1;
+            for (int r = r0; r <= r1; ++r) {
+                if (sx0 < rawMinX[r]) rawMinX[r] = (int16_t)sx0;
+                if (sx1 > rawMaxX[r]) rawMaxX[r] = (int16_t)sx1;
+                if (r > maxUsedRow) maxUsedRow = r;
+            }
+        }
+
+        if (maxUsedRow >= 1) {
+            // Smooth outer silhouette contour across rows (keeping r=0..1 welded pixel-exact to the trunk roots!)
+            float smMinX[MAX_SH_ROWS], smMaxX[MAX_SH_ROWS];
+            for (int r = 0; r <= maxUsedRow; ++r) {
+                if (r <= 1 || r == maxUsedRow || rawMinX[r - 1] > rawMaxX[r - 1] || rawMinX[r + 1] > rawMaxX[r + 1]) {
+                    smMinX[r] = (float)rawMinX[r];
+                    smMaxX[r] = (float)rawMaxX[r];
+                } else {
+                    smMinX[r] = 0.25f * rawMinX[r - 1] + 0.50f * rawMinX[r] + 0.25f * rawMinX[r + 1];
+                    smMaxX[r] = 0.25f * rawMaxX[r - 1] + 0.50f * rawMaxX[r] + 0.25f * rawMaxX[r + 1];
                 }
-                for (int r = 0; r <= maxUsedRow; ++r) {
-                    int py = baseRowY + r;
-                    if (py < 0 || py >= H) continue;
-                    if (rowMinX[r] > rowMaxX[r]) continue;
-                    int x0 = max(0, (int)rowMinX[r]);
-                    int x1 = min(W - 1, (int)rowMaxX[r]);
-                    if (x0 > x1) continue;
-                    uint16_t* row = fb + py * W;
-                    for (int xx = x0; xx <= x1; ++xx) {
-                        row[xx] = blend565_32(row[xx], shCol, a32);
+            }
+
+            float invMaxR = 1.0f / (float)max(1, maxUsedRow);
+            float komoPhase = windOffset * 1.15f;
+            float invS = (S > 0.01f) ? (1.0f / S) : 1.0f;
+
+            // Soft feathered tip extension (3 extra penumbra rows beyond far crown edge!)
+            int drawRows = min(MAX_SH_ROWS - 1, maxUsedRow + 3);
+            for (int r = 0; r <= drawRows; ++r) {
+                int py = baseRowY + r;
+                if (py < 0 || py >= H) continue;
+                int srcR = min(r, maxUsedRow);
+                if (rawMinX[srcR] > rawMaxX[srcR]) continue;
+
+                float rFrac = constrain((float)r * invMaxR, 0.0f, 1.0f);
+                // Natural optical penumbra: crisp near trunk base (~1.8px), softly diffusing wider out at the crown (~10px)!
+                float penumbra = (1.8f + rFrac * 8.8f) * S;
+                float edgePad  = penumbra * 0.65f;
+                float leftEdge  = smMinX[srcR] - edgePad;
+                float rightEdge = smMaxX[srcR] + edgePad;
+                float spanW = rightEdge - leftEdge;
+                if (spanW < 1.0f) continue;
+
+                // Soft vertical feather at far crown tip + gentle distance attenuation + subtle root contact AO!
+                float tipFade = 1.0f;
+                if (r > maxUsedRow) {
+                    tipFade = 1.0f - (float)(r - maxUsedRow) / 3.5f;
+                    tipFade = tipFade * tipFade;
+                } else if (rFrac > 0.78f) {
+                    float u = (1.0f - rFrac) / 0.22f;
+                    tipFade = 0.45f + 0.55f * (u * u * (3.0f - 2.0f * u));
+                }
+                float distFade = (r <= 3) ? (1.16f - (float)r * 0.04f) : (1.02f - 0.34f * rFrac);
+                float rowAlpha = baseAlpha * distFade * tipFade;
+                if (rowAlpha <= 0.008f) continue;
+
+                int x0 = max(0, (int)floorf(leftEdge));
+                int x1 = min(W - 1, (int)ceilf(rightEdge));
+                if (x0 > x1) continue;
+
+                float invPen = 1.0f / fmaxf(1.2f, penumbra);
+                bool inCanopy = (rFrac > 0.24f && spanW > 22.0f * S);
+                float ky = (float)r * 0.26f * invS;
+                uint16_t* row = fb + py * W;
+
+                for (int xx = x0; xx <= x1; ++xx) {
+                    float fx = (float)xx + 0.5f;
+                    float dEdge = fminf(fx - leftEdge, rightEdge - fx);
+                    if (dEdge <= 0.0f) continue;
+                    float edgeF = (dEdge >= penumbra) ? 1.0f : (dEdge * invPen);
+                    if (edgeF < 1.0f) edgeF = edgeF * edgeF * (3.0f - 2.0f * edgeF); // Silky cubic penumbra rolloff!
+
+                    // Subtle dancing dappled sunlight ("木漏れ日") filtering organically through swaying outer foliage!
+                    float komo = 1.0f;
+                    if (inCanopy && edgeF > 0.15f) {
+                        float kx = (fx - smMinX[srcR]) * 0.14f * invS;
+                        float dapple = fastSin(kx * 1.45f + ky * 1.15f - komoPhase) * fastSin(kx * 0.95f - ky * 1.65f + komoPhase * 0.7f);
+                        // Stronger leaf-dapple toward outer canopy fringe, denser solid shade in crown core!
+                        float fringe = 1.0f - 0.55f * edgeF * (1.0f - rFrac * 0.5f);
+                        komo = constrain(0.86f + dapple * 0.24f * fringe, 0.58f, 1.06f);
                     }
+
+                    uint8_t a32 = (uint8_t)constrain((int)(rowAlpha * edgeF * komo * 32.0f + 0.5f), 0, 14);
+                    if (a32 > 0) row[xx] = blend565_32(row[xx], shCol, a32);
                 }
             }
         }
+    } else {
+        // Cloudy/overcast/rain: zero directional cast shadow, ONLY a super-soft diffuse root contact grounding shadow!
+        uint16_t aoCol = lerp565(rgb565(16, 30, 22), rgb565(6, 12, 20), nightBlend * 0.75f);
+        fillEllipseRot(fb, W, H, treeTrunkX, treeTrunkBotY + 1.0f * S, treeTrunkHalfW * 1.55f, 2.4f * S, 0.0f, aoCol, 0.11f);
     }
-    uint16_t trunkCol = lerp565(rgb565(93, 64, 55), rgb565(18, 18, 18), nightBlend);
+
+    // Directional Sun/Moon 3D self-shading on the tree trunk & foliage (sunlit side vs shadow side!)
+    float lightDir = (sa > 0.02f) ? -constrain(dxH * 1.10f, -1.0f, 1.0f) : 0.0f; // -1:lit from left, +1:lit from right
+    float lightStr = (sa > 0.02f) ? constrain(sa * 2.6f, 0.0f, 1.0f) : 0.0f;
+    uint16_t trunkCol   = lerp565(rgb565(93, 64, 55), rgb565(18, 18, 18), nightBlend);
+    uint16_t trunkLit   = lerp565(trunkCol, lerp565(rgb565(156, 114, 86), rgb565(52, 60, 74), nightBlend), 0.36f * lightStr);
+    uint16_t trunkShade = lerp565(trunkCol, rgb565(16, 12, 16), 0.42f * (0.35f + 0.65f * lightStr));
 
     // 3-tone seasonal foliage palette (base, mid, highlight/crown)
     uint16_t leafDay[3], leafNight[3];
@@ -5910,9 +5987,11 @@ void NatureScene::drawTree(uint16_t* fb) {
         lerp565(leafDay[2], leafNight[2], nightBlend)
     };
 
-    // Per-bough physical snow load colors & elastic weight droop!
+    // Per-bough physical snow load colors + directional sun-side highlight / shadow-side depth!
     uint16_t snowTopCol = lerp565(rgb565(248, 252, 255), rgb565(170, 192, 218), nightBlend * 0.74f);
     uint16_t snowLipCol = lerp565(rgb565(192, 210, 230), rgb565( 96, 118, 150), nightBlend * 0.76f);
+    uint16_t sunRimTint = lerp565(rgb565(255, 242, 196), rgb565(156, 184, 224), nightBlend);
+    uint16_t shdTint    = lerp565(rgb565(16, 36, 28), rgb565(6, 12, 22), nightBlend);
 
     uint16_t snowBoughCol[4][3][3]; // [boughIdx][shade][snowZone]
     int boughSagY[4];
@@ -5920,24 +5999,47 @@ void NatureScene::drawTree(uint16_t* fb) {
         float bSnow = constrain(fmaxf((snowLevel - 0.14f) * 0.65f, snowZones[b].load * 1.15f), 0.0f, 0.96f);
         if (snowLevel < 0.14f) bSnow = 0.0f;
         boughSagY[b] = (int)roundf(snowZones[b].sag);
+        // Subtle 3D directional lighting on left (b=1) vs right (b=2) & lower underside (b=3) boughs!
+        float dirBias = (b == 1) ? (-lightDir) : ((b == 2) ? lightDir : ((b == 3) ? -0.35f : 0.25f));
         for (int sh = 0; sh < 3; ++sh) {
-            snowBoughCol[b][sh][0] = leafCol[sh];
-            snowBoughCol[b][sh][1] = (bSnow > 0.02f) ? lerp565(leafCol[sh], snowLipCol, bSnow * 0.72f) : leafCol[sh];
-            snowBoughCol[b][sh][2] = (bSnow > 0.02f) ? lerp565(leafCol[sh], snowTopCol, bSnow * 0.96f) : leafCol[sh];
+            uint16_t lc = leafCol[sh];
+            if (lightStr > 0.05f) {
+                if (dirBias > 0.05f)      lc = lerp565(lc, sunRimTint, dirBias * 0.14f * lightStr);
+                else if (dirBias < -0.05f) lc = lerp565(lc, shdTint, (-dirBias) * 0.22f * lightStr);
+            }
+            snowBoughCol[b][sh][0] = lc;
+            snowBoughCol[b][sh][1] = (bSnow > 0.02f) ? lerp565(lc, snowLipCol, bSnow * 0.72f) : lc;
+            snowBoughCol[b][sh][2] = (bSnow > 0.02f) ? lerp565(lc, snowTopCol, bSnow * 0.96f) : lc;
         }
     }
 
-    // Draw tree trunk & dynamic wind-swaying boughs (using shared gustWave & rustleAmp above!)
+    // Draw 3D cylindrical shaded tree trunk & dynamic wind-swaying boughs!
+    float invTrunkW = 1.0f / fmaxf(2.0f, treeTrunkHalfW * 2.0f);
     for (const auto& sp : treeSpans) {
-        uint16_t c = sp.isTrunk ? trunkCol : snowBoughCol[sp.boughIdx & 3][sp.shade][sp.snowZone];
-        int shiftX = 0;
-        int drawY = sp.y;
-        if (!sp.isTrunk) {
-            float hFrac = constrain((float)(treeBaseY - sp.y) * invTreeH, 0.0f, 1.0f);
-            float rustle = fastSin(windOffset * 5.2f + sp.y * 0.25f) * rustleAmp * hFrac;
-            shiftX = (int)roundf(gustWave * hFrac * hFrac + rustle);
-            drawY = constrain((int)sp.y + boughSagY[sp.boughIdx & 3], 0, H - 1);
+        if (sp.isTrunk) {
+            int x0 = max(0, (int)sp.x0);
+            int x1 = min(W - 1, (int)sp.x1);
+            if (x0 > x1) continue;
+            // Upper trunk tucked right under the foliage canopy receives soft canopy shade!
+            float underCanopy = constrain(((treeTrunkBotY - 22.0f * S) - (float)sp.y) / (18.0f * S), 0.0f, 1.0f);
+            uint16_t* row = fb + sp.y * W;
+            for (int xx = x0; xx <= x1; ++xx) {
+                float u = ((float)xx - (treeTrunkX - treeTrunkHalfW)) * invTrunkW; // 0=left .. 1=right
+                // Cylindrical lighting gradient aligned to Sun/Moon side (lightDir < 0 -> left lit; lightDir > 0 -> right lit)
+                float litF = (lightDir >= 0.0f) ? u : (1.0f - u);
+                uint16_t tc = (litF > 0.52f)
+                                  ? lerp565(trunkCol, trunkLit, (litF - 0.52f) * 1.9f)
+                                  : lerp565(trunkShade, trunkCol, litF * 1.92f);
+                if (underCanopy > 0.02f) tc = lerp565(tc, trunkShade, underCanopy * 0.42f);
+                row[xx] = tc;
+            }
+            continue;
         }
+        uint16_t c = snowBoughCol[sp.boughIdx & 3][sp.shade][sp.snowZone];
+        float hFrac = constrain((float)(treeBaseY - sp.y) * invTreeH, 0.0f, 1.0f);
+        float rustle = fastSin(windOffset * 5.2f + sp.y * 0.25f) * rustleAmp * hFrac;
+        int shiftX = (int)roundf(gustWave * hFrac * hFrac + rustle);
+        int drawY = constrain((int)sp.y + boughSagY[sp.boughIdx & 3], 0, H - 1);
         int x0 = max(0, (int)sp.x0 + shiftX);
         int x1 = min(W - 1, (int)sp.x1 + shiftX);
         if (x0 > x1) continue;
