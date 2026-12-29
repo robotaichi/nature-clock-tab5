@@ -207,6 +207,7 @@ void NatureScene::drawShallowWaterOverlay(uint16_t* fb, float wx, float wy, floa
 // - Real-world shadow direction & length driven by live Sun (day) & Moon (clear moonlit night) elevation & azimuth!
 // =========================================================================
 void NatureScene::getCastShadowParams(float& outAlpha, float& outDxPerH, float& outDyPerH, float objX) const {
+    (void)objX; // Real Sun & Moon are at astronomical infinity -> ALL shadows across the landscape are strictly PARALLEL!
     float cloudOccl = fmaxf(cloudyBlend * 1.15f, fmaxf(rainSkyBlend * 1.45f, fmaxf(snowSkyBlend * 1.35f, stormSkyBlend * 1.6f)));
     float celVis = (weather == WEATHER_PARTLY_CLOUDY || cloudyBlend > 0.42f)
                        ? 0.0f
@@ -221,7 +222,6 @@ void NatureScene::getCastShadowParams(float& outAlpha, float& outDxPerH, float& 
     getCelestialPosition(currentHourFloat, 0.7f, 0.0f, sunX, sunY, sunUp);
     getCelestialPosition(currentHourFloat, 0.7f, 12.0f, moonX, moonY, moonUp);
     float R = fmaxf(1.0f, (float)min(W, H) * 0.70f);
-    float refX = (objX >= 0.0f) ? objX : (W * 0.5f);
 
     if (sunUp) {
         float eclipseDark = 0.0f;
@@ -229,11 +229,12 @@ void NatureScene::getCastShadowParams(float& outAlpha, float& outDxPerH, float& 
             float dTot = fabsf(eclipse.progress - 0.50f);
             eclipseDark = constrain(1.0f - dTot / 0.16f, 0.0f, 1.0f);
         }
+        // True astronomical parallel ray: East/Left Sun (sunX < W/2) -> +dx (shadows cast RIGHT);
+        // High Noon (sunX == W/2) -> dx == 0 (compact shadow directly underfoot); West/Right Sun -> -dx (shadows cast LEFT)!
         float elev = constrain((H * 0.80f - sunY) / R, 0.12f, 1.0f);
-        // Blend object-relative ray (always pointing visually AWAY from the visible Sun!) + global solar azimuth
-        float dirX = ((refX - sunX) * 0.65f + (W * 0.5f - sunX) * 0.35f) / R;
-        outDxPerH = constrain(dirX / (0.50f + elev * 1.15f), -1.45f, 1.45f);
-        outDyPerH = 0.06f + 0.12f * (1.0f - elev);
+        float azim = (W * 0.5f - sunX) / R; // -1..+1
+        outDxPerH = constrain(azim / (0.42f + elev * 0.92f), -1.55f, 1.55f);
+        outDyPerH = 0.07f + 0.15f * (1.0f - elev);
         outAlpha  = 0.36f * celVis * (0.42f + 0.58f * sqrtf(elev)) * (1.0f - eclipseDark * 0.92f);
         return;
     }
@@ -241,9 +242,9 @@ void NatureScene::getCastShadowParams(float& outAlpha, float& outDxPerH, float& 
     float moonIllum = (eclipse.active && eclipse.isLunar) ? 0.12f : (0.5f * (1.0f - cosf(moonPhase * 6.2831853f)));
     if (moonUp && moonIllum > 0.18f) {
         float elev = constrain((H * 0.80f - moonY) / R, 0.12f, 1.0f);
-        float dirX = ((refX - moonX) * 0.65f + (W * 0.5f - moonX) * 0.35f) / R;
-        outDxPerH = constrain(dirX / (0.52f + elev * 1.15f), -1.35f, 1.35f);
-        outDyPerH = 0.06f + 0.10f * (1.0f - elev);
+        float azim = (W * 0.5f - moonX) / R;
+        outDxPerH = constrain(azim / (0.45f + elev * 0.92f), -1.45f, 1.45f);
+        outDyPerH = 0.07f + 0.13f * (1.0f - elev);
         outAlpha  = 0.22f * celVis * moonIllum * (0.42f + 0.58f * sqrtf(elev));
         return;
     }
@@ -257,22 +258,41 @@ void NatureScene::drawGroundCastShadow(uint16_t* fb, float baseX, float baseY, f
     sa *= alphaMul;
     if (sa <= 0.015f) return;
 
-    float sx = dxH * heightPx;
-    float sy = dyH * heightPx;
+    float sx = dxH * heightPx * 0.55f;
+    float sy = dyH * heightPx * 0.55f;
     uint16_t shCol = lerp565(rgb565(12, 22, 16), rgb565(6, 12, 22), nightBlend * 0.72f);
+    float a = constrain(sa * 0.78f, 0.0f, 0.34f);
 
-    // 1. Tight grounded contact shadow directly under feet/base (ZERO gap or detached start!)
-    fillEllipseRot(fb, W, H, baseX, baseY + 0.35f * S, baseRx * 0.96f, baseRy * 0.88f, 0.0f, shCol, constrain(sa * 0.62f, 0.0f, 0.30f));
+    // Near Noon / Midnight (compact shadow centered cleanly underfoot!)
+    if (fabsf(sx) < baseRx * 0.45f) {
+        fillEllipseRot(fb, W, H, baseX + sx * 0.45f, baseY + sy * 0.45f,
+                       baseRx + fabsf(sx) * 0.35f, baseRy + sy * 0.45f, 0.0f, shCol, a);
+        return;
+    }
 
-    // 2. Soft directional cast shadow anchored cleanly at (baseX, baseY) & tapering smoothly away from Sun/Moon!
-    // Correct signed tilt: down-right (+tilt) when sx>=0, down-left (-tilt) when sx<0!
-    float slopeAng = atan2f(sy, fabsf(sx) + 4.0f * S);
-    float tilt = constrain(((sx >= 0.0f) ? slopeAng : -slopeAng) * 0.55f, -0.26f, 0.26f);
-    float shCx = baseX + sx * 0.48f;
-    float shCy = baseY + 0.40f * S + sy * 0.48f;
-    float shRx = baseRx * 0.78f + fabsf(sx) * 0.48f;
-    float shRy = fmaxf(baseRy * 0.84f, baseRy * 0.70f + fabsf(sy) * 0.26f);
-    fillEllipseRot(fb, W, H, shCx, shCy, shRx, shRy, tilt, shCol, constrain(sa * 0.56f, 0.0f, 0.28f));
+    // True SINGLE-PASS 10-vertex strictly-convex projected shadow silhouette:
+    // Anchored 100% flush around the object's base (baseX, baseY) and tapering smoothly along (sx, sy) with ZERO overlap seam!
+    float tipX  = baseX + sx;
+    float tipY  = baseY + sy;
+    float tipRx = baseRx * 0.76f;
+    float tipRy = baseRy * 0.80f;
+    float sgn   = (sx >= 0.0f) ? 1.0f : -1.0f;
+    // Half-capsule cap offsets: sin/cos of 0, 45, 90, 135, 180 deg -> smooth rounded base & tip!
+    static const float CA[5] = {  0.0f, -0.7071f, -1.0f, -0.7071f,  0.0f };
+    static const float SA[5] = { -1.0f, -0.7071f,  0.0f,  0.7071f,  1.0f };
+    float px[10], py[10];
+    // 5 vertices along the grounded base cap (away from shadow direction -> anchored tightly under feet/tires!)
+    for (int k = 0; k < 5; ++k) {
+        px[k] = baseX + sgn * CA[k] * baseRx;
+        py[k] = baseY + SA[k] * baseRy;
+    }
+    // 5 vertices along the projected tip cap (extending outward toward tipX, tipY!)
+    for (int k = 0; k < 5; ++k) {
+        int rk = 4 - k;
+        px[5 + k] = tipX - sgn * CA[rk] * tipRx;
+        py[5 + k] = tipY + SA[rk] * tipRy;
+    }
+    fillPolygonBlend(fb, W, H, px, py, 10, shCol, a);
 }
 
 static HouseDecorType resolveCalendarDecor(int month, int day, SeasonType season) {
@@ -4454,12 +4474,12 @@ void NatureScene::drawSingleCar(uint16_t* fb, bool isNight, bool isVisitorCar) {
             uint16_t plateCol  = lerp565(rgb565(242, 244, 240), rgb565(98, 104, 112), nightBlend * 0.72f);
             bool occupied      = (seatedMask != 0);
             bool headLightsOn  = engineOn && occupied && (isNight || nightBlend > 0.22f || rainy);
-            uint16_t headOffC  = lerp565(rgb565(184, 196, 208), rgb565(42, 50, 62), nightBlend * 0.85f);
+            uint16_t headOffC  = lerp565(shadeC, rgb565(20, 26, 36), 0.62f);
             uint16_t headCol   = headLightsOn ? rgb565(255, 248, 186) : headOffC;
 
-            // 1. 3D Shadow matching true rotated bounding width
+            // 1. 3D Shadow seated cleanly at the bottom of the tires (cy + 2.4*cs)!
             float projHalfW = halfL * absCos + halfW * sinT;
-            drawGroundCastShadow(fb, cx, cy, projHalfW * 1.04f, 4.4f * cs, 21.0f * cs, 1.0f);
+            drawGroundCastShadow(fb, cx, cy + 2.4f * cs, projHalfW * 1.02f, 4.0f * cs, 21.0f * cs, 1.0f);
 
             // Helper to draw one 3D tire at (lx, lz)
             auto drawTire3D = [&](float lx, float lz, bool isFront) {
@@ -4597,8 +4617,8 @@ void NatureScene::drawSingleCar(uint16_t* fb, bool isNight, bool isVisitorCar) {
             return;
         }
 
-        // 1. Real Sun/Moon directional cast shadow (vanishes completely in cloudy/rainy weather!)
-        drawGroundCastShadow(fb, cx, cy, 25.0f * cs * sx, 4.0f * cs, 21.0f * cs, 1.0f);
+        // 1. Real Sun/Moon directional cast shadow seated cleanly at the bottom of the rubber tires (cy + 2.4*cs)!
+        drawGroundCastShadow(fb, cx, cy + 2.4f * cs, 24.5f * cs * sx, 3.8f * cs, 21.0f * cs, 1.0f);
 
         // 2. Lower chassis body (shifted gently with steering yaw!)
         int bw = max(12, (int)(48.0f * cs * sx));
@@ -4706,14 +4726,21 @@ void NatureScene::drawSingleCar(uint16_t* fb, bool isNight, bool isVisitorCar) {
         bool brakeOn      = braking && engineOn && occupied;
         float frontX = cx + dir * 23.5f * cs * sx;
         float rearX  = cx - dir * 23.5f * cs * sx;
-        // Darken unlit glass lenses at night so parked empty cars NEVER look like their lights are glowing!
-        uint16_t headOffCol = lerp565(rgb565(184, 196, 208), rgb565(42, 50, 62), nightBlend * 0.85f);
-        uint16_t tailOffCol = lerp565(rgb565(120, 34, 36),   rgb565(34, 14, 18), nightBlend * 0.85f);
-        fillCircleBlend(fb, W, H, frontX, y0 - 8.5f * cs, 2.3f * cs,
-                        headLightsOn ? rgb565(255, 248, 186) : headOffCol, 0.98f);
+        // Flush dark smoked-glass lens when OFF (NEVER a bright white dot that looks like a lit headlight!)
+        uint16_t headOffCol = lerp565(shadeC, rgb565(20, 26, 36), 0.62f);
+        uint16_t tailOffCol = lerp565(shadeC, rgb565(46, 16, 20), 0.60f);
+        if (headLightsOn) {
+            fillCircleBlend(fb, W, H, frontX, y0 - 8.5f * cs, 2.3f * cs, rgb565(255, 248, 186), 0.98f);
+        } else {
+            fillEllipseRot(fb, W, H, frontX - dir * 0.9f * cs * sx, y0 - 8.5f * cs, 1.3f * cs, 1.7f * cs, 0.0f, headOffCol, 0.92f);
+        }
         // Rear red taillight + intense red brake glow when slowing / turning!
-        uint16_t rearCol = brakeOn ? rgb565(255, 36, 36) : (tailLightsOn ? rgb565(238, 44, 44) : tailOffCol);
-        fillCircleBlend(fb, W, H, rearX, y0 - 8.5f * cs, (brakeOn ? 2.4f : 1.9f) * cs, rearCol, 0.98f);
+        if (tailLightsOn || brakeOn) {
+            uint16_t rearCol = brakeOn ? rgb565(255, 36, 36) : rgb565(238, 44, 44);
+            fillCircleBlend(fb, W, H, rearX, y0 - 8.5f * cs, (brakeOn ? 2.4f : 1.9f) * cs, rearCol, 0.98f);
+        } else {
+            fillEllipseRot(fb, W, H, rearX + dir * 0.8f * cs * sx, y0 - 8.5f * cs, 1.1f * cs, 1.5f * cs, 0.0f, tailOffCol, 0.90f);
+        }
         if (headLightsOn) {
             // Single seamless per-pixel volumetric additive low-beam cone radiating directly from the headlight lens!
             // (ZERO disconnected round circles, ZERO detached ground ovals, ZERO hard polygon cut-off!)

@@ -71,6 +71,9 @@ enum ResidentStyle : uint8_t { STYLE_DAD = 0, STYLE_MOM = 1, STYLE_CHILD = 2 };
 
 struct StarEnt {
     float ix, iy, sz, baseA, sp, tm;
+    uint16_t color;
+    uint8_t r8, g8, b8;
+    uint8_t magClass; // 0: faint 4-5mag, 1: 2-3mag, 2: brilliant 1st-mag star
     bool isBright;
 };
 
@@ -904,6 +907,7 @@ private:
     struct TreeSpan { int16_t y, x0, x1; bool isTrunk; uint8_t shade; uint8_t snowZone; uint8_t boughIdx; };
     std::vector<TreeSpan> treeSpans;
     int treeBaseY = 0, treeTopY = 0;
+    float treeTrunkX = 0.0f, treeTrunkHalfW = 7.0f, treeTrunkBotY = 0.0f;
     SnowLoadZone snowZones[6]; // 0..3: tree boughs, 4..5: house roof slopes
     float snowShedTimer = 2.0f;
     float windGustBoost = 0.0f;

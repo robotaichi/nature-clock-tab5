@@ -73,16 +73,42 @@ void NatureScene::init(int w, int h) {
     precomputeTree(W * 0.90f, H * 0.56f, 2.08f * S);
 
     stars.clear();
-    stars.reserve(150);
-    for (int i = 0; i < 150; ++i) {
-        bool bright = frand() < 0.06f;
+    stars.reserve(165);
+    // Authentic O/B/A/F/G/K/M spectral star colors (Blue-white Sirius/Rigel, Crisp White, Gold Capella, Amber, Ruby Betelgeuse!)
+    static const uint8_t STAR_PAL[5][3] = {
+        { 176, 212, 255 }, // 0: Blue-white O/B giant (Rigel, Spica, Sirius)
+        { 246, 250, 255 }, // 1: Crisp white A/F star (Vega, Altair, Deneb)
+        { 255, 236, 182 }, // 2: Warm yellow-gold F/G star (Capella, Procyon)
+        { 255, 198, 134 }, // 3: Amber-orange K star (Arcturus, Aldebaran)
+        { 255, 146, 104 }  // 4: Red-orange M supergiant (Betelgeuse, Antares)
+    };
+    for (int i = 0; i < 165; ++i) {
+        float mr = frand();
+        uint8_t magC = (mr < 0.075f) ? 2 : ((mr < 0.28f) ? 1 : 0);
+        float cr = frand();
+        int cIdx = (cr < 0.24f) ? 0 : ((cr < 0.56f) ? 1 : ((cr < 0.80f) ? 2 : ((cr < 0.92f) ? 3 : 4)));
         StarEnt s;
         s.ix = frand(0, (float)W);
-        s.iy = frand(0, H * 0.75f);
-        s.isBright = bright;
-        s.sz = (bright ? frand(1.5f, 3.0f) : frand(0.6f, 1.5f)) * fmaxf(0.65f, S);
-        s.baseA = bright ? 0.85f : frand(0.3f, 0.8f);
-        s.sp = bright ? 0.25f : frand(0.5f, 2.0f);
+        s.iy = frand(4.0f * S, H * 0.72f);
+        s.magClass = magC;
+        s.isBright = (magC >= 2);
+        s.r8 = STAR_PAL[cIdx][0];
+        s.g8 = STAR_PAL[cIdx][1];
+        s.b8 = STAR_PAL[cIdx][2];
+        s.color = rgb565(s.r8, s.g8, s.b8);
+        if (magC == 2) {
+            s.sz = frand(1.85f, 2.55f) * fmaxf(0.68f, S);
+            s.baseA = frand(0.88f, 1.00f);
+            s.sp = frand(0.65f, 1.35f);
+        } else if (magC == 1) {
+            s.sz = frand(1.15f, 1.65f) * fmaxf(0.68f, S);
+            s.baseA = frand(0.58f, 0.84f);
+            s.sp = frand(0.85f, 1.85f);
+        } else {
+            s.sz = frand(0.62f, 1.08f) * fmaxf(0.65f, S);
+            s.baseA = frand(0.24f, 0.56f);
+            s.sp = frand(0.55f, 1.65f);
+        }
         s.tm = frand(0, 6.283185f);
         stars.push_back(s);
     }
@@ -290,8 +316,15 @@ void NatureScene::precomputeTree(float x, float y, float scale) {
         }
     };
 
-    // Trunk & subtle fork branches
-    markRect((int)(x - 4.2f * scale), (int)(y - 6 * scale), (int)(8.4f * scale), (int)(26 * scale), 1);
+    // Trunk & subtle fork branches (record EXACT drawn trunk bottom & width so shadow welds 100% pixel-exact!)
+    int trX0 = (int)(x - 4.2f * scale);
+    int trY0 = (int)(y - 6 * scale);
+    int trW  = (int)(8.4f * scale);
+    int trH  = (int)(26 * scale);
+    markRect(trX0, trY0, trW, trH, 1);
+    treeTrunkX     = (float)trX0 + (float)trW * 0.5f;
+    treeTrunkHalfW = (float)trW * 0.5f;
+    treeTrunkBotY  = (float)(trY0 + trH - 1);
 
     // Tiered foliage clusters (drawn bottom-to-top so upper boughs naturally overlap lower ones!)
     markCluster(x, y - 20 * scale, 22 * scale, 2, false);
@@ -4015,19 +4048,103 @@ void NatureScene::drawSky(uint16_t* fb) {
 void NatureScene::drawStars(uint16_t* fb, float hF, float starAlpha) {
     // Dim stars smoothly under overcast clouds, fog, rain, or storm
     float clearSkyFactor = 1.0f - fminf(0.92f, cloudyBlend * 0.85f + fogBlend * 0.8f + rainSkyBlend * 0.85f + stormSkyBlend * 0.95f);
-    starAlpha *= clearSkyFactor;
-    if (starAlpha <= 0.02f) return;
+    float effStarA = starAlpha * clearSkyFactor;
 
-    float shift = (hF / 24.0f) * W;
-    uint16_t white = rgb565(255, 255, 255);
-    for (const auto& s : stars) {
-        float cx = s.ix - shift;
-        while (cx < 0.0f) cx += W;
-        while (cx >= W) cx -= W;
-        float flicker = fastSin(s.tm) * (s.isBright ? 0.2f : 0.4f);
-        float a = constrain(s.baseA + flicker, 0.1f, 1.0f) * starAlpha;
-        if (s.isBright) fillGlowAdd(fb, W, H, cx, s.iy, s.sz * 3.0f, 255, 255, 255, a * 0.45f);
-        fillCircleBlend(fb, W, H, cx, s.iy, s.sz, white, a);
+    // 1. REALISTIC MULTI-MAGNITUDE & SPECTRAL-COLOR STARFIELD (O/B blue-white -> A/F white -> G gold -> K/M red-orange!)
+    if (effStarA > 0.02f) {
+        float shift = (hF / 24.0f) * W;
+        for (const auto& s : stars) {
+            float cx = s.ix - shift;
+            while (cx < 0.0f) cx += W;
+            while (cx >= W) cx -= W;
+            // Atmospheric scintillation: lower stars near horizon twinkle slightly more; faint stars sparkle delicately!
+            float lowAir = 0.75f + 0.50f * constrain(s.iy / (H * 0.65f), 0.0f, 1.0f);
+            float twinkleAmp = (s.magClass == 2 ? 0.16f : (s.magClass == 1 ? 0.24f : 0.34f)) * lowAir;
+            float a = constrain(s.baseA + fastSin(s.tm) * twinkleAmp, 0.08f, 1.0f) * effStarA;
+            if (s.magClass == 2) {
+                // Brilliant 1st-magnitude star: colored atmospheric halo + crisp bright core + delicate 4-point scintillation spikes!
+                fillGlowAdd(fb, W, H, cx, s.iy, s.sz * 3.8f, s.r8, s.g8, s.b8, a * 0.44f);
+                float spLen = s.sz * 2.8f;
+                drawGradLineBlend(fb, W, H, cx - spLen, s.iy, cx + spLen, s.iy, s.color, 0.0f, a * 0.36f, 1.0f);
+                drawGradLineBlend(fb, W, H, cx, s.iy - spLen, cx, s.iy + spLen, s.color, 0.0f, a * 0.36f, 1.0f);
+                fillCircleBlend(fb, W, H, cx, s.iy, s.sz, s.color, a);
+                fillCircleBlend(fb, W, H, cx, s.iy, s.sz * 0.48f, rgb565(255, 255, 255), a * 0.90f);
+            } else if (s.magClass == 1) {
+                // Medium 2nd-3rd magnitude star: subtle tinted glow + crisp star point
+                fillGlowAdd(fb, W, H, cx, s.iy, s.sz * 2.4f, s.r8, s.g8, s.b8, a * 0.24f);
+                fillCircleBlend(fb, W, H, cx, s.iy, s.sz, s.color, a);
+            } else {
+                // Delicate 4th-5th magnitude pinpoint star
+                fillCircleBlend(fb, W, H, cx, s.iy, s.sz, s.color, a * 0.88f);
+            }
+        }
+    }
+
+    // 2. REAL BRIGHT PLANETS — STEADY NON-TWINKLING PLANETARY SHINE!
+    // (a) 金星 (Venus — "宵の明星" Evening Star in low west 17:10..23:55 / "明けの明星" Morning Star in low east 03:10..06:45)
+    // Brightest jewel in the sky (-4.2 mag): shines through dusk/dawn twilight even before fainter stars appear!
+    if (clearSkyFactor > 0.10f) {
+        float venusVis = 0.0f, vx = 0.0f, vy = 0.0f;
+        if (hF >= 17.15f && hF <= 23.95f) {
+            // Evening Star (宵の明星): glows prominently in the west-southwest sky and slowly sets toward midnight!
+            float u = (hF - 17.15f) / (23.95f - 17.15f);
+            float fadeIn  = constrain((hF - 17.15f) / 0.45f, 0.0f, 1.0f);
+            float fadeOut = constrain((23.95f - hF) / 0.65f, 0.0f, 1.0f);
+            venusVis = fminf(fadeIn, fadeOut) * clearSkyFactor;
+            vx = W * (0.76f + u * 0.16f);
+            vy = H * (0.24f + u * 0.24f);
+        } else if (hF >= 3.15f && hF <= 6.75f) {
+            // Morning Star (明けの明星): rises gracefully in the pre-dawn eastern sky!
+            float u = (hF - 3.15f) / (6.75f - 3.15f);
+            float fadeIn  = constrain((hF - 3.15f) / 0.55f, 0.0f, 1.0f);
+            float fadeOut = constrain((6.75f - hF) / 0.55f, 0.0f, 1.0f);
+            venusVis = fminf(fadeIn, fadeOut) * clearSkyFactor;
+            vx = W * (0.10f + u * 0.16f);
+            vy = H * (0.44f - u * 0.22f);
+        }
+        if (venusVis > 0.03f) {
+            // Subtle steady planetary radiance (planets barely twinkle!)
+            float vr = 3.1f * fmaxf(0.75f, S);
+            float steady = 0.96f + 0.04f * fastSin(windOffset * 1.1f);
+            float va = venusVis * steady;
+            uint16_t venusCol = rgb565(255, 250, 224);
+            fillGlowAdd(fb, W, H, vx, vy, vr * 5.8f, 255, 244, 206, va * 0.48f);
+            fillGlowAdd(fb, W, H, vx, vy, vr * 2.8f, 255, 252, 236, va * 0.72f);
+            // Crisp graceful 4-point Venus diffraction spikes (unmistakable diamond jewel!)
+            float spL = vr * 4.4f;
+            drawGradLineBlend(fb, W, H, vx, vy, vx - spL, vy, venusCol, va * 0.78f, 0.0f, fmaxf(1.0f, 1.3f * S));
+            drawGradLineBlend(fb, W, H, vx, vy, vx + spL, vy, venusCol, va * 0.78f, 0.0f, fmaxf(1.0f, 1.3f * S));
+            drawGradLineBlend(fb, W, H, vx, vy, vx, vy - spL, venusCol, va * 0.78f, 0.0f, fmaxf(1.0f, 1.3f * S));
+            drawGradLineBlend(fb, W, H, vx, vy, vx, vy + spL, venusCol, va * 0.78f, 0.0f, fmaxf(1.0f, 1.3f * S));
+            fillCircleBlend(fb, W, H, vx, vy, vr, venusCol, va);
+            fillCircleBlend(fb, W, H, vx, vy, vr * 0.62f, rgb565(255, 255, 252), va);
+        }
+
+        // (b) 木星 (Jupiter, -2.5 mag warm cream-gold) & 火星 (Mars, -1.2 mag warm copper-red) across the deep night sky!
+        if (effStarA > 0.12f) {
+            float nightArc = fmodf(hF + 6.0f, 24.0f) / 12.0f; // 0 at 18:00 -> 0.5 at 00:00 -> 1.0 at 06:00
+            if (nightArc >= 0.04f && nightArc <= 0.96f) {
+                // Jupiter: high steady cream-gold beacon
+                float jx = W * (0.18f + nightArc * 0.58f);
+                float jy = H * (0.28f - sinf(nightArc * 3.1415926f) * 0.16f);
+                float jr = 2.35f * fmaxf(0.75f, S);
+                uint16_t jCol = rgb565(255, 240, 202);
+                fillGlowAdd(fb, W, H, jx, jy, jr * 4.4f, 255, 236, 188, effStarA * 0.44f);
+                drawGradLineBlend(fb, W, H, jx - jr * 3.0f, jy, jx + jr * 3.0f, jy, jCol, 0.0f, effStarA * 0.40f, 1.0f);
+                drawGradLineBlend(fb, W, H, jx, jy - jr * 3.0f, jx, jy + jr * 3.0f, jCol, 0.0f, effStarA * 0.40f, 1.0f);
+                fillCircleBlend(fb, W, H, jx, jy, jr, jCol, effStarA * 0.96f);
+                fillCircleBlend(fb, W, H, jx, jy, jr * 0.55f, rgb565(255, 255, 246), effStarA);
+
+                // Mars: unmistakable warm rust-red planet glowing calmly in the mid sky
+                float mx = W * (0.64f - nightArc * 0.44f);
+                float my = H * (0.36f - sinf(nightArc * 3.1415926f) * 0.12f);
+                float mr = 1.95f * fmaxf(0.72f, S);
+                uint16_t mCol = rgb565(255, 136, 88);
+                fillGlowAdd(fb, W, H, mx, my, mr * 4.0f, 255, 128, 82, effStarA * 0.46f);
+                fillCircleBlend(fb, W, H, mx, my, mr, mCol, effStarA * 0.94f);
+                fillCircleBlend(fb, W, H, mx, my, mr * 0.48f, rgb565(255, 214, 186), effStarA * 0.85f);
+            }
+        }
     }
 }
 
@@ -4529,27 +4646,26 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
     uint16_t frameCol   = lerp565(rgb565(116,  92,  80), rgb565( 34,  24,  18), nightBlend);
     uint16_t woodTrim   = lerp565(rgb565(136,  96,  72), rgb565( 46,  32,  24), nightBlend);
 
-    // 0. Real-world Sun/Moon directional cast shadow for the 2-story house (anchored directly to foundation, natural gabled silhouette!)
+    // 0. True ground-plane parallel-ray cast shadow for the 2-story house (welded 100% flush to foundation line y!)
     {
         float sa, dxH, dyH;
         getCastShadowParams(sa, dxH, dyH, x);
         if (sa > 0.015f) {
-            float shH = 44.0f * s;
-            float sx = dxH * shH;
-            float sy = dyH * shH;
+            float hWall = 34.0f * s;
+            float hPeak = 48.0f * s;
+            float wx = dxH * hWall, wy = dyH * hWall;
+            float px = dxH * hPeak, py = dyH * hPeak;
             uint16_t shCol = lerp565(rgb565(12, 22, 16), rgb565(6, 12, 22), nightBlend * 0.72f);
-            // Soft grounded contact shadow right along the foundation wall
-            fillEllipseRot(fb, W, H, x, y + 1.0f * s, 50.0f * s, 3.2f * s, 0.0f, shCol, constrain(sa * 0.55f, 0.0f, 0.24f));
-            // Directional gabled house shadow anchored directly at the base corners (x-47*s .. x+47*s, y)
+            // Single convex 5-vertex gabled house shadow flush along the exact foundation (x-48*s .. x+48*s, y)
             float hx[5] = {
-                x - 47.0f * s, x + 47.0f * s,
-                x + 47.0f * s + sx, x + sx * 1.24f, x - 47.0f * s + sx
+                x - 48.0f * s, x + 48.0f * s,
+                x + 48.0f * s + wx, x + px, x - 48.0f * s + wx
             };
             float hy[5] = {
                 y, y,
-                y + sy, y + sy * 1.24f, y + sy
+                y + wy, y + py, y + wy
             };
-            fillPolygonBlend(fb, W, H, hx, hy, 5, shCol, constrain(sa * 0.64f, 0.0f, 0.28f));
+            fillPolygonBlend(fb, W, H, hx, hy, 5, shCol, constrain(sa * 0.72f, 0.0f, 0.30f));
         }
     }
 
@@ -5450,25 +5566,32 @@ void NatureScene::drawSeasonalFestivalDecor(uint16_t* fb, bool isNight) {
 }
 
 void NatureScene::drawTree(uint16_t* fb) {
-    // 0. Real-world Sun/Moon directional tree trunk & canopy cast shadow (exact trunk base anchor!)
+    // 0. True ground-plane parallel-ray tree shadow welded PIXEL-EXACTLY to the drawn trunk bottom (treeTrunkBotY)!
     {
-        float tx = W * 0.90f;
-        float ty = H * 0.56f + 20.0f * (2.08f * S); // Exact bottom of trunk from precomputeTree!
         float sa, dxH, dyH;
-        getCastShadowParams(sa, dxH, dyH, tx);
+        getCastShadowParams(sa, dxH, dyH, treeTrunkX);
         if (sa > 0.015f) {
-            float treeH = (float)max(40, treeBaseY - treeTopY);
-            float sx = dxH * treeH * 0.48f;
-            float sy = dyH * treeH * 0.48f;
+            float tx = treeTrunkX;
+            float hw = treeTrunkHalfW;
+            float ty = treeTrunkBotY;
+            float trunkProjH  = 34.0f * S;
+            float canopyProjH = 66.0f * S;
+            float tsx = dxH * trunkProjH,  tsy = dyH * trunkProjH;
+            float csx = dxH * canopyProjH, csy = dyH * canopyProjH;
             uint16_t shCol = lerp565(rgb565(12, 22, 16), rgb565(6, 12, 22), nightBlend * 0.72f);
-            float slopeAng = atan2f(sy, fabsf(sx) + 4.0f * S);
-            float tilt = constrain(((sx >= 0.0f) ? slopeAng : -slopeAng) * 0.45f, -0.24f, 0.24f);
-            // Grounded trunk base contact shadow + smooth trunk shadow bar + soft canopy shadow ellipse!
-            fillEllipseRot(fb, W, H, tx, ty + 0.5f * S, 13.0f * S, 3.2f * S, 0.0f, shCol, constrain(sa * 0.58f, 0.0f, 0.26f));
-            drawLineBlend(fb, W, H, tx, ty, tx + sx * 0.62f, ty + sy * 0.62f, shCol, constrain(sa * 0.56f, 0.0f, 0.26f), 9.0f * S);
-            fillEllipseRot(fb, W, H, tx + sx * 0.78f, ty + sy * 0.78f,
-                           (36.0f * S + fabsf(sx) * 0.30f), (10.5f * S + fabsf(sy) * 0.22f),
-                           tilt, shCol, constrain(sa * 0.64f, 0.0f, 0.28f));
+            float shA = constrain(sa * 0.70f, 0.0f, 0.30f);
+
+            // 1. Exact 4-corner parallelogram trunk shadow starting flush on the exact trunk bottom [tx-hw..tx+hw, ty]!
+            float qx[4] = { tx - hw, tx + hw, tx + hw + tsx, tx - hw + tsx };
+            float qy[4] = { ty, ty, ty + tsy, ty + tsy };
+            fillPolygonBlend(fb, W, H, qx, qy, 4, shCol, shA);
+
+            // 2. Soft canopy ground shadow sitting directly at the projected crown position (tx + csx, ty + csy)!
+            float slopeAng = atan2f(csy, fabsf(csx) + 6.0f * S);
+            float tilt = constrain(((csx >= 0.0f) ? slopeAng : -slopeAng) * 0.42f, -0.22f, 0.22f);
+            fillEllipseRot(fb, W, H, tx + csx, ty + csy,
+                           36.0f * S + fabsf(csx) * 0.16f, 11.0f * S + fabsf(csy) * 0.20f,
+                           tilt, shCol, shA);
         }
     }
     uint16_t trunkCol = lerp565(rgb565(93, 64, 55), rgb565(18, 18, 18), nightBlend);
