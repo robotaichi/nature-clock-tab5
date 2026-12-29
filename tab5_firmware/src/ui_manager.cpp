@@ -440,7 +440,7 @@ static const DebugEventDef DBG_RARE[16] = {
 static const DebugEventDef DBG_ANIMALS[15] = {
     {"ねこ (野良)",  0xFB923CU}, {"たぬき",       0xA16207U}, {"きつね",       0xEA580CU}, {"いぬ (野良)",  0xF59E0BU}, {"ひつじ・やぎ", 0xE2E8F0U},
     {"うま",         0xB45309U}, {"にわとり親子", 0xFBBF24U}, {"うさぎ",       0xF472B6U}, {"クマ/リス/親子/対",0x10B981U},{"ハト (人懐っこ)",0x94A3B8U},
-    {"スズメ (群)",  0xD97706U}, {"カラス (群)",  0x64748BU}, {"ウグイス",     0x84CC16U}, {"白鳥 (レア)",  0xE0F2FEU}, {"フクロウ/カエル/亀",0x818CF8U}
+    {"スズメ (群)",  0xD97706U}, {"カラス (群)",  0x64748BU}, {"ウグイス",     0x84CC16U}, {"白鳥 (レア)",  0xE0F2FEU}, {"フクロウ/コウモリ/亀",0x818CF8U}
 };
 static const DebugEventDef DBG_INSECTS[8] = {
     {"ちょうちょ",   0xFDE047U}, {"てんとう虫",   0xEF4444U}, {"カブトムシ",   0x92400EU}, {"クワガタ",     0x64748BU},
@@ -2105,9 +2105,16 @@ bool UiManager::handleDebugTouch(int tx, int ty) {
                     case 13: scene->spawnBirdSpecies(BIRD_SWAN, 4); break;
                     case 14: {
                         static uint8_t owc = 0;
-                        uint8_t m = owc++ % 3;
-                        if (m == 0)      { scene->spawnOwl(-1);             msg = "出現: フクロウ (木に止まる/飛ぶ)"; }
-                        else if (m == 1) { scene->spawnRainCritters(true);  msg = "出現: 雨のカエル＆カタツムリ!"; }
+                        uint8_t m = owc++ % 4;
+                        if (m == 0)      { scene->spawnOwl(-1);             msg = "出現: フクロウ (夜行性)"; }
+                        else if (m == 1) {
+                            // Bats are strictly nocturnal/crepuscular -> switch to dusk/night if currently daytime!
+                            float curH = timeWifi ? timeWifi->getHourFloat() : 20.0f;
+                            if (curH >= 5.2f && curH < 17.5f && timeWifi) timeWifi->setDebugTime(19.5f, 0.0f);
+                            scene->spawnBats(3);
+                            msg = "出現: コウモリの群れ (夜行性!)";
+                        }
+                        else if (m == 2) { scene->spawnRainCritters(true);  msg = "出現: 雨のカエル＆カタツムリ!"; }
                         else             { scene->spawnPondTurtle();        msg = "出現: 池の亀 (岩で甲羅干し!)"; }
                         break;
                     }

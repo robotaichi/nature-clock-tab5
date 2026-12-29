@@ -790,6 +790,14 @@ struct WitchEnt {
     WitchSparkle sparkles[20];
 };
 
+// Nocturnal / Crepuscular Japanese Pipistrelle Bats (コウモリ — dusk & night only!)
+struct BatEnt {
+    bool alive = false;
+    float x = 0, y = 0, baseY = 0, speed = 0;
+    float wingPhase = 0, wingRate = 22.0f, dartPhase = 0, scale = 1.0f;
+    int8_t dir = 1;
+};
+
 class NatureScene {
 public:
     void init(int w, int h);
@@ -876,6 +884,7 @@ public:
     void triggerDecorDebug(HouseDecorType dec);
     void spawnRainCritters(bool forceNow = true);
     void spawnPondTurtle();
+    void spawnBats(int count = 3);
     bool isDoorHit1280(int tx, int ty) const;
     bool handleDoorKnockTap();
     void clearAllEvents();
@@ -1001,6 +1010,7 @@ private:
     HeliLandingState heliLanding;
     AirshipEnt airship;
     WitchEnt witch;
+    std::vector<BatEnt> bats;
     uint32_t nextAnimalId = 1;
     float snowPatSfxTimer = 0.0f;
 
@@ -1086,6 +1096,7 @@ private:
     void drawHelicopter(uint16_t* fb, const HelicopterEnt& h);
     void drawAirship(uint16_t* fb, bool isNight);
     void drawHalloweenWitch(uint16_t* fb);
+    void drawBats(uint16_t* fb);
     void drawCloud(uint16_t* fb, const CloudEnt& c);
     void drawBird(uint16_t* fb, const BirdEnt& b);
     void drawOwl(uint16_t* fb);

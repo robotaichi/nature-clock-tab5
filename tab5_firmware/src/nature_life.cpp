@@ -783,6 +783,28 @@ void NatureScene::spawnPondTurtle() {
     pond.turtle.dir = (pond.turtle.targetX >= pond.turtle.x) ? 1 : -1;
 }
 
+void NatureScene::spawnBats(int count) {
+    if (count < 1) count = 1;
+    if (count > 5) count = 5;
+    int8_t flockDir = (frand() < 0.5f) ? 1 : -1;
+    float baseAlt = frand(H * 0.16f, H * 0.38f);
+    for (int i = 0; i < count && bats.size() < 6; ++i) {
+        BatEnt b;
+        b.alive = true;
+        b.dir = flockDir;
+        b.x = (flockDir == 1) ? (-24.0f * S - i * frand(24.0f, 42.0f) * S)
+                              : ((float)W + 24.0f * S + i * frand(24.0f, 42.0f) * S);
+        b.baseY = constrain(baseAlt + frand(-34.0f, 34.0f) * S, H * 0.10f, H * 0.46f);
+        b.y = b.baseY;
+        b.speed = frand(62.0f, 88.0f) * S;
+        b.wingPhase = frand(0.0f, 6.283f);
+        b.wingRate = frand(19.5f, 25.5f); // Fast agile bat wingbeats!
+        b.dartPhase = frand(0.0f, 6.283f);
+        b.scale = frand(0.88f, 1.18f) * S;
+        bats.push_back(b);
+    }
+}
+
 // =========================================================================
 // UPDATE LOOP FOR ALL COUNTRYSIDE LIFE SUBSYSTEMS
 // =========================================================================
@@ -2938,6 +2960,23 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
             (witch.dir == -1 && witch.x < -100.0f * S)) {
             witch.active = false;
         }
+    }
+
+    // 11. NOCTURNAL / CREPUSCULAR BATS (コウモリ — agile fluttering insect-hunting swoops, roosts before daylight!)
+    if (!bats.empty()) {
+        bool daylightRoost = (currentHourFloat >= 5.25f && currentHourFloat < 17.30f);
+        for (auto& b : bats) {
+            b.wingPhase += dt * b.wingRate;
+            b.dartPhase += dt * 2.75f;
+            float dartSurge = 1.0f + 0.24f * sinf(b.dartPhase * 1.7f) + (daylightRoost ? 0.65f : 0.0f);
+            b.x += b.speed * dartSurge * (float)b.dir * dt;
+            float swoop = sinf(b.dartPhase) * 15.0f * S + sinf(b.dartPhase * 2.35f + 1.1f) * 7.5f * S;
+            b.y = constrain(b.baseY + swoop, H * 0.06f, H * 0.54f);
+            if ((b.dir == 1 && b.x > W + 45.0f * S) || (b.dir == -1 && b.x < -45.0f * S)) {
+                b.alive = false;
+            }
+        }
+        bats.erase(std::remove_if(bats.begin(), bats.end(), [](const BatEnt& e){ return !e.alive; }), bats.end());
     }
 }
 
@@ -5774,4 +5813,56 @@ void NatureScene::drawHalloweenWitch(uint16_t* fb) {
     fillPolygonBlend(fb, W, H, htX, htY, 3, cloakC, 1.0f);
     drawLineBlend(fb, W, H, hx - d * 3.2f * s, hy - 3.2f * s, hx + d * 3.0f * s, hy - 3.4f * s, trimC, 0.96f, fmaxf(1.2f, 1.5f * s));
     fillRectBlend(fb, W, H, (int)(hx + d * 0.4f * s - 0.8f * s), (int)(hy - 4.1f * s), max(2, (int)(1.8f * s)), max(2, (int)(1.6f * s)), goldC, 250);
+}
+
+void NatureScene::drawBats(uint16_t* fb) {
+    // Authentic Japanese Pipistrelle Bat silhouettes with articulated scalloped membrane wings & pointed ears!
+    uint16_t bodyC = lerp565(rgb565(34, 26, 36), rgb565(26, 22, 34), nightBlend * 0.65f);
+    uint16_t wingC = lerp565(rgb565(22, 18, 28), rgb565(18, 15, 26), nightBlend * 0.65f);
+    uint16_t rimC  = lerp565(rgb565(64, 54, 76), rgb565(52, 46, 72), nightBlend * 0.65f);
+
+    for (const auto& b : bats) {
+        if (!b.alive) continue;
+        float cx = b.x, cy = b.y, s = b.scale;
+        float flap = sinf(b.wingPhase);
+        float flex = cosf(b.wingPhase);
+        float bob  = -flap * 1.6f * s;
+        float by   = cy + bob;
+        float d    = (float)b.dir;
+
+        // Articulated left & right scalloped membrane wings (shoulder -> raised wrist crest -> pointed wingtip + finger lobes!)
+        for (int side = -1; side <= 1; side += 2) {
+            float sd = (float)side;
+            float spanMul = (side == b.dir) ? 0.92f : 1.08f;
+            float shX = cx + sd * 1.6f * s;
+            float shY = by - 0.3f * s;
+            float wrX = cx + sd * (5.8f * spanMul) * s;
+            float wrY = by + (flap * 4.4f - 2.2f) * s;
+            float tipX = cx + sd * ((11.2f - fabsf(flap) * 1.8f) * spanMul) * s;
+            float tipY = by + (flap * 7.8f + flex * 1.4f - 0.8f) * s;
+            float midX = cx + sd * (7.2f * spanMul) * s;
+            float midY = by + (flap * 3.8f + 2.4f) * s;
+            float inX  = cx + sd * (3.2f * spanMul) * s;
+            float inY  = by + (flap * 1.4f + 2.2f) * s;
+
+            float w1x[4] = { shX, wrX, midX, inX };
+            float w1y[4] = { shY, wrY, midY, inY };
+            fillPolygonBlend(fb, W, H, w1x, w1y, 4, wingC, 0.96f);
+            float w2x[3] = { wrX, tipX, midX };
+            float w2y[3] = { wrY, tipY, midY };
+            fillPolygonBlend(fb, W, H, w2x, w2y, 3, wingC, 0.96f);
+            drawLineBlend(fb, W, H, shX, shY, wrX, wrY, rimC, 0.65f, fmaxf(0.9f, 1.0f * s));
+            drawLineBlend(fb, W, H, wrX, wrY, tipX, tipY, rimC, 0.55f, fmaxf(0.85f, 0.95f * s));
+        }
+
+        // Compact furry bat body + head + twin pointed triangular ears!
+        fillEllipseRot(fb, W, H, cx, by + 0.5f * s, 2.2f * s, 2.8f * s, d * 0.14f, bodyC, 1.0f);
+        fillCircleBlend(fb, W, H, cx + d * 0.6f * s, by - 1.8f * s, 1.7f * s, bodyC, 1.0f);
+        float e1x[3] = { cx + d * 0.1f * s - 1.2f * s, cx + d * 0.1f * s - 1.6f * s, cx + d * 0.1f * s - 0.1f * s };
+        float e1y[3] = { by - 2.6f * s, by - 4.7f * s, by - 3.0f * s };
+        float e2x[3] = { cx + d * 0.9f * s + 0.2f * s, cx + d * 0.9f * s + 1.5f * s, cx + d * 0.9f * s + 1.2f * s };
+        float e2y[3] = { by - 3.0f * s, by - 4.7f * s, by - 2.6f * s };
+        fillPolygonBlend(fb, W, H, e1x, e1y, 3, bodyC, 1.0f);
+        fillPolygonBlend(fb, W, H, e2x, e2y, 3, bodyC, 1.0f);
+    }
 }

@@ -1408,6 +1408,7 @@ void NatureScene::clearAllEvents() {
     heliLanding.active = false;
     airship.alive = false;
     witch.active = false;
+    bats.clear();
     fishing.active = false;
     stoneSkip.active = false;
     duckPrank.active = false;
@@ -1852,6 +1853,14 @@ void NatureScene::checkRandomEvents() {
         bool isHalloweenNight = (curMonth == 10 && curDay >= 25 && curDay <= 31) || (activeFestival == FEST_HALLOWEEN);
         if (isHalloweenNight && !witch.active && witch.cooldown <= 0.0f && !isSevereWeather() && frand() < 0.0028f) {
             spawnHalloweenWitch();
+        }
+        // NOCTURNAL / DUSK JAPANESE BATS (コウモリ — strictly twilight/night, calm dry skies, rarer in winter hibernation!)
+        bool batHours = (currentHourFloat >= 17.65f || currentHourFloat <= 5.05f);
+        if (batHours && !rainy && !snowy && !isSevereWeather() && bats.empty()) {
+            float batProb = (activeSeason == SEASON_WINTER) ? 0.00045f : 0.0024f;
+            if (frand() < batProb) {
+                spawnBats(2 + (int)(esp_random() % 3));
+            }
         }
     } else {
         // Birds ONLY fly in non-rainy, non-snowy weather (realistic calm cadence!)
@@ -7727,6 +7736,9 @@ void NatureScene::drawEntities(uint16_t* fb) {
     }
     if (witch.active) {
         drawHalloweenWitch(fb);
+    }
+    if (!bats.empty()) {
+        drawBats(fb);
     }
     if (heliLanding.active && heliLanding.y < H * 0.56f) {
         drawLandedHelicopter(fb, currentHourFloat < 6.0f || currentHourFloat >= 18.0f);
