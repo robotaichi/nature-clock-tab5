@@ -3147,13 +3147,21 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
     int y1 = min(H - 1, (int)ceilf(cy + ry * 1.18f));
     float invRx = 1.0f / fmaxf(4.0f, rx), invRy = 1.0f / fmaxf(3.0f, ry);
 
-    // Precompute celestial reflection anchor X inside pond & reflection tint!
-    float refSrcX = (sunRefStr > moonRefStr) ? sunX : moonX;
-    float pondRefX = cx + constrain((refSrcX - cx) * 0.42f, -rx * 0.68f, rx * 0.68f);
-    float celRefStr = fmaxf(sunRefStr, moonRefStr);
-    bool isBloodMoonRef = (moonRefStr >= sunRefStr && eclipse.active && eclipse.isLunar &&
+    // True planar-mirror specular reflection optics:
+    // A Sun or Moon reflects on the pond ONLY when its real sky X (refSrcX) actually falls over the pond water [cx-rx .. cx+rx]
+    // and above the horizon — NEVER artificially clamped into the pond when the Moon/Sun is over the right side of the sky!
+    bool usingSun = (sunRefStr > moonRefStr);
+    float refSrcX = usingSun ? sunX : moonX;
+    float refSrcY = usingSun ? sunY : moonY;
+    float pondRefX = refSrcX;
+    float horizDist = fabsf(refSrcX - cx);
+    float horizVis  = constrain((rx * 1.14f - horizDist) / fmaxf(1.0f, rx * 0.30f), 0.0f, 1.0f);
+    horizVis = horizVis * horizVis * (3.0f - 2.0f * horizVis);
+    float altVis    = constrain((H * 0.62f - refSrcY) / fmaxf(1.0f, H * 0.12f), 0.0f, 1.0f);
+    float celRefStr = fmaxf(sunRefStr, moonRefStr) * horizVis * altVis;
+    bool isBloodMoonRef = (!usingSun && eclipse.active && eclipse.isLunar &&
                            eclipse.progress > 0.25f && eclipse.progress < 0.75f);
-    uint16_t celRefCol = (sunRefStr >= moonRefStr)
+    uint16_t celRefCol = usingSun
                              ? lerp565(rgb565(255, 244, 194), rgb565(255, 174, 102), constrain((fabsf(currentHourFloat - 12.0f) - 4.0f) * 0.45f, 0.0f, 1.0f))
                              : (isBloodMoonRef ? rgb565(216, 78, 48) : rgb565(232, 242, 255));
 
@@ -3235,10 +3243,11 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
         if (env <= 0.03f) continue;
         float gx = gl.x, gy = gl.y;
         uint16_t gCol = sheenCol;
-        float gAlpha = env * 0.30f;
-        if (gl.isCelestial && celRefStr > 0.12f) {
-            // Pull celestial sparkles gently toward the Sun / Moon reflection path
-            gx = pondRefX + (gl.x - cx) * 0.28f;
+        float gAlpha = env * 0.26f * nightMute;
+        if (gl.isCelestial) {
+            if (celRefStr <= 0.08f) continue; // No celestial glints when Sun/Moon isn't over the pond!
+            // Align celestial sparkles strictly under the real Sun / Moon reflection column
+            gx = pondRefX + (gl.x - cx) * 0.24f;
             if (!inWater(gx, gy)) continue;
             gCol = celRefCol;
             gAlpha = env * celRefStr * 0.56f;
