@@ -3780,7 +3780,11 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
         a.depthTimer -= dt;
         if (a.depthTimer <= 0.0f && a.actionState == 0 && a.followId == 0) {
             a.depthTimer = frand(2.2f, 4.8f);
-            a.targetY = frand(H * 0.682f, H * 0.858f);
+            // Never pick a random wandering target inside the pond basin!
+            float maxY = (a.x < pond.cx + pond.rx + 64.0f * S)
+                             ? fmaxf(H * 0.688f, pond.cy - pond.ry * 1.12f)
+                             : (H * 0.858f);
+            a.targetY = frand(H * 0.682f, maxY);
         }
         // Unified physical obstacle avoidance: parked cars, doghouse, snowman, house walls & deep pond water!
         steerAroundGroundObstacles(a.x, a.y, a.targetY, dt, false, (a.actionState == 7));
@@ -3827,10 +3831,10 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
                 a.nuzzleCooldown = 14.0f;
             }
         } else if (a.actionState == 4) {
-            // Startled & sprinting away quickly in 2.5D!
+            // Startled & sprinting away quickly in 2.5D (keeping calmly above pond bank — ZERO rapid vertical elevator!)
             a.fleeTimer -= dt;
             float dy = a.targetY - a.y;
-            a.y += constrain(dy, -32.0f * S, 32.0f * S) * dt * 1.4f;
+            a.y += constrain(dy, -18.0f * S, 18.0f * S) * dt * 1.25f;
             a.y = constrain(a.y, H * 0.68f, H * 0.88f);
             if (a.fleeTimer <= 0.0f) {
                 a.actionState = 0;
@@ -4129,12 +4133,10 @@ void NatureScene::drawAurora(uint16_t* fb) {
             uint8_t ag = (uint8_t)min(255, (int)sumG);
             uint8_t ab = (uint8_t)min(255, (int)sumB);
             if ((ar | ag | ab) == 0) continue;
-            // Read sky background ONCE per 4x4 block and fill the whole block cleanly!
-            uint16_t litCol = add565(fb[y * W + x], ar, ag, ab);
             int yLim = min(H, y + stepY);
             for (int yy = y; yy < yLim; ++yy) {
                 uint16_t* row = fb + yy * W;
-                for (int xx = x; xx < xLim; ++xx) row[xx] = litCol;
+                for (int xx = x; xx < xLim; ++xx) row[xx] = add565(row[xx], ar, ag, ab);
             }
         }
     }
@@ -4530,18 +4532,27 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
     uint16_t frameCol   = lerp565(rgb565(116,  92,  80), rgb565( 34,  24,  18), nightBlend);
     uint16_t woodTrim   = lerp565(rgb565(136,  96,  72), rgb565( 46,  32,  24), nightBlend);
 
-    // 0. Real-world Sun/Moon directional cast shadow for the 2-story house (ZERO in cloudy/rainy!)
+    // 0. Real-world Sun/Moon directional cast shadow for the 2-story house (anchored directly to foundation, natural gabled silhouette!)
     {
         float sa, dxH, dyH;
-        getCastShadowParams(sa, dxH, dyH);
+        getCastShadowParams(sa, dxH, dyH, x);
         if (sa > 0.015f) {
-            float shH = 88.0f * s;
+            float shH = 44.0f * s;
             float sx = dxH * shH;
             float sy = dyH * shH;
-            uint16_t shCol = lerp565(rgb565(12, 22, 16), rgb565(6, 12, 22), nightBlend * 0.70f);
-            float hx[4] = { x - 48.0f * s, x + 48.0f * s, x + 48.0f * s + sx, x - 48.0f * s + sx };
-            float hy[4] = { y, y, y + 6.0f * s + sy, y + 6.0f * s + sy };
-            fillPolygonBlend(fb, W, H, hx, hy, 4, shCol, constrain(sa * 0.82f, 0.0f, 0.36f));
+            uint16_t shCol = lerp565(rgb565(12, 22, 16), rgb565(6, 12, 22), nightBlend * 0.72f);
+            // Soft grounded contact shadow right along the foundation wall
+            fillEllipseRot(fb, W, H, x, y + 1.0f * s, 50.0f * s, 3.2f * s, 0.0f, shCol, constrain(sa * 0.55f, 0.0f, 0.24f));
+            // Directional gabled house shadow anchored directly at the base corners (x-47*s .. x+47*s, y)
+            float hx[5] = {
+                x - 47.0f * s, x + 47.0f * s,
+                x + 47.0f * s + sx, x + sx * 1.24f, x - 47.0f * s + sx
+            };
+            float hy[5] = {
+                y, y,
+                y + sy, y + sy * 1.24f, y + sy
+            };
+            fillPolygonBlend(fb, W, H, hx, hy, 5, shCol, constrain(sa * 0.64f, 0.0f, 0.28f));
         }
     }
 
@@ -5442,22 +5453,25 @@ void NatureScene::drawSeasonalFestivalDecor(uint16_t* fb, bool isNight) {
 }
 
 void NatureScene::drawTree(uint16_t* fb) {
-    // 0. Real-world Sun/Moon directional tree trunk & canopy cast shadow (ZERO in cloudy/rainy!)
+    // 0. Real-world Sun/Moon directional tree trunk & canopy cast shadow (exact trunk base anchor!)
     {
+        float tx = W * 0.90f;
+        float ty = H * 0.56f + 20.0f * (2.08f * S); // Exact bottom of trunk from precomputeTree!
         float sa, dxH, dyH;
-        getCastShadowParams(sa, dxH, dyH);
+        getCastShadowParams(sa, dxH, dyH, tx);
         if (sa > 0.015f) {
-            float tx = W * 0.895f;
-            float ty = (float)treeBaseY;
             float treeH = (float)max(40, treeBaseY - treeTopY);
-            float sx = dxH * treeH * 0.72f;
-            float sy = dyH * treeH * 0.72f;
-            uint16_t shCol = lerp565(rgb565(12, 22, 16), rgb565(6, 12, 22), nightBlend * 0.70f);
-            // Trunk shadow band + broad canopy shadow ellipse stretching cleanly away from Sun/Moon!
-            drawLineBlend(fb, W, H, tx, ty, tx + sx * 0.55f, ty + sy * 0.55f, shCol, constrain(sa * 0.72f, 0.0f, 0.34f), 11.0f * S);
-            fillEllipseRot(fb, W, H, tx + sx * 0.72f, ty + 3.0f * S + sy * 0.72f,
-                           (44.0f * S + fabsf(sx) * 0.36f), (12.0f * S + fabsf(sy) * 0.25f),
-                           constrain(atan2f(sy, sx) * 0.35f, -0.22f, 0.22f), shCol, constrain(sa * 0.82f, 0.0f, 0.36f));
+            float sx = dxH * treeH * 0.48f;
+            float sy = dyH * treeH * 0.48f;
+            uint16_t shCol = lerp565(rgb565(12, 22, 16), rgb565(6, 12, 22), nightBlend * 0.72f);
+            float slopeAng = atan2f(sy, fabsf(sx) + 4.0f * S);
+            float tilt = constrain(((sx >= 0.0f) ? slopeAng : -slopeAng) * 0.45f, -0.24f, 0.24f);
+            // Grounded trunk base contact shadow + smooth trunk shadow bar + soft canopy shadow ellipse!
+            fillEllipseRot(fb, W, H, tx, ty + 0.5f * S, 13.0f * S, 3.2f * S, 0.0f, shCol, constrain(sa * 0.58f, 0.0f, 0.26f));
+            drawLineBlend(fb, W, H, tx, ty, tx + sx * 0.62f, ty + sy * 0.62f, shCol, constrain(sa * 0.56f, 0.0f, 0.26f), 9.0f * S);
+            fillEllipseRot(fb, W, H, tx + sx * 0.78f, ty + sy * 0.78f,
+                           (36.0f * S + fabsf(sx) * 0.30f), (10.5f * S + fabsf(sy) * 0.22f),
+                           tilt, shCol, constrain(sa * 0.64f, 0.0f, 0.28f));
         }
     }
     uint16_t trunkCol = lerp565(rgb565(93, 64, 55), rgb565(18, 18, 18), nightBlend);
@@ -6831,12 +6845,14 @@ void NatureScene::drawForegroundGrass(uint16_t* fb) {
     const int nBlades = min(count, 210);
     const float idxStep = (nBlades > 1) ? ((float)(count - 1) / (float)(nBlades - 1)) : 1.0f;
 
-    // COHERENT AERODYNAMIC MEADOW WIND PHYSICS:
-    // Wind flows smoothly in ONE prevailing downwind direction (right-to-left) with slow rolling gust swells!
-    // ZERO erratic left-right snapping or independent per-blade thrashing!
-    float strongW     = constrain((wS - 0.30f) / 1.50f, 0.0f, 1.0f);
-    float gustSpeed   = 0.72f + fminf(wS, 2.6f) * 0.42f; // Slow, natural sweeping wind waves!
-    float baseLeanAng = -tanhf(wS * 0.44f) * 0.76f;      // Steady downwind lean proportional to wind speed
+    // NATURAL FLOWING MEADOW WIND ("風が左から右へ通り抜けてしなやかになびく草原"):
+    // - Matches cloud drift direction (left-to-right downwind!).
+    // - Travelling wind-gust ripples visibly sweep across the meadow (NEVER synchronized left-right wipers!).
+    // - Roots stay firmly anchored upright in soil while upper stems & tips bow in a supple parabolic C-curve!
+    float windNorm    = constrain(wS / 2.2f, 0.0f, 1.0f);
+    float waveSpeed1  = 1.15f + fminf(wS, 2.6f) * 0.68f; // Primary rolling gust sweeping left -> right
+    float waveSpeed2  = 0.72f + fminf(wS, 2.6f) * 0.42f; // Broader secondary breeze swell
+    float steadyLean  = tanhf(wS * 0.46f) * 0.52f;       // Steady downwind bend (+ = right, matching clouds!)
     int minTopY = H - 1;
 
     struct SusukiTip { float x, y, ang; };
@@ -6849,42 +6865,41 @@ void NatureScene::drawForegroundGrass(uint16_t* fb) {
         float x0 = gb.x;
         float iOrig = x0 / S;
         float h = gb.baseH;
-        // Subtle natural stiffness variation (0.88..1.12) so neighbors always bend together coherently!
-        float flex = 0.88f + 0.24f * (0.5f + 0.5f * fastSin((float)idx * 0.65f));
+        // Taller blades are naturally more supple & lag slightly behind shorter blades as each gust passes!
+        float hNorm = constrain((h / S - 58.0f) / 74.0f, 0.0f, 1.0f);
+        float flex  = 0.80f + 0.36f * hNorm + 0.08f * fastSin((float)idx * 1.17f);
+        float lag   = hNorm * 0.55f;
 
-        // Coherent rolling downwind gust wave (strictly 0..1 downwind push — NEVER whips backwards upwind!)
-        float wavePos1 = wO * gustSpeed + iOrig * 0.0068f;
-        float wavePos2 = wO * (gustSpeed * 0.62f) + iOrig * 0.0038f + 1.8f;
-        float gust1 = 0.5f + 0.5f * fastSin(wavePos1);
-        gust1 = gust1 * gust1;
-        float gust2 = 0.5f + 0.5f * fastSin(wavePos2);
-        float gustPushMid = (gust1 * 0.72f + gust2 * 0.28f);
+        // Travelling downwind gust waves (wO*speed - iOrig*k -> visibly rolls LEFT-TO-RIGHT across the grass!)
+        // Shaped with pow(..., 2.2) so blades gently lean downwind when a gust passes, then softly recover partway —
+        // NEVER swinging symmetrically left-and-right like a metronome!
+        float ph1 = wO * waveSpeed1 - iOrig * 0.0175f - lag;
+        float ph2 = wO * waveSpeed2 - iOrig * 0.0088f + 1.35f - lag * 0.6f;
+        float g1  = 0.5f + 0.5f * fastSin(ph1);
+        g1 = g1 * g1 * (0.4f + 0.6f * g1); // Smooth rolling crest + relaxed trough
+        float g2  = 0.5f + 0.5f * fastSin(ph2);
+        g2 = g2 * g2;
+        float gustSwell = g1 * 0.68f + g2 * 0.32f;
 
-        // Tip lags gracefully behind mid-blade by ~0.42 rad as the wind gust travels past!
-        float gustTip1 = 0.5f + 0.5f * fastSin(wavePos1 - 0.42f);
-        gustTip1 = gustTip1 * gustTip1;
-        float gustPushTip = (gustTip1 * 0.75f + gust2 * 0.25f);
+        // Delicate micro-ripple near tip only during gusts (soft & organic)
+        float tipRipple = fastSin(wO * (2.1f + windNorm * 1.4f) - iOrig * 0.032f - lag) * (0.018f + 0.055f * windNorm) * (0.35f + 0.65f * gustSwell);
 
-        // Gentle calm-breeze sway ONLY when wind is truly light (<0.45), fading out completely in strong wind
-        float calmWeight = constrain(1.0f - strongW * 1.4f, 0.0f, 1.0f);
-        float calmSway = fastSin(wO * 0.85f + iOrig * 0.0055f) * 0.16f * fminf(wS, 0.45f) * calmWeight;
-        // Very subtle coherent tip micro-shimmer (NEVER violent chaotic thrashing!)
-        float tipMicro = fastSin(wO * (1.8f + fminf(wS, 2.0f) * 0.5f) + iOrig * 0.015f) * (0.025f + 0.045f * strongW);
+        // Gentle static lean fades cleanly into downwind bow as wind increases
+        float rootLean = (gb.staticLean / fmaxf(18.0f * S, h)) * (0.55f - 0.35f * windNorm);
+        float windBend = (steadyLean + gustSwell * (0.16f + 0.58f * windNorm)) * flex;
+        float tipAng   = constrain(rootLean + windBend + tipRipple, -0.32f, 1.34f);
 
-        float initAng = (gb.staticLean / fmaxf(14.0f * S, h)) * (1.0f - strongW * 0.65f);
-        float angMid = constrain(initAng + (baseLeanAng - gustPushMid * (0.14f + 0.34f * strongW)) * flex + calmSway, -1.12f, 0.28f);
-        float angTip = constrain(angMid * 1.32f - gustPushTip * (0.10f + 0.24f * strongW) * flex + tipMicro, -1.42f, 0.36f);
-
-        // True arc-length-preserving tip & mid coordinates
+        // True anchored-root C-curve: bottom half bends gently (~28% of tip angle), upper half arcs gracefully!
+        float midAng = tipAng * 0.28f + rootLean * 0.35f;
         float seg1 = h * 0.52f, seg2 = h * 0.50f;
-        float midDx = sinf(angMid * 0.58f) * seg1;
-        float tipDx = midDx + sinf(angTip) * seg2;
-        float effH  = fmaxf(10.0f, cosf(angMid * 0.58f) * seg1 + cosf(angTip) * seg2);
+        float midDx = sinf(midAng) * seg1;
+        float tipDx = midDx + sinf(tipAng) * seg2;
+        float effH  = fmaxf(10.0f, cosf(midAng) * seg1 + cosf(tipAng) * seg2);
         int topY = max(0, (int)(H - 1 - effH));
         if (topY < minTopY) minTopY = topY;
 
         if (isAutumnSusuki && (idx % 7 == 3) && nSusuki < 32 && h > 82.0f * S) {
-            susukiTips[nSusuki++] = { x0 + tipDx, (float)topY, angTip };
+            susukiTips[nSusuki++] = { x0 + tipDx, (float)topY, tipAng };
         }
 
         // Fit smooth parabola x(dy) = x0 + a*dy + b*dy^2 passing through root(0), mid(effH/2), tip(effH)!

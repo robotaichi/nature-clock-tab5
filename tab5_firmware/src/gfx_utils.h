@@ -242,19 +242,23 @@ static inline void fillSoftCloudPuff(uint16_t* buf, int w, int h,
             float a = maxAlpha * inv * inv * (1.25f - 0.25f * inv);
             uint32_t a32 = (uint32_t)(a * 32.0f + 0.5f);
             if (a32 == 0) continue;
-            uint16_t outC;
-            if (a32 >= 32) {
-                outC = rowCol;
-            } else {
-                uint16_t bg = buf[y * w + x];
-                uint32_t bg32 = (bg | ((uint32_t)bg << 16)) & 0x07E0F81FU;
-                uint32_t res = ((((fg32 - bg32) * a32) >> 5) + bg32) & 0x07E0F81FU;
-                outC = (uint16_t)(res | (res >> 16));
-            }
             int xLim = min(rx1 + 1, x + step);
-            for (int yy = y; yy < yLim; ++yy) {
-                uint16_t* dst = buf + yy * w;
-                for (int xx = x; xx < xLim; ++xx) dst[xx] = outC;
+            if (a32 >= 32) {
+                for (int yy = y; yy < yLim; ++yy) {
+                    uint16_t* dst = buf + yy * w;
+                    for (int xx = x; xx < xLim; ++xx) dst[xx] = rowCol;
+                }
+            } else {
+                // Blend EACH pixel against its own underlying sky/sun/moon pixel (ZERO 4x4 block flicker!)
+                for (int yy = y; yy < yLim; ++yy) {
+                    uint16_t* dst = buf + yy * w;
+                    for (int xx = x; xx < xLim; ++xx) {
+                        uint16_t bg = dst[xx];
+                        uint32_t bg32 = (bg | ((uint32_t)bg << 16)) & 0x07E0F81FU;
+                        uint32_t res = ((((fg32 - bg32) * a32) >> 5) + bg32) & 0x07E0F81FU;
+                        dst[xx] = (uint16_t)(res | (res >> 16));
+                    }
+                }
             }
         }
     }
@@ -291,11 +295,10 @@ static inline void fillGlowAdd(uint16_t* buf, int w, int h, float cx, float cy, 
             uint8_t ag = (uint8_t)min(255, (int)(gScale * f));
             uint8_t ab = (uint8_t)min(255, (int)(bScale * f));
             if ((ar | ag | ab) == 0) continue;
-            uint16_t lit = add565(buf[y * w + x], ar, ag, ab);
             int xLim = min(rx1 + 1, x + step);
             for (int yy = y; yy < yLim; ++yy) {
                 uint16_t* dst = buf + yy * w;
-                for (int xx = x; xx < xLim; ++xx) dst[xx] = lit;
+                for (int xx = x; xx < xLim; ++xx) dst[xx] = add565(dst[xx], ar, ag, ab);
             }
         }
     }

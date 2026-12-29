@@ -109,13 +109,21 @@ private:
         float f2Lp = 0.0f, f2Bp = 0.0f;
         float f3Lp = 0.0f, f3Bp = 0.0f;
         float jitLp = 0.0f;
-        // Real recorded 16kHz 4-bit IMA-ADPCM playback state (sampleId >= 0 -> real recording!)
+        // Real recorded 16kHz 4-bit IMA-ADPCM playback state (variable pitch, random slice & distance air-LP!)
         int8_t  sampleId = -1;
         uint32_t samplePos = 0;
         uint32_t sampleLen = 0;
+        uint32_t playEndSample = 0;
         uint32_t dataOffset = 0;
         int32_t adpcmPred = 0;
         int8_t  adpcmIdx = 0;
+        float sampleRateMul = 1.0f;
+        float sampleFrac = 0.0f;
+        float prevAdpcm = 0.0f;
+        float curAdpcm = 0.0f;
+        float fadeInDur = 0.0f;
+        float fadeOutDur = 0.0f;
+        float distLpAlpha = 1.0f;
         float seed = 0.0f;
         uint8_t variant = 0;
     };
@@ -171,6 +179,7 @@ private:
     uint32_t brookPos = 0;
     int32_t  brookPred = 0;
     int8_t   brookIdx = 0;
+    float    brookFrac = 0.0f, brookPrev = 0.0f, brookCur = 0.0f;
     float streamLp = 0.0f, streamBp = 0.0f, streamLp2 = 0.0f, streamBp2 = 0.0f;
     float streamBubEnv = 0.0f, streamBubPhase = 0.0f, streamBubFreq = 720.0f;
     float carLp = 0.0f, carPhase = 0.0f;
@@ -178,6 +187,7 @@ private:
     float lfoPhase = 0.0f;
     float insectPhase1 = 0.0f, insectPhase2 = 0.0f, insectEnvPhase = 0.0f;
     float autoCallTimerOwl = 4.0f;
+    bool  owlEchoPending = false;
     float autoCallTimerHigurashi = 4.0f;
     float autoCallTimerBird = 11.0f;
     float autoCallTimerInsect = 0.8f;
