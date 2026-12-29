@@ -4463,161 +4463,209 @@ void NatureScene::drawSingleCar(uint16_t* fb, bool isNight, bool isVisitorCar) {
             }
         }
 
-        // TRUE 3D PROJECTED ROTATING CAR VIEW DURING U-TURN (turnScaleX = signed cos(theta) in [-1, 1) -> ZERO 2D squashing!)
-        if (turnScaleX < 0.992f) {
+        // TRUE 3D PROJECTED ROTATING CAR VIEW DURING U-TURN (turnScaleX = signed cos(theta) in (-1, 1))
+        // Converges PIXEL-FOR-PIXEL to the side-view car as sinT -> 0 (BOTH at theta=0 and theta=PI -> ZERO 3D<->2D pop!)
+        if (fabsf(turnScaleX) < 0.998f) {
             float cosT = constrain(turnScaleX, -1.0f, 1.0f);
             float sinT = sqrtf(fmaxf(0.0f, 1.0f - cosT * cosT));
             float absCos = fabsf(cosT);
-            float halfL = 24.0f * cs, halfW = 11.2f * cs;
-            float cabL  = 15.2f * cs, cabW  = 9.6f * cs;
-            float roofL = 9.8f * cs,  roofW = 8.2f * cs;
+            // Match side-view car proportions EXACTLY pixel-for-pixel (asymmetric hood/trunk & cabin!)
+            float halfL     = 24.0f * cs, halfW = 11.2f * cs;
+            float cabRear   = -14.5f * cs, cabFront  = +16.0f * cs, cabW  = 9.6f * cs;
+            float roofRear  =  -9.0f * cs, roofFront = +10.5f * cs, roofW = 8.2f * cs;
             auto px3 = [&](float lx, float lz) { return cx + lx * cosT + lz * sinT; };
-            auto py3 = [&](float lx, float lz, float ly) { return y0 + ly + (lx * sinT - lz * cosT) * 0.16f; };
+            // Multiply lz depth term by sinT so as sinT -> 0, EVERY vertex converges to EXACT y0 + ly (0.0px jump!)
+            auto py3 = [&](float lx, float lz, float ly) { return y0 + ly + (lx * sinT - lz * cosT * sinT) * 0.15f; };
 
-            uint16_t hiCol     = lerp565(bodyCol, rgb565(255, 255, 255), 0.14f);
-            uint16_t frontCol  = lerp565(bodyCol, shadeC, 0.18f);
+            float topVis       = constrain(sinT * 2.8f, 0.0f, 1.0f);
+            uint16_t hiCol     = lerp565(bodyCol, rgb565(255, 255, 255), 0.13f * topVis);
+            uint16_t frontCol  = lerp565(bodyCol, shadeC, 0.16f * topVis);
             uint16_t grilleCol = lerp565(rgb565(34, 38, 46), rgb565(14, 16, 22), nightBlend * 0.6f);
             uint16_t plateCol  = lerp565(rgb565(242, 244, 240), rgb565(98, 104, 112), nightBlend * 0.72f);
             bool occupied      = (seatedMask != 0);
             bool headLightsOn  = engineOn && occupied && (isNight || nightBlend > 0.22f || rainy);
+            bool tailLightsOn  = headLightsOn;
+            bool brakeOn       = braking && engineOn && occupied;
             uint16_t headOffC  = lerp565(shadeC, rgb565(20, 26, 36), 0.62f);
+            uint16_t tailOffC  = lerp565(shadeC, rgb565(46, 16, 20), 0.60f);
             uint16_t headCol   = headLightsOn ? rgb565(255, 248, 186) : headOffC;
 
             // 1. 3D Shadow seated cleanly at the bottom of the tires (cy + 2.4*cs)!
             float projHalfW = halfL * absCos + halfW * sinT;
-            drawGroundCastShadow(fb, cx, cy + 2.4f * cs, projHalfW * 1.02f, 4.0f * cs, 21.0f * cs, 1.0f);
+            drawGroundCastShadow(fb, cx, cy + 2.4f * cs, projHalfW * 1.02f, 3.8f * cs, 21.0f * cs, 1.0f);
 
-            // Helper to draw one 3D tire at (lx, lz)
+            // Helper to draw one 3D tire matching 2D wheel position (y0 - 2.2*cs, r = 4.8*cs) at sinT -> 0!
             auto drawTire3D = [&](float lx, float lz, bool isFront) {
                 float wx = px3(lx, lz);
-                float wy = py3(lx, lz, -2.6f * cs);
+                float wy = py3(lx, lz, -2.2f * cs);
                 float wRx = (2.8f + 2.0f * absCos) * cs;
-                fillEllipseRot(fb, W, H, wx, wy, wRx, 4.6f * cs, isFront ? (steer * 0.16f) : 0.0f, tireC, 1.0f);
-                if (absCos > 0.22f) {
-                    fillEllipseRot(fb, W, H, wx, wy, wRx * 0.45f, 2.2f * cs, 0.0f, hubC, 0.92f * absCos);
+                fillEllipseRot(fb, W, H, wx, wy, wRx, 4.8f * cs, isFront ? (steer * 0.16f) : 0.0f, tireC, 1.0f);
+                if (absCos > 0.18f) {
+                    fillEllipseRot(fb, W, H, wx, wy, wRx * 0.48f, 2.3f * cs, 0.0f, hubC, 0.95f * absCos);
                 }
             };
-            // Visible side is lzSide = (cosT >= 0 ? -halfW : +halfW) — wait: depth Z toward viewer = lx*sinT - lz*cosT!
-            // Maximize (-lz*cosT): if cosT >= 0, lzNear = -halfW; if cosT < 0, lzNear = +halfW!
-            float lzNear = (cosT >= 0.0f) ? -halfW : +halfW;
-            float lzFar  = -lzNear;
-            float cabNear = (cosT >= 0.0f) ? -cabW : +cabW;
+            float lzNear   = (cosT >= 0.0f) ? -halfW : +halfW;
+            float lzFar    = -lzNear;
+            float cabNear  = (cosT >= 0.0f) ? -cabW  : +cabW;
             float roofNear = (cosT >= 0.0f) ? -roofW : +roofW;
 
-            // 2. Far-side tires (behind body)
-            drawTire3D(-14.5f * cs, lzFar * 0.92f, false);
-            drawTire3D(+14.5f * cs, lzFar * 0.92f, true);
+            // 2. Far-side tires (visible behind chassis only when angled)
+            if (sinT > 0.14f) {
+                drawTire3D(-14.5f * cs, lzFar * 0.92f, false);
+                drawTire3D(+14.5f * cs, lzFar * 0.92f, true);
+            }
 
-            // 3. Camera-facing side wall of lower chassis + cabin side windows (smoothly foreshortens as front face turns in!)
-            if (absCos > 0.06f) {
+            // 3. Camera-facing side wall of lower chassis + cabin + side windows + visible side occupants!
+            if (absCos > 0.05f) {
                 float qx[4] = { px3(-halfL, lzNear), px3(+halfL, lzNear), px3(+halfL, lzNear), px3(-halfL, lzNear) };
-                float qy[4] = { py3(-halfL, lzNear, -12.4f * cs), py3(+halfL, lzNear, -12.4f * cs),
-                                py3(+halfL, lzNear, -2.6f * cs),  py3(-halfL, lzNear, -2.6f * cs) };
+                float qy[4] = { py3(-halfL, lzNear, -12.5f * cs), py3(+halfL, lzNear, -12.5f * cs),
+                                py3(+halfL, lzNear, -2.5f * cs),  py3(-halfL, lzNear, -2.5f * cs) };
                 fillPolygonBlend(fb, W, H, qx, qy, 4, bodyCol, 1.0f);
-                // Side lower shade rocker
                 float sx4[4] = { px3(-halfL, lzNear), px3(+halfL, lzNear), px3(+halfL, lzNear), px3(-halfL, lzNear) };
-                float sy4[4] = { py3(-halfL, lzNear, -5.2f * cs), py3(+halfL, lzNear, -5.2f * cs),
-                                 py3(+halfL, lzNear, -2.6f * cs), py3(-halfL, lzNear, -2.6f * cs) };
+                float sy4[4] = { py3(-halfL, lzNear, -5.0f * cs), py3(+halfL, lzNear, -5.0f * cs),
+                                 py3(+halfL, lzNear, -2.2f * cs), py3(-halfL, lzNear, -2.2f * cs) };
                 fillPolygonBlend(fb, W, H, sx4, sy4, 4, shadeC, 1.0f);
-                // Side cabin frame + side glass
-                float cx4[4] = { px3(-cabL, cabNear), px3(-roofL, roofNear), px3(+roofL, roofNear), px3(+cabL, cabNear) };
-                float cy4[4] = { py3(-cabL, cabNear, -12.2f * cs), py3(-roofL, roofNear, -21.4f * cs),
-                                 py3(+roofL, roofNear, -21.4f * cs), py3(+cabL, cabNear, -12.2f * cs) };
+                // Side cabin frame & glass matching 2D exact trapezoid [-14.5, -9.0, +10.5, +16.0]
+                float cx4[4] = { px3(cabRear, cabNear), px3(roofRear, roofNear), px3(roofFront, roofNear), px3(cabFront, cabNear) };
+                float cy4[4] = { py3(cabRear, cabNear, -12.2f * cs), py3(roofRear, roofNear, -21.5f * cs),
+                                 py3(roofFront, roofNear, -21.5f * cs), py3(cabFront, cabNear, -12.2f * cs) };
                 fillPolygonBlend(fb, W, H, cx4, cy4, 4, bodyCol, 1.0f);
-                float gx4[4] = { px3(-cabL * 0.84f, cabNear), px3(-roofL * 0.82f, roofNear), px3(+roofL * 0.82f, roofNear), px3(+cabL * 0.84f, cabNear) };
-                float gy4[4] = { py3(-cabL * 0.84f, cabNear, -12.9f * cs), py3(-roofL * 0.82f, roofNear, -19.8f * cs),
-                                 py3(+roofL * 0.82f, roofNear, -19.8f * cs), py3(+cabL * 0.84f, cabNear, -12.9f * cs) };
+                float gx4[4] = { px3(-11.8f * cs, cabNear), px3(-7.6f * cs, roofNear), px3(+8.6f * cs, roofNear), px3(+13.0f * cs, cabNear) };
+                float gy4[4] = { py3(-11.8f * cs, cabNear, -12.8f * cs), py3(-7.6f * cs, roofNear, -19.8f * cs),
+                                 py3(+8.6f * cs, roofNear, -19.8f * cs), py3(+13.0f * cs, cabNear, -12.8f * cs) };
                 fillPolygonBlend(fb, W, H, gx4, gy4, 4, glassC, 0.90f);
-                drawLineBlend(fb, W, H, px3(0.0f, roofNear), py3(0.0f, roofNear, -19.8f * cs),
-                              px3(0.0f, cabNear), py3(0.0f, cabNear, -12.6f * cs), shadeC, 0.95f, fmaxf(1.2f, 1.5f * cs));
-            }
 
-            // 4. 3D Hood Top Surface + 3D Roof Top Surface (instant solid 3D car volume!)
-            {
-                float hx[4] = { px3(+cabL, -cabW), px3(+cabL, +cabW), px3(+halfL, +halfW), px3(+halfL, -halfW) };
-                float hy[4] = { py3(+cabL, -cabW, -12.5f * cs), py3(+cabL, +cabW, -12.5f * cs),
-                                py3(+halfL, +halfW, -11.4f * cs), py3(+halfL, -halfW, -11.4f * cs) };
-                fillPolygonBlend(fb, W, H, hx, hy, 4, hiCol, 1.0f);
-
-                float rfx[4] = { px3(-roofL, -roofW), px3(-roofL, +roofW), px3(+roofL, +roofW), px3(+roofL, -roofW) };
-                float rfy[4] = { py3(-roofL, -roofW, -21.5f * cs), py3(-roofL, +roofW, -21.5f * cs),
-                                 py3(+roofL, +roofW, -21.5f * cs), py3(+roofL, -roofW, -21.5f * cs) };
-                fillPolygonBlend(fb, W, H, rfx, rfy, 4, hiCol, 1.0f);
-            }
-
-            // 5. 3D FRONT FACE OF CAR (windshield + occupants + bumper + grille + license plate + BOTH headlights + side mirrors!)
-            if (sinT > 0.05f) {
-                // Front windshield pillar frame & slanted front glass
-                float wfx[4] = { px3(+cabL, -cabW), px3(+cabL, +cabW), px3(+roofL, +roofW), px3(+roofL, -roofW) };
-                float wfy[4] = { py3(+cabL, -cabW, -12.4f * cs), py3(+cabL, +cabW, -12.4f * cs),
-                                 py3(+roofL, +roofW, -21.4f * cs), py3(+roofL, -roofW, -21.4f * cs) };
-                fillPolygonBlend(fb, W, H, wfx, wfy, 4, bodyCol, 1.0f);
-                float wgx[4] = { px3(+cabL * 0.99f, -cabW * 0.84f), px3(+cabL * 0.99f, +cabW * 0.84f),
-                                 px3(+roofL * 1.01f, +roofW * 0.84f), px3(+roofL * 1.01f, -roofW * 0.84f) };
-                float wgy[4] = { py3(+cabL * 0.99f, -cabW * 0.84f, -13.1f * cs), py3(+cabL * 0.99f, +cabW * 0.84f, -13.1f * cs),
-                                 py3(+roofL * 1.01f, +roofW * 0.84f, -20.0f * cs), py3(+roofL * 1.01f, -roofW * 0.84f, -20.0f * cs) };
-                fillPolygonBlend(fb, W, H, wgx, wgy, 4, glassC, 0.92f);
-
-                // Driver & front passenger clearly visible through the front windshield!
-                if (seatedMask != 0 && sinT > 0.25f) {
+                // Side-window occupants fade smoothly as side wall rotates away -> zero pop!
+                if (seatedMask != 0 && absCos > 0.25f) {
+                    float occA = constrain((absCos - 0.25f) * 1.6f, 0.0f, 1.0f);
                     uint16_t skinC = lerp565(rgb565(248, 210, 180), rgb565(132, 110, 98), nightBlend * 0.55f);
-                    float ox = px3(+roofL * 1.15f, -3.4f * cs), oy = py3(+roofL * 1.15f, -3.4f * cs, -16.8f * cs);
-                    fillCircleBlend(fb, W, H, ox, oy, 1.9f * cs, skinC, 0.94f);
-                    fillUpperSemiCircle(fb, W, H, ox, oy - 0.5f * cs, 2.0f * cs, rgb565(48, 36, 30), 0.94f);
+                    if (seatedMask & 0x01) {
+                        float fx = px3(+4.4f * cs, cabNear * 0.85f), fy = py3(+4.4f * cs, cabNear * 0.85f, -17.6f * cs);
+                        fillCircleBlend(fb, W, H, fx, fy, 2.1f * cs, skinC, 0.96f * occA);
+                        fillUpperSemiCircle(fb, W, H, fx, fy - 0.6f * cs, 2.15f * cs, rgb565(48, 36, 30), 0.96f * occA);
+                    }
                     if (seatedMask & 0x02) {
-                        float ox2 = px3(+roofL * 1.15f, +3.4f * cs), oy2 = py3(+roofL * 1.15f, +3.4f * cs, -16.8f * cs);
-                        fillCircleBlend(fb, W, H, ox2, oy2, 1.8f * cs, skinC, 0.92f);
-                        fillUpperSemiCircle(fb, W, H, ox2, oy2 - 0.5f * cs, 1.9f * cs, rgb565(92, 54, 36), 0.92f);
+                        float lx2 = isVisitorCar ? (-5.2f * cs) : (+2.2f * cs);
+                        float px2 = px3(lx2, cabNear * 0.85f), py2 = py3(lx2, cabNear * 0.85f, -17.4f * cs);
+                        fillCircleBlend(fb, W, H, px2, py2, 1.95f * cs, skinC, 0.94f * occA);
+                        fillUpperSemiCircle(fb, W, H, px2, py2 - 0.6f * cs, 2.0f * cs, rgb565(92, 54, 36), 0.94f * occA);
+                    }
+                    if (seatedMask & 0x04) {
+                        float rx2 = px3(-5.2f * cs, cabNear * 0.85f), ry2 = py3(-5.2f * cs, cabNear * 0.85f, -16.6f * cs);
+                        fillCircleBlend(fb, W, H, rx2, ry2, 1.8f * cs, skinC, 0.96f * occA);
+                        fillUpperSemiCircle(fb, W, H, rx2, ry2 - 0.5f * cs, 1.85f * cs, rgb565(48, 36, 30), 0.96f * occA);
                     }
                 }
-                // Left & right exterior side mirrors sticking cleanly out from both A-pillars!
-                for (int m = -1; m <= 1; m += 2) {
-                    float mx0 = px3(+cabL * 0.92f, m * cabW), my0 = py3(+cabL * 0.92f, m * cabW, -13.6f * cs);
-                    float mx1 = px3(+cabL * 0.92f, m * (cabW + 2.4f * cs)), my1 = py3(+cabL * 0.92f, m * (cabW + 2.4f * cs), -14.2f * cs);
-                    drawLineBlend(fb, W, H, mx0, my0, mx1, my1, shadeC, 0.96f, fmaxf(1.5f, 2.0f * cs));
+                // Center B-pillar matching 2D exact position!
+                drawLineBlend(fb, W, H, px3(0.0f, roofNear), py3(0.0f, roofNear, -19.8f * cs),
+                              px3(0.0f, cabNear), py3(0.0f, cabNear, -12.5f * cs), shadeC, 0.95f, fmaxf(1.2f, 1.6f * cs));
+
+                // Rear taillight on side corner matching 2D exact position (-23.5*cs, y0 - 8.5*cs)!
+                float rlX = px3(-23.5f * cs, lzNear * 0.86f);
+                float rlY = py3(-23.5f * cs, lzNear * 0.86f, -8.5f * cs);
+                if (tailLightsOn || brakeOn) {
+                    uint16_t rc = brakeOn ? rgb565(255, 36, 36) : rgb565(238, 44, 44);
+                    fillCircleBlend(fb, W, H, rlX, rlY, (brakeOn ? 2.4f : 1.9f) * cs, rc, 0.98f * absCos);
+                    fillGlowAdd(fb, W, H, rlX, rlY, (brakeOn ? 4.2f : 3.2f) * cs, 255, 42, 42, (brakeOn ? 0.55f : 0.36f) * absCos);
+                } else {
+                    fillEllipseRot(fb, W, H, rlX, rlY, 1.1f * cs, 1.5f * cs, 0.0f, tailOffC, 0.90f * absCos);
+                }
+            }
+
+            // 4. 3D Hood Top Surface & Roof Top Surface (fade seamlessly to 0px as sinT -> 0!)
+            if (sinT > 0.06f) {
+                float hx[4] = { px3(cabFront, -cabW), px3(cabFront, +cabW), px3(+halfL, +halfW), px3(+halfL, -halfW) };
+                float hy[4] = { py3(cabFront, -cabW, -12.5f * cs), py3(cabFront, +cabW, -12.5f * cs),
+                                py3(+halfL, +halfW, -12.0f * cs), py3(+halfL, -halfW, -12.0f * cs) };
+                fillPolygonBlend(fb, W, H, hx, hy, 4, hiCol, topVis);
+
+                float rfx[4] = { px3(roofRear, -roofW), px3(roofRear, +roofW), px3(roofFront, +roofW), px3(roofFront, -roofW) };
+                float rfy[4] = { py3(roofRear, -roofW, -21.5f * cs), py3(roofRear, +roofW, -21.5f * cs),
+                                 py3(roofFront, +roofW, -21.5f * cs), py3(roofFront, -roofW, -21.5f * cs) };
+                fillPolygonBlend(fb, W, H, rfx, rfy, 4, hiCol, topVis);
+            }
+
+            // 5. 3D FRONT FACE OF CAR (smoothly rotates into view proportionally to sinT!)
+            if (sinT > 0.05f) {
+                // Front windshield frame & slanted glass
+                float wfx[4] = { px3(cabFront, -cabW), px3(cabFront, +cabW), px3(roofFront, +roofW), px3(roofFront, -roofW) };
+                float wfy[4] = { py3(cabFront, -cabW, -12.3f * cs), py3(cabFront, +cabW, -12.3f * cs),
+                                 py3(roofFront, +roofW, -21.5f * cs), py3(roofFront, -roofW, -21.5f * cs) };
+                fillPolygonBlend(fb, W, H, wfx, wfy, 4, bodyCol, topVis);
+                float wgx[4] = { px3(cabFront * 0.99f, -cabW * 0.84f), px3(cabFront * 0.99f, +cabW * 0.84f),
+                                 px3(roofFront * 1.01f, +roofW * 0.84f), px3(roofFront * 1.01f, -roofW * 0.84f) };
+                float wgy[4] = { py3(cabFront * 0.99f, -cabW * 0.84f, -13.0f * cs), py3(cabFront * 0.99f, +cabW * 0.84f, -13.0f * cs),
+                                 py3(roofFront * 1.01f, +roofW * 0.84f, -19.9f * cs), py3(roofFront * 1.01f, -roofW * 0.84f, -19.9f * cs) };
+                fillPolygonBlend(fb, W, H, wgx, wgy, 4, glassC, 0.92f * topVis);
+
+                // Windshield occupants fade smoothly in as front glass turns toward camera!
+                if (seatedMask != 0 && sinT > 0.25f) {
+                    float fOccA = constrain((sinT - 0.25f) * 1.6f, 0.0f, 1.0f);
+                    uint16_t skinC = lerp565(rgb565(248, 210, 180), rgb565(132, 110, 98), nightBlend * 0.55f);
+                    float ox = px3(roofFront * 1.12f, -3.4f * cs), oy = py3(roofFront * 1.12f, -3.4f * cs, -16.8f * cs);
+                    fillCircleBlend(fb, W, H, ox, oy, 1.9f * cs, skinC, 0.94f * fOccA);
+                    fillUpperSemiCircle(fb, W, H, ox, oy - 0.5f * cs, 2.0f * cs, rgb565(48, 36, 30), 0.94f * fOccA);
+                    if (seatedMask & 0x02) {
+                        float ox2 = px3(roofFront * 1.12f, +3.4f * cs), oy2 = py3(roofFront * 1.12f, +3.4f * cs, -16.8f * cs);
+                        fillCircleBlend(fb, W, H, ox2, oy2, 1.8f * cs, skinC, 0.92f * fOccA);
+                        fillUpperSemiCircle(fb, W, H, ox2, oy2 - 0.5f * cs, 1.9f * cs, rgb565(92, 54, 36), 0.92f * fOccA);
+                    }
+                }
+                // Side mirrors fade smoothly in as car turns toward front
+                if (sinT > 0.16f) {
+                    float mA = constrain((sinT - 0.16f) * 2.2f, 0.0f, 0.96f);
+                    for (int m = -1; m <= 1; m += 2) {
+                        float mx0 = px3(cabFront * 0.92f, m * cabW), my0 = py3(cabFront * 0.92f, m * cabW, -13.6f * cs);
+                        float mx1 = px3(cabFront * 0.92f, m * (cabW + 2.2f * cs)), my1 = py3(cabFront * 0.92f, m * (cabW + 2.2f * cs), -14.1f * cs);
+                        drawLineBlend(fb, W, H, mx0, my0, mx1, my1, shadeC, mA, fmaxf(1.4f, 1.9f * cs));
+                    }
                 }
 
                 // Front fascia & bumper quad
                 float fbx[4] = { px3(+halfL, -halfW), px3(+halfL, +halfW), px3(+halfL, +halfW), px3(+halfL, -halfW) };
-                float fby[4] = { py3(+halfL, -halfW, -11.5f * cs), py3(+halfL, +halfW, -11.5f * cs),
-                                 py3(+halfL, +halfW, -2.6f * cs),  py3(+halfL, -halfW, -2.6f * cs) };
-                fillPolygonBlend(fb, W, H, fbx, fby, 4, frontCol, 1.0f);
-                // Lower front bumper lip
+                float fby[4] = { py3(+halfL, -halfW, -12.0f * cs), py3(+halfL, +halfW, -12.0f * cs),
+                                 py3(+halfL, +halfW, -2.5f * cs),  py3(+halfL, -halfW, -2.5f * cs) };
+                fillPolygonBlend(fb, W, H, fbx, fby, 4, frontCol, topVis);
                 float flx[4] = { px3(+halfL, -halfW), px3(+halfL, +halfW), px3(+halfL, +halfW), px3(+halfL, -halfW) };
                 float fly[4] = { py3(+halfL, -halfW, -5.0f * cs), py3(+halfL, +halfW, -5.0f * cs),
-                                 py3(+halfL, +halfW, -2.6f * cs), py3(+halfL, -halfW, -2.6f * cs) };
-                fillPolygonBlend(fb, W, H, flx, fly, 4, shadeC, 1.0f);
+                                 py3(+halfL, +halfW, -2.2f * cs), py3(+halfL, -halfW, -2.2f * cs) };
+                fillPolygonBlend(fb, W, H, flx, fly, 4, shadeC, topVis);
 
-                // Dark radiator grille + crisp white license plate!
-                float grx[4] = { px3(+halfL, -5.2f * cs), px3(+halfL, +5.2f * cs), px3(+halfL, +5.2f * cs), px3(+halfL, -5.2f * cs) };
-                float gry[4] = { py3(+halfL, -5.2f * cs, -9.8f * cs), py3(+halfL, +5.2f * cs, -9.8f * cs),
-                                 py3(+halfL, +5.2f * cs, -6.2f * cs), py3(+halfL, -5.2f * cs, -6.2f * cs) };
-                fillPolygonBlend(fb, W, H, grx, gry, 4, grilleCol, 0.96f);
-                float plx[4] = { px3(+halfL, -2.8f * cs), px3(+halfL, +2.8f * cs), px3(+halfL, +2.8f * cs), px3(+halfL, -2.8f * cs) };
-                float ply[4] = { py3(+halfL, -2.8f * cs, -5.4f * cs), py3(+halfL, +2.8f * cs, -5.4f * cs),
-                                 py3(+halfL, +2.8f * cs, -3.3f * cs), py3(+halfL, -2.8f * cs, -3.3f * cs) };
-                fillPolygonBlend(fb, W, H, plx, ply, 4, plateCol, 0.96f);
+                // Dark radiator grille + crisp white license plate (fade smoothly in with sinT!)
+                if (sinT > 0.14f) {
+                    float dA = constrain((sinT - 0.14f) * 2.2f, 0.0f, 0.96f);
+                    float grx[4] = { px3(+halfL, -5.2f * cs), px3(+halfL, +5.2f * cs), px3(+halfL, +5.2f * cs), px3(+halfL, -5.2f * cs) };
+                    float gry[4] = { py3(+halfL, -5.2f * cs, -9.8f * cs), py3(+halfL, +5.2f * cs, -9.8f * cs),
+                                     py3(+halfL, +5.2f * cs, -6.2f * cs), py3(+halfL, -5.2f * cs, -6.2f * cs) };
+                    fillPolygonBlend(fb, W, H, grx, gry, 4, grilleCol, dA);
+                    float plx[4] = { px3(+halfL, -2.8f * cs), px3(+halfL, +2.8f * cs), px3(+halfL, +2.8f * cs), px3(+halfL, -2.8f * cs) };
+                    float ply[4] = { py3(+halfL, -2.8f * cs, -5.4f * cs), py3(+halfL, +2.8f * cs, -5.4f * cs),
+                                     py3(+halfL, +2.8f * cs, -3.3f * cs), py3(+halfL, -2.8f * cs, -3.3f * cs) };
+                    fillPolygonBlend(fb, W, H, plx, ply, 4, plateCol, dA);
+                }
 
-                // BOTH Left & Right Headlight lenses (+ warm twin beams when turning at night/rain!)
+                // BOTH Left & Right Headlight lenses (near-side matches 2D exact headlight position at sinT -> 0!)
                 for (int h = -1; h <= 1; h += 2) {
-                    float hlX = px3(+halfL, h * 8.2f * cs);
-                    float hlY = py3(+halfL, h * 8.2f * cs, -8.4f * cs);
-                    fillEllipseRot(fb, W, H, hlX, hlY, (1.6f + 1.1f * sinT) * cs, 1.9f * cs, 0.0f, headCol, 0.98f);
+                    bool isNearHl = ((h < 0 && cosT >= 0.0f) || (h > 0 && cosT < 0.0f));
+                    if (!isNearHl && sinT < 0.14f) continue;
+                    float hlX = px3(+halfL - 0.5f * cs, h * 8.2f * cs);
+                    float hlY = py3(+halfL - 0.5f * cs, h * 8.2f * cs, -8.5f * cs);
+                    float hlA = isNearHl ? 0.96f : constrain((sinT - 0.14f) * 2.4f, 0.0f, 0.96f);
+                    fillEllipseRot(fb, W, H, hlX, hlY, (1.3f + 1.1f * sinT) * cs, 1.8f * cs, 0.0f, headCol, hlA);
                     if (headLightsOn) {
-                        float str = isNight ? 1.0f : (0.45f + 0.55f * nightBlend);
-                        fillGlowAdd(fb, W, H, hlX, hlY, 5.2f * cs, 255, 250, 214, 0.55f * str);
-                        // Soft angled low-beam glow projecting forward along heading (cosT, sinT)!
+                        float str = (isNight ? 1.0f : (0.45f + 0.55f * nightBlend)) * hlA;
+                        fillGlowAdd(fb, W, H, hlX, hlY, 4.6f * cs, 255, 250, 214, 0.52f * str);
                         for (int b = 1; b <= 3; ++b) {
                             float d = (float)b * 12.0f * cs;
                             float bx = hlX + cosT * d;
-                            float by = hlY + sinT * d * 0.42f + (float)b * 2.2f * cs;
-                            fillGlowAdd(fb, W, H, bx, by, (6.5f + b * 4.5f) * cs, 255, 244, 192, (0.28f - b * 0.06f) * str);
+                            float by = hlY + sinT * d * 0.40f + (float)b * 2.0f * cs;
+                            fillGlowAdd(fb, W, H, bx, by, (6.0f + b * 4.2f) * cs, 255, 244, 192, (0.26f - b * 0.055f) * str);
                         }
                     }
                 }
             }
 
-            // 6. Camera-facing near-side tires (front & rear)
+            // 6. Camera-facing near-side tires (front & rear, exact 2D match at sinT -> 0!)
             drawTire3D(-14.5f * cs, lzNear * 0.94f, false);
             drawTire3D(+14.5f * cs, lzNear * 0.94f, true);
             return;
@@ -4631,11 +4679,11 @@ void NatureScene::drawSingleCar(uint16_t* fb, bool isNight, bool isVisitorCar) {
         fillRectBlend(fb, W, H, (int)(cx - bw * 0.5f), (int)(y0 - 12.5f * cs), bw, max(6, (int)(10.0f * cs)), bodyCol, 255);
         fillRectBlend(fb, W, H, (int)(cx - bw * 0.5f), (int)(y0 - 5.0f * cs), bw, max(2, (int)(2.8f * cs)), shadeC, 255);
 
-        // 3. Rounded upper cabin roof & crystal-clear cabin windows!
-        float rx[4] = { cx - 14.5f * cs * sx, cx - 9.0f * cs * sx, cx + 10.5f * cs * sx, cx + 16.0f * cs * sx };
+        // 3. Rounded upper cabin roof & crystal-clear cabin windows (mirrored cleanly by dir -> 0px seam with 3D U-turn!)
+        float rx[4] = { cx - dir * 14.5f * cs * sx, cx - dir * 9.0f * cs * sx, cx + dir * 10.5f * cs * sx, cx + dir * 16.0f * cs * sx };
         float ry[4] = { y0 - 12.2f * cs - yawTilt * 0.25f, y0 - 21.5f * cs, y0 - 21.5f * cs, y0 - 12.2f * cs + yawTilt * 0.25f };
         fillPolygonBlend(fb, W, H, rx, ry, 4, bodyCol, 1.0f);
-        float gx[4] = { cx - 11.8f * cs * sx, cx - 7.6f * cs * sx, cx + 8.6f * cs * sx, cx + 13.0f * cs * sx };
+        float gx[4] = { cx - dir * 11.8f * cs * sx, cx - dir * 7.6f * cs * sx, cx + dir * 8.6f * cs * sx, cx + dir * 13.0f * cs * sx };
         float gy[4] = { y0 - 12.8f * cs, y0 - 19.8f * cs, y0 - 19.8f * cs, y0 - 12.8f * cs };
         fillPolygonBlend(fb, W, H, gx, gy, 4, glassC, 0.90f);
 
