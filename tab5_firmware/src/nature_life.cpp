@@ -1440,41 +1440,46 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                         if (sound) sound->triggerSfx(SFX_ROPE_SWISH, 0.58f);
                     }
                     break;
-                case 2: // Side-arm wind-up & brisk skim flick across the pond! (0.65s)
+                case 2: // Side-arm wind-up & realistic skim flick across the pond! (0.65s)
                     if (stoneSkip.timer >= 0.65f) {
                         stoneSkip.stage = 3;
                         stoneSkip.timer = 0.0f;
                         stoneSkip.skipsDone = 0;
-                        // Weighted random 1..5 consecutive skips! (Most often 2..4, occasionally 5!)
+                        bool isKid = skipper->isChild;
                         float rr = frand();
-                        stoneSkip.maxSkips = (rr < 0.16f) ? 1 : ((rr < 0.44f) ? 2 : ((rr < 0.76f) ? 3 : ((rr < 0.93f) ? 4 : 5)));
-                        stoneSkip.stoneX = skipper->x - 8.0f * S;
-                        stoneSkip.stoneY = pond.cy + frand(-pond.ry * 0.22f, pond.ry * 0.24f);
-                        stoneSkip.stoneZ = 14.0f * S;
-                        stoneSkip.stoneVx = -frand(125.0f, 152.0f) * S;
-                        stoneSkip.stoneVy = frand(-8.0f, 8.0f) * S;
-                        stoneSkip.stoneVz = 12.0f * S;
+                        // Realistic throw strength: Child skips 1..3 times nearby; Dad skips 2..4 times farther!
+                        stoneSkip.maxSkips = isKid
+                            ? ((rr < 0.30f) ? 1 : ((rr < 0.72f) ? 2 : ((rr < 0.94f) ? 3 : 4)))
+                            : ((rr < 0.16f) ? 2 : ((rr < 0.58f) ? 3 : ((rr < 0.88f) ? 4 : 5)));
+                        stoneSkip.stoneX = skipper->x - (isKid ? 6.5f : 8.5f) * S;
+                        stoneSkip.stoneY = pond.cy + frand(-pond.ry * 0.20f, pond.ry * 0.22f);
+                        stoneSkip.stoneZ = (isKid ? 10.5f : 13.5f) * S;
+                        stoneSkip.stoneVx = isKid ? -frand(56.0f, 74.0f) * S : -frand(82.0f, 104.0f) * S;
+                        stoneSkip.stoneVy = frand(-5.0f, 5.0f) * S;
+                        stoneSkip.stoneVz = (isKid ? 5.0f : 9.0f) * S;
                         stoneSkip.stoneInFlight = true;
                     }
                     break;
                 case 3: // Flat stone flying & skipping across the calm water surface!
                     if (stoneSkip.stoneInFlight) {
-                        stoneSkip.stoneVz -= 210.0f * S * dt;
+                        bool isKid = skipper->isChild;
+                        stoneSkip.stoneVz -= 220.0f * S * dt;
                         stoneSkip.stoneX += stoneSkip.stoneVx * dt;
                         stoneSkip.stoneY += stoneSkip.stoneVy * dt;
                         stoneSkip.stoneZ += stoneSkip.stoneVz * dt;
-                        bool inPondX = (stoneSkip.stoneX > pond.cx - pond.rx * 0.85f);
+                        bool inPondX = (stoneSkip.stoneX > pond.cx - pond.rx * 0.75f);
                         if (stoneSkip.stoneZ <= 0.0f) {
                             stoneSkip.stoneZ = 0.0f;
-                            if (stoneSkip.skipsDone < stoneSkip.maxSkips && inPondX && fabsf(stoneSkip.stoneVx) > 26.0f * S) {
+                            if (stoneSkip.skipsDone < stoneSkip.maxSkips && inPondX && fabsf(stoneSkip.stoneVx) > 22.0f * S) {
                                 // Crisp water skip bounce! Expanding ripple + light spray + crisp plop!
                                 stoneSkip.skipsDone++;
-                                stoneSkip.stoneVx *= 0.78f;
-                                stoneSkip.stoneVz = (46.0f - stoneSkip.skipsDone * 4.5f) * S;
+                                stoneSkip.stoneVx *= (isKid ? 0.73f : 0.76f);
+                                stoneSkip.stoneVz = ((isKid ? 29.0f : 36.0f) - stoneSkip.skipsDone * 4.2f) * S;
+                                if (stoneSkip.stoneVz < 14.0f * S) stoneSkip.stoneVz = 14.0f * S;
                                 stoneSkip.splashX = stoneSkip.stoneX;
                                 stoneSkip.splashY = stoneSkip.stoneY;
                                 stoneSkip.splashT = 0.65f;
-                                spawnPondRipple(stoneSkip.stoneX, stoneSkip.stoneY, (12.0f + stoneSkip.skipsDone * 1.8f) * S, 2.2f);
+                                spawnPondRipple(stoneSkip.stoneX, stoneSkip.stoneY, (10.5f + stoneSkip.skipsDone * 1.6f) * S, 2.2f);
                                 if (sound) sound->triggerSfx(SFX_BOBBER_PLOP, 0.56f + 0.05f * stoneSkip.skipsDone);
                             } else {
                                 // Final "ポチャン！" plunge into the water!
@@ -1558,14 +1563,15 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                 case 2: // Tossing pebble in an arc toward the nearest swimming duck! (0.55s)
                     if (duckPrank.timer >= 0.55f) {
                         duckPrank.stage = 3; duckPrank.timer = 0.0f;
-                        // Aim right near duck 0 (slightly in front/beside so it splashes cleanly!)
-                        float aimX = (pond.duckCount > 0) ? (pond.ducks[0].x + 12.0f * S) : pond.cx;
+                        // Aim realistically within a child's natural tossing reach (near-to-mid pond, NEVER across the whole lake!)
+                        float aimX = (pond.duckCount > 0) ? (pond.ducks[0].x + 12.0f * S) : (pond.cx + pond.rx * 0.35f);
                         float aimY = (pond.duckCount > 0) ? pond.ducks[0].y : pond.cy;
-                        aimX = constrain(aimX, pond.cx - pond.rx * 0.55f, pond.cx + pond.rx * 0.55f);
+                        float minKidReachX = fmaxf(pond.cx + pond.rx * 0.08f, kid->x - 105.0f * S);
+                        aimX = constrain(aimX, minKidReachX, pond.cx + pond.rx * 0.68f);
                         duckPrank.pebbleX = kid->x - 6.0f * S;
-                        duckPrank.pebbleY = kid->y - 12.0f * S;
-                        duckPrank.pebbleZ = 14.0f * S;
-                        float flightT = 0.72f;
+                        duckPrank.pebbleY = kid->y - 10.0f * S;
+                        duckPrank.pebbleZ = 11.0f * S;
+                        float flightT = 0.56f;
                         duckPrank.pebbleVx = (aimX - duckPrank.pebbleX) / flightT;
                         duckPrank.pebbleVy = (aimY - duckPrank.pebbleY) / flightT;
                         duckPrank.pebbleVz = (0.5f * 200.0f * S * flightT) - (duckPrank.pebbleZ / flightT);
