@@ -447,6 +447,14 @@ struct HouseState {
     float curtainCloseAmt = 0.0f;    // 0.0=fully open .. 1.0=fully closed
     float curtainTarget = 0.0f;      // 0.0 or 1.0
     int8_t curtainDebugMode = -1;    // -1:auto by daylight/dusk, 0:force open, 1:force closed
+    // Living-Room TV controlled physically by a human aiming a TV remote control!
+    bool tvPowerOn = false;          // false = pure matte black screen; true = animated TV broadcast picture
+    uint8_t tvRemoteState = 0;       // 0:idle, 1:pointing remote to turn ON, 2:pointing remote to turn OFF, 3:channel change
+    float tvRemoteTimer = 0.0f;      // 0..1.25s remote-pointing animation (switches state at 0.58s with IR blink!)
+    float tvIdleTimer = 0.0f;        // Pause before picking up remote / watching duration before channel switch or power off
+    float tvBroadcastTime = 0.0f;    // Continuous broadcast picture clock
+    uint8_t tvChannel = 0;           // 0:Nature landscape, 1:News/Weather, 2:Sports/Soccer, 3:Night Show/Fireworks
+    bool tvDebugForceOff = false;    // Keeps TV off briefly after remote power-off before viewer turns it back on
     bool christmasPresentsPlaced = false;
     bool christmasMorningActive = false;
     bool christmasMorningDebug = false;
@@ -870,6 +878,7 @@ public:
     void spawnBalconyVisit();
     void triggerBalconyLaundry();
     void toggleCurtainsDebug();
+    void triggerTvRemoteDebug();
     void triggerPondFishing(int withChildMode = -1); // -1:random, 0:solo, 1:with child!
     void triggerStoneSkipping();
     void triggerDuckPrank();

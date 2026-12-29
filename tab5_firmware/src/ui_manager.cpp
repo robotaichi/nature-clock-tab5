@@ -413,7 +413,7 @@ static const char* KB_SYMS[3][10] = {
     {"'","\"",",",".","/","?","\\","|","~","`"}
 };
 
-// Clean Categorized Debug Menu Data (4 spacious, high-contrast tabs!)
+// Clean Categorized Debug Menu Data (5 spacious tabs — EVERY SINGLE ITEM INDIVIDUAL, ZERO '/' COMBINED BUTTONS!)
 struct DebugEventDef {
     const char* label;
     uint32_t accentRgb;
@@ -423,33 +423,35 @@ static const DebugEventDef DBG_WEATHER[10] = {
     {"快晴",   0x3B82F6U}, {"薄曇",   0x60A5FAU}, {"くもり", 0x64748BU}, {"霧",     0xCBD5E1U}, {"小雨",   0x38BDF8U},
     {"雨",     0x2563EBU}, {"雪",     0xE0F2FEU}, {"雷雨",   0xF59E0BU}, {"台風",   0x7C3AEDU}, {"強風",   0x14B8A6U}
 };
-static const DebugEventDef DBG_SKY[10] = {
-    {"風 (突風)",   0x2DD4BFU}, {"虹",         0xF59E0BU}, {"雷",         0xFACC15U}, {"雲 (通常)",  0x94A3B8U}, {"雲 (ハート)",0xF472B6U},
-    {"流星群/流れ星",0x818CF8U},{"日食/月食(超レア)",0xFB7185U},{"オーロラ", 0x34D399U}, {"12星座",     0xC084FCU}, {"ホタル",     0xA3E635U}
+static const DebugEventDef DBG_SKY[12] = {
+    {"突風",       0x2DD4BFU}, {"虹",         0xF59E0BU}, {"雷",         0xFACC15U}, {"雲 (通常)",  0x94A3B8U}, {"雲 (ハート)",0xF472B6U}, {"ホタル",     0xA3E635U},
+    {"流れ星",     0x818CF8U}, {"流星群",     0x6366F1U}, {"皆既日食",   0xFB7185U}, {"皆既月食",   0xEF4444U}, {"オーロラ",   0x34D399U}, {"12星座",     0xC084FCU}
 };
-static const DebugEventDef DBG_FAMILY[10] = {
-    {"池:釣/石切/カモ", 0x38BDF8U}, {"犬:散歩/芸/フリ", 0xF59E0BU}, {"飼い猫の出入り",  0xFB923CU}, {"車: 来客談笑",    0x4ADE80U}, {"車: 家族で遠出",  0x2DD4BFU},
-    {"なわとび/おにご", 0xF472B6U}, {"散歩/キス/家族",  0xFB7185U}, {"雪だるま/水たまり",0xBAE6FDU},{"2F洗濯/ラジオ体操",0xFACC15U},{"窓/カーテン/ベランダ",0x818CF8U}
+static const DebugEventDef DBG_FAMILY[24] = {
+    {"池: パパ釣り",   0x0284C7U}, {"池: 親子釣り",   0x38BDF8U}, {"池: 石切り",     0x0EA5E9U}, {"池: カモいたずら",0x60A5FAU},{"池: 生き物観賞", 0x22D3EEU}, {"飼い猫の出入り", 0xFB923CU},
+    {"犬: お散歩",     0xF59E0BU}, {"犬: フリスビー", 0xF97316U}, {"犬: 芸あそび",   0xFBBF24U}, {"車: 来客談笑",   0x4ADE80U}, {"車: 家族で遠出", 0x2DD4BFU}, {"TVリモコン",     0x38BDF8U},
+    {"なわとび",       0xF472B6U}, {"おにごっこ",     0xEC4899U}, {"夫婦散歩",       0xFB7185U}, {"家族3人散歩",    0xF43F5EU}, {"ハグ＆キス",     0xE11D48U}, {"雪だるま作り",   0xBAE6FDU},
+    {"水たまり遊び",   0x7DD3FCU}, {"2F布団・洗濯",   0xFACC15U}, {"朝のラジオ体操", 0xEAB308U}, {"カーテン開閉",   0x818CF8U}, {"2Fベランダ",     0xA78BFAU}, {"室内シルエット", 0xC084FCU}
 };
-static const DebugEventDef DBG_RARE[16] = {
-    {"家の装飾 (順切替)",0xFACC15U},{"秋のお月見 (団子)",0xFDE047U},{"花見 / こいのぼり",0xF472B6U}, {"七夕 / バレンタイン",0x818CF8U},
-    {"ハロウィン (仮装)",0xFB923CU},{"空飛ぶ魔女 (レア)",0xA855F7U},{"サンタ (25日0時)", 0xEF4444U}, {"クリスマスの朝",   0x22C55EU},
-    {"花火大会 (夜)",    0xEC4899U},{"UFO (宇宙人/誘拐)",0xA3E635U},{"ヘリ着陸 (挨拶)", 0xF97316U}, {"ヘリ着陸 (家族飛行)",0xF59E0BU},
-    {"飛行船 (空中散歩)",0x38BDF8U},{"ヘリ通過 (音付)",  0x60A5FAU},{"飛行機 (昼/夜)",   0x0EA5E9U}, {"飛行機 (円を描く)", 0x2DD4BFU}
+static const DebugEventDef DBG_RARE[24] = {
+    {"装飾: 夏の風鈴", 0x38BDF8U}, {"装飾: ハロウィン",0xFB923CU},{"装飾: クリスマス",0xEF4444U}, {"装飾: 門松",     0x22C55EU}, {"装飾: 片付け",   0x94A3B8U}, {"秋: お月見",     0xFDE047U},
+    {"春: お花見",     0xF472B6U}, {"こいのぼり",     0x3B82F6U}, {"七夕",           0x818CF8U}, {"バレンタイン",   0xEC4899U}, {"ハロウィン仮装", 0xF97316U}, {"空飛ぶ魔女",     0xA855F7U},
+    {"サンタ (0時)",   0xEF4444U}, {"クリスマス朝",   0x22C55EU}, {"花火大会",       0xF43F5EU}, {"UFO (仲良し)",   0xA3E635U}, {"UFO (誘拐未遂)", 0x84CC16U}, {"飛行船",         0x38BDF8U},
+    {"ヘリ着陸(挨拶)", 0xF97316U}, {"ヘリ着陸(飛行)", 0xF59E0BU}, {"ヘリ通過",       0x60A5FAU}, {"飛行機 (昼)",    0x0EA5E9U}, {"飛行機 (夜)",    0x6366F1U}, {"飛行機 (円)",    0x2DD4BFU}
 };
-static const DebugEventDef DBG_ANIMALS[15] = {
-    {"ねこ (野良)",  0xFB923CU}, {"たぬき",       0xA16207U}, {"きつね",       0xEA580CU}, {"いぬ (野良)",  0xF59E0BU}, {"ひつじ・やぎ", 0xE2E8F0U},
-    {"うま",         0xB45309U}, {"にわとり親子", 0xFBBF24U}, {"うさぎ",       0xF472B6U}, {"クマ/リス/親子/対",0x10B981U},{"ハト (人懐っこ)",0x94A3B8U},
-    {"スズメ (群)",  0xD97706U}, {"カラス (群)",  0x64748BU}, {"ウグイス",     0x84CC16U}, {"白鳥 (レア)",  0xE0F2FEU}, {"フクロウ/コウモリ/亀",0x818CF8U}
+static const DebugEventDef DBG_ANIMALS[30] = {
+    {"ねこ (野良)",  0xFB923CU}, {"たぬき",       0xA16207U}, {"きつね",       0xEA580CU}, {"いぬ (野良)",  0xF59E0BU}, {"ひつじ",       0xE2E8F0U}, {"やぎ",         0xCBD5E1U},
+    {"うま",         0xB45309U}, {"にわとり親子", 0xFBBF24U}, {"うさぎ",       0xF472B6U}, {"クマ",         0x92400EU}, {"リス",         0xD97706U}, {"動物親子",     0x10B981U},
+    {"仲良しペア",   0xEC4899U}, {"ハト",         0x94A3B8U}, {"スズメ (群)",  0xD97706U}, {"カラス (群)",  0x64748BU}, {"ウグイス",     0x84CC16U}, {"白鳥 (レア)",  0xE0F2FEU},
+    {"フクロウ",     0x818CF8U}, {"コウモリ",     0xA855F7U}, {"カエル＆蝸牛", 0x22C55EU}, {"池の亀",       0x14B8A6U}, {"ちょうちょ",   0xFDE047U}, {"てんとう虫",   0xEF4444U},
+    {"カブトムシ",   0x92400EU}, {"クワガタ",     0x64748BU}, {"セミ",         0xD97706U}, {"バッタ",       0x84CC16U}, {"コオロギ",     0xA16207U}, {"鈴虫",         0x38BDF8U}
 };
-static const DebugEventDef DBG_INSECTS[8] = {
-    {"ちょうちょ",   0xFDE047U}, {"てんとう虫",   0xEF4444U}, {"カブトムシ",   0x92400EU}, {"クワガタ",     0x64748BU},
-    {"セミ",         0xD97706U}, {"バッタ",       0x84CC16U}, {"コオロギ",     0xA16207U}, {"鈴虫",         0x38BDF8U}
-};
-static const DebugEventDef DBG_SOUNDS[12] = {
-    {"ウグイス(ﾎｰﾎｹｷｮ)",0x84CC16U},{"カラス/スズメ/ハト",0xF59E0BU},{"フクロウ / 白鳥",  0x818CF8U}, {"鈴虫 / コオロギ",  0x38BDF8U},
-    {"ひぐらし / 昼セミ",0x34D399U},{"キツネの声",       0xEA580CU},{"タヌキの声",       0xA16207U}, {"猫/犬/羊/馬/鶏/熊",0xFBBF24U},
-    {"カエル / 夏の風鈴",0x4ADE80U},{"釣り/水たまり/雪", 0x60A5FAU},{"ノック/車ドア/フリ",0xFB923CU}, {"雷/ラジオ体操/鈴", 0xEF4444U}
+static const DebugEventDef DBG_SOUNDS[30] = {
+    {"ウグイス",     0x84CC16U}, {"カラス",       0x64748BU}, {"スズメ",       0xD97706U}, {"ハト",         0x94A3B8U}, {"フクロウ",     0x818CF8U}, {"白鳥",         0xE0F2FEU},
+    {"鈴虫",         0x38BDF8U}, {"コオロギ",     0xA16207U}, {"ひぐらし",     0x34D399U}, {"昼セミ",       0x10B981U}, {"キツネ",       0xEA580CU}, {"タヌキ",       0xA16207U},
+    {"ねこ",         0xFB923CU}, {"いぬ",         0xF59E0BU}, {"ひつじ",       0xCBD5E1U}, {"うま",         0xB45309U}, {"にわとり",     0xFBBF24U}, {"クマ",         0x92400EU},
+    {"リス",         0xD97706U}, {"カエル",       0x22C55EU}, {"夏の風鈴",     0x38BDF8U}, {"浮きポチャン", 0x60A5FAU}, {"水たまり",     0x0EA5E9U}, {"雪まるめ",     0xBAE6FDU},
+    {"ドアノック",   0xFB923CU}, {"車ドア",       0x94A3B8U}, {"投げる音",     0xF97316U}, {"遠雷",         0xFACC15U}, {"ラジオ体操",   0xEC4899U}, {"サンタの鈴",   0xEF4444U}
 };
 
 void UiManager::begin(AppSettings* s, NatureScene* sc, TimeWifiManager* tw, SoundEngine* snd) {
@@ -935,34 +937,35 @@ void UiManager::drawDebugModal(M5Canvas& canvas, const SystemTelemetry& tel) {
     drawButton(canvas, ox + ow - 124, oy + 10, 104, 42,
                "閉じる", 0xF1F5F9U, 0xCBD5E1U, 0x1E293BU, &fonts::lgfxJapanGothicP_20);
 
-    // Clean Category Switcher Bar (NO tab numbers!)
-    static const char* TAB_LABELS[4] = { "天気・時間・空", "家族・クリスマス・レア", "動物・鳥・虫", "サウンド・状態" };
-    static const uint32_t TAB_ACC[4] = { 0x0284C7U, 0xDC2626U, 0x059669U, 0x7C3AEDU };
+    // Clean 5-Tab Category Switcher Bar (every item individual, zero hidden '/' cycling!)
+    static const char* TAB_LABELS[5] = { "天気・空", "家族・家・車", "四季・レア", "動物・鳥・虫", "サウンド・状態" };
+    static const uint32_t TAB_ACC[5] = { 0x0284C7U, 0x0D9488U, 0xDC2626U, 0x059669U, 0x7C3AEDU };
     int tabY = oy + 62, tabH = 48;
-    int tabW = (ow - 48 - 3 * 12) / 4;
-    for (int t = 0; t < 4; ++t) {
-        int tx = ox + 24 + t * (tabW + 12);
+    int tabW = (ow - 48 - 4 * 10) / 5;
+    for (int t = 0; t < 5; ++t) {
+        int tx = ox + 24 + t * (tabW + 10);
         bool sel = (debugPage == (uint8_t)t);
         canvas.fillRoundRect(tx, tabY, tabW, tabH, 12, sel ? TAB_ACC[t] : 0x1A2130U);
         canvas.drawRoundRect(tx, tabY, tabW, tabH, 12, sel ? 0xFFFFFFU : 0x334155U);
-        drawFitString(canvas, TAB_LABELS[t], tx + tabW / 2, tabY + tabH / 2, tabW - 18,
+        drawFitString(canvas, TAB_LABELS[t], tx + tabW / 2, tabY + tabH / 2, tabW - 14,
                       &fonts::lgfxJapanGothicP_20, middle_center, sel ? 0xFFFFFFU : 0x94A3B8U);
     }
 
     auto drawSectionTitle = [&](const char* title, int x, int y, uint32_t col) {
         canvas.fillRoundRect(x, y + 4, 6, 20, 3, col);
-        drawFitString(canvas, title, x + 16, y + 14, 420,
+        drawFitString(canvas, title, x + 16, y + 14, 520,
                       &fonts::lgfxJapanGothicP_20, middle_left, 0xE2E8F0U);
     };
 
-    auto drawDbgTile = [&](int x, int y, int w, int h, const char* label, uint32_t acc, bool active = false) {
+    auto drawDbgTile = [&](int x, int y, int w, int h, const char* label, uint32_t acc, bool active = false,
+                           const lgfx::IFont* font = &fonts::lgfxJapanGothicP_20) {
         uint32_t bg  = active ? 0x1E3A5FU : 0x1A2232U;
         uint32_t brd = active ? 0x7DD3FCU : 0x334155U;
-        canvas.fillRoundRect(x, y, w, h, 12, bg);
-        canvas.fillRoundRect(x, y, 8, h, 4, acc);
-        canvas.drawRoundRect(x, y, w, h, 12, brd);
-        drawFitString(canvas, label, x + w / 2 + 4, y + h / 2, w - 20,
-                      &fonts::lgfxJapanGothicP_20, middle_center, 0xF8FAFCU);
+        canvas.fillRoundRect(x, y, w, h, 10, bg);
+        canvas.fillRoundRect(x, y, 7, h, 4, acc);
+        canvas.drawRoundRect(x, y, w, h, 10, brd);
+        drawFitString(canvas, label, x + w / 2 + 4, y + h / 2, w - 16,
+                      font, middle_center, 0xF8FAFCU);
     };
 
     const int cx = ox + 24;
@@ -1000,57 +1003,49 @@ void UiManager::drawDebugModal(M5Canvas& canvas, const SystemTelemetry& tel) {
         }
 
         int s4Y = bodyY + 356;
-        drawSectionTitle("空・気象イベント", cx, s4Y, 0x34D399U);
-        for (int i = 0; i < 10; ++i) {
-            int r = i / 5, c = i % 5;
-            drawDbgTile(cx + c * (ww + 12), s4Y + 34 + r * (wh + 10), ww, wh, DBG_SKY[i].label, DBG_SKY[i].accentRgb, false);
+        drawSectionTitle("空・気象イベント (個別実行)", cx, s4Y, 0x34D399U);
+        int skw = (cw - 5 * 10) / 6, skh = 56;
+        for (int i = 0; i < 12; ++i) {
+            int r = i / 6, c = i % 6;
+            drawDbgTile(cx + c * (skw + 10), s4Y + 34 + r * (skh + 10), skw, skh, DBG_SKY[i].label, DBG_SKY[i].accentRgb, false, &fonts::lgfxJapanGothicP_16);
         }
     } else if (debugPage == 1) {
-        // === TAB 2: 家族・四季イベント・レア ===
-        drawSectionTitle("家族・ペット・車・家のイベント", cx, bodyY, 0x38BDF8U);
-        int fw = (cw - 4 * 12) / 5, fh = 60;
-        for (int i = 0; i < 10; ++i) {
-            int r = i / 5, c = i % 5;
-            drawDbgTile(cx + c * (fw + 12), bodyY + 32 + r * (fh + 8), fw, fh, DBG_FAMILY[i].label, DBG_FAMILY[i].accentRgb, false);
-        }
-
-        int s2Y = bodyY + 174;
-        drawSectionTitle("四季イベント・ヘリ着陸・飛行船・空飛ぶ魔女・UFO・サンタ", cx, s2Y, 0xF472B6U);
-        int rw4 = (cw - 3 * 12) / 4, rh4 = 64;
-        for (int i = 0; i < 16; ++i) {
-            int r = i / 4, c = i % 4;
-            bool festHi = (i <= 7);
-            drawDbgTile(cx + c * (rw4 + 12), s2Y + 32 + r * (rh4 + 10), rw4, rh4, DBG_RARE[i].label, DBG_RARE[i].accentRgb, festHi);
+        // === TAB 2: 家族・家・車・ペット (24個別ボタン!) ===
+        drawSectionTitle("家族・池・ペット・車・家のイベント (個別実行)", cx, bodyY, 0x38BDF8U);
+        int fw = (cw - 5 * 10) / 6, fh = 98;
+        for (int i = 0; i < 24; ++i) {
+            int r = i / 6, c = i % 6;
+            drawDbgTile(cx + c * (fw + 10), bodyY + 38 + r * (fh + 14), fw, fh, DBG_FAMILY[i].label, DBG_FAMILY[i].accentRgb, false, &fonts::lgfxJapanGothicP_16);
         }
     } else if (debugPage == 2) {
-        // === TAB 3: 動物・鳥・虫 ===
-        drawSectionTitle("動物・鳥・フクロウ", cx, bodyY, 0xFB923CU);
-        int aw = (cw - 4 * 12) / 5, ah = 68;
-        for (int i = 0; i < 15; ++i) {
-            int r = i / 5, c = i % 5;
-            drawDbgTile(cx + c * (aw + 12), bodyY + 36 + r * (ah + 12), aw, ah, DBG_ANIMALS[i].label, DBG_ANIMALS[i].accentRgb, false);
+        // === TAB 3: 四季イベント・装飾・レア・乗物 (24個別ボタン!) ===
+        drawSectionTitle("家の装飾・四季イベント・レア・空の乗物 (個別実行)", cx, bodyY, 0xF472B6U);
+        int rw = (cw - 5 * 10) / 6, rh = 98;
+        for (int i = 0; i < 24; ++i) {
+            int r = i / 6, c = i % 6;
+            drawDbgTile(cx + c * (rw + 10), bodyY + 38 + r * (rh + 14), rw, rh, DBG_RARE[i].label, DBG_RARE[i].accentRgb, false, &fonts::lgfxJapanGothicP_16);
         }
-
-        int s2Y = bodyY + 292;
-        drawSectionTitle("季節の虫", cx, s2Y, 0xA3E635U);
-        int iw = (cw - 3 * 14) / 4, ih = 68;
-        for (int i = 0; i < 8; ++i) {
-            int r = i / 4, c = i % 4;
-            drawDbgTile(cx + c * (iw + 14), s2Y + 36 + r * (ih + 12), iw, ih, DBG_INSECTS[i].label, DBG_INSECTS[i].accentRgb, false);
+    } else if (debugPage == 3) {
+        // === TAB 4: 動物・鳥・虫 (30個別ボタン!) ===
+        drawSectionTitle("動物・鳥・夜行性・池の生き物・季節の虫 (個別出現)", cx, bodyY, 0xFB923CU);
+        int aw = (cw - 5 * 10) / 6, ah = 84;
+        for (int i = 0; i < 30; ++i) {
+            int r = i / 6, c = i % 6;
+            drawDbgTile(cx + c * (aw + 10), bodyY + 38 + r * (ah + 12), aw, ah, DBG_ANIMALS[i].label, DBG_ANIMALS[i].accentRgb, false, &fonts::lgfxJapanGothicP_16);
         }
     } else {
-        // === TAB 4: サウンド・システム状態 ===
+        // === TAB 5: サウンド (30個別ボタン) + システム診断 ===
         drawSectionTitle("効果音・自然音テスト (1タップ個別確認)", cx, bodyY, 0xC084FCU);
-        int sw = (cw - 3 * 12) / 4, sh = 62;
-        for (int i = 0; i < 12; ++i) {
-            int r = i / 4, c = i % 4;
-            drawDbgTile(cx + c * (sw + 12), bodyY + 34 + r * (sh + 10), sw, sh, DBG_SOUNDS[i].label, DBG_SOUNDS[i].accentRgb, false);
+        int sw = (cw - 5 * 10) / 6, sh = 58;
+        for (int i = 0; i < 30; ++i) {
+            int r = i / 6, c = i % 6;
+            drawDbgTile(cx + c * (sw + 10), bodyY + 32 + r * (sh + 8), sw, sh, DBG_SOUNDS[i].label, DBG_SOUNDS[i].accentRgb, false, &fonts::lgfxJapanGothicP_16);
         }
 
-        int s2Y = bodyY + 254;
+        int s2Y = bodyY + 368;
         drawSectionTitle("システム診断モニタ", cx, s2Y, 0x38BDF8U);
-        canvas.fillRoundRect(cx, s2Y + 34, cw, 224, 14, 0x181E2BU);
-        canvas.drawRoundRect(cx, s2Y + 34, cw, 224, 14, 0x2A3548U);
+        canvas.fillRoundRect(cx, s2Y + 30, cw, 134, 12, 0x181E2BU);
+        canvas.drawRoundRect(cx, s2Y + 30, cw, 134, 12, 0x2A3548U);
         int rw = 0, rh = 0;
         getResolutionDims(settings->resolutionMode, rw, rh);
         char l1[128], l2[128], l3[128], l4[128];
@@ -1065,10 +1060,10 @@ void UiManager::drawDebugModal(M5Canvas& canvas, const SystemTelemetry& tel) {
                  (unsigned)settings->brightness, (unsigned)settings->nightBrightness);
         snprintf(l4, sizeof(l4), "電源・メモリ: 電池=%d%% (%dmV)   PSRAM=%.1fMB   Heap=%uKB",
                  tel.batteryLevel, tel.batteryVoltageMv, (float)tel.freePsramKb / 1024.0f, (unsigned)tel.freeHeapKb);
-        drawFitString(canvas, l1, cx + 24, s2Y + 76,  cw - 48, &fonts::lgfxJapanGothicP_20, middle_left, 0x38BDF8U);
-        drawFitString(canvas, l2, cx + 24, s2Y + 124, cw - 48, &fonts::lgfxJapanGothicP_20, middle_left, 0x4ADE80U);
-        drawFitString(canvas, l3, cx + 24, s2Y + 172, cw - 48, &fonts::lgfxJapanGothicP_20, middle_left, 0xFBBF24U);
-        drawFitString(canvas, l4, cx + 24, s2Y + 220, cw - 48, &fonts::lgfxJapanGothicP_20, middle_left, 0xCBD5E1U);
+        drawFitString(canvas, l1, cx + 20, s2Y + 52,  cw - 40, &fonts::lgfxJapanGothicP_16, middle_left, 0x38BDF8U);
+        drawFitString(canvas, l2, cx + 20, s2Y + 80,  cw - 40, &fonts::lgfxJapanGothicP_16, middle_left, 0x4ADE80U);
+        drawFitString(canvas, l3, cx + 20, s2Y + 108, cw - 40, &fonts::lgfxJapanGothicP_16, middle_left, 0xFBBF24U);
+        drawFitString(canvas, l4, cx + 20, s2Y + 136, cw - 40, &fonts::lgfxJapanGothicP_16, middle_left, 0xCBD5E1U);
     }
 }
 
@@ -1758,11 +1753,11 @@ bool UiManager::handleDebugTouch(int tx, int ty) {
         return true;
     }
 
-    // 4-Tab Category Switcher
+    // 5-Tab Category Switcher
     int tabY = oy + 62, tabH = 48;
-    int tabW = (ow - 48 - 3 * 12) / 4;
-    for (int t = 0; t < 4; ++t) {
-        if (hitRect(tx, ty, ox + 20 + t * (tabW + 12), tabY - 4, tabW + 8, tabH + 8)) {
+    int tabW = (ow - 48 - 4 * 10) / 5;
+    for (int t = 0; t < 5; ++t) {
+        if (hitRect(tx, ty, ox + 20 + t * (tabW + 10), tabY - 4, tabW + 8, tabH + 8)) {
             debugPage = (uint8_t)t;
             return true;
         }
@@ -1821,42 +1816,33 @@ bool UiManager::handleDebugTouch(int tx, int ty) {
                 return true;
             }
         }
-        // Sky events 2x5
+        // Sky events 2x6 (12 individual buttons!)
         int s4Y = bodyY + 356;
-        for (int i = 0; i < 10; ++i) {
-            int r = i / 5, c = i % 5;
-            if (hitRect(tx, ty, cx + c * (ww + 12) - 5, s4Y + 34 + r * (wh + 10) - 4, ww + 10, wh + 8)) {
+        int skw = (cw - 5 * 10) / 6, skh = 56;
+        for (int i = 0; i < 12; ++i) {
+            int r = i / 6, c = i % 6;
+            if (hitRect(tx, ty, cx + c * (skw + 10) - 4, s4Y + 34 + r * (skh + 10) - 4, skw + 8, skh + 8)) {
                 switch (i) {
-                    case 0: scene->triggerWindGust(2.1f); break;
-                    case 1: scene->spawnRainbow(); break;
-                    case 2: scene->spawnLightning(); break;
-                    case 3: scene->spawnCloud(false); break;
-                    case 4: scene->spawnCloud(true); break;
-                    case 5: {
-                        static uint8_t mMode = 0;
-                        if ((mMode++ & 1) == 0) { scene->spawnMeteorShower(); showToast("実行: 流星群!"); }
-                        else                    { scene->spawnShootingStar(); showToast("実行: 流れ星!"); }
-                        if (!debugKeepOpen) modalMode = UI_NONE;
-                        return true;
-                    }
-                    case 6: {
-                        static uint8_t eMode = 0;
+                    case 0:  scene->triggerWindGust(2.1f); break;
+                    case 1:  scene->spawnRainbow(); break;
+                    case 2:  scene->spawnLightning(); break;
+                    case 3:  scene->spawnCloud(false); break;
+                    case 4:  scene->spawnCloud(true); break;
+                    case 5:  scene->spawnFireflies(3 + (int)(esp_random() % 3)); break;
+                    case 6:  scene->spawnShootingStar(); break;
+                    case 7:  scene->spawnMeteorShower(); break;
+                    case 8:
                         scene->setWeather(WEATHER_CLEAR);
-                        if ((eMode++ & 1) == 0) {
-                            timeWifi->setDebugTime(12.2f, 0.0f);
-                            scene->spawnSolarEclipse();
-                            showToast("超レア: 皆既日食＆ダイヤモンドリング!", 2.8f);
-                        } else {
-                            timeWifi->setDebugTime(22.5f, 0.0f);
-                            scene->spawnLunarEclipse();
-                            showToast("超レア: 皆既月食 (赤銅色のブラッドムーン)!", 2.8f);
-                        }
-                        if (!debugKeepOpen) modalMode = UI_NONE;
-                        return true;
-                    }
-                    case 7: scene->spawnAurora(); break;
-                    case 8: scene->spawnConstellation(timeWifi->getMonth1Based(), timeWifi->getDayOfMonth()); break;
-                    case 9: scene->spawnFireflies(3 + (int)(esp_random() % 3)); break;
+                        timeWifi->setDebugTime(12.2f, 0.0f);
+                        scene->spawnSolarEclipse();
+                        break;
+                    case 9:
+                        scene->setWeather(WEATHER_CLEAR);
+                        timeWifi->setDebugTime(22.5f, 0.0f);
+                        scene->spawnLunarEclipse();
+                        break;
+                    case 10: scene->spawnAurora(); break;
+                    case 11: scene->spawnConstellation(timeWifi->getMonth1Based(), timeWifi->getDayOfMonth()); break;
                 }
                 showToast(String("実行: ") + DBG_SKY[i].label);
                 if (!debugKeepOpen) modalMode = UI_NONE;
@@ -1864,369 +1850,194 @@ bool UiManager::handleDebugTouch(int tx, int ty) {
             }
         }
     } else if (debugPage == 1) {
-        int fw = (cw - 4 * 12) / 5, fh = 60;
-        for (int i = 0; i < 10; ++i) {
-            int r = i / 5, c = i % 5;
-            if (hitRect(tx, ty, cx + c * (fw + 12) - 5, bodyY + 32 + r * (fh + 8) - 4, fw + 10, fh + 8)) {
+        // Tab 2: Family / Pond / Pet / Car / House (24 individual buttons!)
+        int fw = (cw - 5 * 10) / 6, fh = 98;
+        for (int i = 0; i < 24; ++i) {
+            int r = i / 6, c = i % 6;
+            if (hitRect(tx, ty, cx + c * (fw + 10) - 4, bodyY + 38 + r * (fh + 14) - 5, fw + 8, fh + 10)) {
                 switch (i) {
-                    case 0: {
-                        static uint8_t pMode = 0;
-                        uint8_t m = pMode++ % 5;
-                        if (m == 0) {
-                            scene->triggerDuckPrank();
-                            showToast("子どもがカモに小石いたずら (カモ逃げる→落ち着くと戻る)!", 2.5f);
-                        } else if (m == 1) {
-                            scene->triggerPondWatch();
-                            showToast("池の生き物 (カモ・鯉・亀・白鳥) をのんびり観賞!", 2.4f);
-                        } else if (m == 2) {
-                            scene->triggerStoneSkipping();
-                            showToast("池で石切り (水切り・連続バウンド→ポチャン)!", 2.4f);
-                        } else if (m == 3) {
-                            scene->triggerPondFishing(1);
-                            showToast("親子で池釣り (釣れたらママに見せに行くよ!)", 2.4f);
-                        } else {
-                            scene->triggerPondFishing(0);
-                            showToast("パパの池釣り (物理曲線糸→家族にお披露目!)", 2.4f);
-                        }
-                        break;
-                    }
-                    case 1: {
-                        static uint8_t dMode = 0;
-                        uint8_t m = dMode++ % 3;
-                        if (m == 0)      { scene->triggerDogTricks(); showToast("犬と芸あそび (おすわり→おまわり→よしよし)!"); }
-                        else if (m == 1) { scene->triggerDogWalk();   showToast("ペットの犬とお散歩!"); }
-                        else             { scene->triggerDogFrisbee(); showToast("ペットの犬とフリスビー遊び!"); }
-                        break;
-                    }
-                    case 2:
-                        scene->triggerPetCatToggle();
-                        showToast("飼い猫 (鈴付き) のおでかけ / 帰宅!");
-                        break;
-                    case 3:
-                        scene->triggerVisitorCar();
-                        showToast("車で来客 (到着→室内で談笑 / 再押しで帰宅)!");
-                        break;
-                    case 4:
-                        scene->triggerFamilyCarTrip();
-                        showToast("家族3人で車でお出かけ (再押しで帰宅)!");
-                        break;
-                    case 5: {
-                        static uint8_t pMode = 0;
-                        if ((pMode++ & 1) == 0) { scene->spawnFamilyJumpRope(); showToast("家族でなわとび!"); }
-                        else                    { scene->spawnFamilyTag(); showToast("家族でおにごっこ!"); }
-                        break;
-                    }
-                    case 6: {
-                        static uint8_t wMode = 0;
-                        uint8_t m = wMode++ % 3;
-                        if (m == 0)      { scene->spawnHouseGroup("couple_walk"); showToast("夫婦でお散歩!"); }
-                        else if (m == 1) { scene->spawnHouseGroup("family_3"); showToast("家族3人でお散歩!"); }
-                        else             { scene->spawnCoupleKiss(); showToast("仲良しハグ＆キス!"); }
-                        break;
-                    }
-                    case 7: {
-                        static uint8_t sMode = 0;
-                        if ((sMode++ & 1) == 0) { scene->spawnFamilySnowman(); showToast("雪だるま作り!"); }
-                        else { scene->setWeather(WEATHER_DRIZZLE); scene->spawnPuddleSplash(); showToast("雨の長靴で水たまりチャポン!"); }
-                        break;
-                    }
-                    case 8: {
-                        static uint8_t bMode = 0;
-                        if ((bMode++ & 1) == 0) {
-                            scene->setWeather(WEATHER_CLEAR);
-                            timeWifi->setDebugTime(10.0f, 0.0f);
-                            scene->triggerBalconyLaundry();
-                            showToast("晴れの2Fベランダ布団・洗濯干し!");
-                        } else {
-                            scene->spawnFamilyRadioTaiso();
-                            showToast("朝のラジオ体操!");
-                        }
-                        break;
-                    }
-                    case 9: {
-                        static uint8_t cTog = 0;
-                        uint8_t m = cTog++ % 3;
-                        if (m == 0) {
-                            scene->toggleCurtainsDebug();
-                            showToast("カーテンを開閉 (閉じ=人影 / 開き=室内TV・ソファ)!");
-                        } else if (m == 1) {
-                            scene->spawnBalconyVisit();
-                            showToast("2Fベランダに出る!");
-                        } else {
-                            scene->triggerWindowSilhouette();
-                            showToast("室内の明かり＆窓の家族シルエット・TV鑑賞!");
-                        }
-                        break;
-                    }
-                }
-                if (!debugKeepOpen) modalMode = UI_NONE;
-                return true;
-            }
-        }
-        int s2Y = bodyY + 174;
-        int rw4 = (cw - 3 * 12) / 4, rh4 = 64;
-        for (int i = 0; i < 16; ++i) {
-            int r = i / 4, c = i % 4;
-            if (hitRect(tx, ty, cx + c * (rw4 + 12) - 5, s2Y + 32 + r * (rh4 + 10) - 4, rw4 + 10, rh4 + 8)) {
-                switch (i) {
-                    case 0: {
-                        static uint8_t decCycle = 0;
-                        static const HouseDecorType DEC_SEQ[5] = {
-                            DECOR_SUMMER_FURIN, DECOR_HALLOWEEN, DECOR_CHRISTMAS, DECOR_NEWYEAR_KADOMATSU, DECOR_NONE
-                        };
-                        static const char* DEC_MSG[5] = {
-                            "夏: 風鈴を飾る (音付き!)", "ハロウィン: かぼちゃを飾る!",
-                            "冬: 縦横イルミ＆玄関ツリーを飾る!", "お正月: 門松を飾る!", "季節の装飾を片付ける!"
-                        };
-                        uint8_t k = decCycle++ % 5;
-                        if (k == 2) timeWifi->setDebugTime(20.0f, 0.0f);
-                        scene->triggerDecorDebug(DEC_SEQ[k]);
-                        showToast(DEC_MSG[k], 2.4f);
-                        break;
-                    }
-                    case 1:
-                        settings->seasonOverride = SEASON_AUTUMN;
-                        timeWifi->setDebugTime(20.5f, 0.0f);
+                    case 0:  scene->triggerPondFishing(0); showToast("パパの池釣り!"); break;
+                    case 1:  scene->triggerPondFishing(1); showToast("親子で池釣り!"); break;
+                    case 2:  scene->triggerStoneSkipping(); showToast("池で石切り (水切り)!"); break;
+                    case 3:  scene->triggerDuckPrank(); showToast("子どもがカモに小石いたずら!"); break;
+                    case 4:  scene->triggerPondWatch(); showToast("池の生き物をのんびり観賞!"); break;
+                    case 5:  scene->triggerPetCatToggle(); showToast("飼い猫 (鈴付き) のおでかけ / 帰宅!"); break;
+                    case 6:  scene->triggerDogWalk(); showToast("ペットの犬とお散歩!"); break;
+                    case 7:  scene->triggerDogFrisbee(); showToast("ペットの犬とフリスビー遊び!"); break;
+                    case 8:  scene->triggerDogTricks(); showToast("犬と芸あそび (おすわり→おまわり)!"); break;
+                    case 9:  scene->triggerVisitorCar(); showToast("車で来客 (到着→室内で談笑 / 再押しで帰宅)!"); break;
+                    case 10: scene->triggerFamilyCarTrip(); showToast("家族3人で車でお出かけ (再押しで帰宅)!"); break;
+                    case 11: scene->triggerTvRemoteDebug(); showToast("リモコンでリビングTVをON/OFF操作!"); break;
+                    case 12: scene->spawnFamilyJumpRope(); showToast("家族でなわとび!"); break;
+                    case 13: scene->spawnFamilyTag(); showToast("家族でおにごっこ!"); break;
+                    case 14: scene->spawnHouseGroup("couple_walk"); showToast("夫婦でお散歩!"); break;
+                    case 15: scene->spawnHouseGroup("family_3"); showToast("家族3人でお散歩!"); break;
+                    case 16: scene->spawnCoupleKiss(); showToast("仲良しハグ＆キス!"); break;
+                    case 17: scene->spawnFamilySnowman(); showToast("雪だるま作り!"); break;
+                    case 18: scene->setWeather(WEATHER_DRIZZLE); scene->spawnPuddleSplash(); showToast("雨の長靴で水たまりチャポン!"); break;
+                    case 19:
                         scene->setWeather(WEATHER_CLEAR);
-                        scene->triggerOtsukimi();
-                        showToast("秋の満月・お月見 (お団子＆ススキ)!", 2.4f);
+                        timeWifi->setDebugTime(10.0f, 0.0f);
+                        scene->triggerBalconyLaundry();
+                        showToast("晴れの2Fベランダ布団・洗濯干し!");
                         break;
-                    case 2: {
-                        static uint8_t hk = 0;
-                        settings->seasonOverride = SEASON_SPRING;
-                        if ((hk++ & 1) == 0) { scene->triggerSeasonalFestival(FEST_HANAMI); showToast("春のお花見ピクニック!", 2.2f); }
-                        else { scene->triggerSeasonalFestival(FEST_KOINOBORI); scene->triggerWindGust(1.4f); showToast("端午の節句・こいのぼり!", 2.2f); }
-                        break;
-                    }
-                    case 3: {
-                        static uint8_t tv = 0;
-                        if ((tv++ & 1) == 0) {
-                            timeWifi->setDebugTime(21.5f, 0.0f);
-                            settings->seasonOverride = SEASON_SUMMER;
-                            scene->triggerSeasonalFestival(FEST_TANABATA);
-                            showToast("七夕・笹飾り＆天の川!", 2.2f);
-                        } else {
-                            scene->triggerSeasonalFestival(FEST_VALENTINE);
-                            showToast("バレンタインデー (チョコ贈呈!)", 2.2f);
-                        }
-                        break;
-                    }
-                    case 4:
-                        timeWifi->setDebugTime(19.5f, 0.0f);
-                        settings->seasonOverride = SEASON_AUTUMN;
-                        scene->triggerSeasonalFestival(FEST_HALLOWEEN);
-                        showToast("ハロウィン (カボチャ＆おばけ!)", 2.2f);
-                        break;
-                    case 5:
-                        timeWifi->setDebugTime(20.5f, 0.0f);
-                        settings->seasonOverride = SEASON_AUTUMN;
-                        scene->spawnHalloweenWitch();
-                        showToast("ハロウィンレア: 空飛ぶ魔女＆黒猫!", 2.5f);
-                        break;
-                    case 6:
-                        timeWifi->setDebugTime(0.0f, 0.0f);
-                        settings->seasonOverride = SEASON_WINTER;
-                        scene->setSnowLevel(0.75f);
-                        scene->spawnSantaEvent();
-                        showToast("12/25 0:00 サンタクロース到来!", 2.5f);
-                        break;
-                    case 7:
-                        timeWifi->setDebugTime(7.5f, 0.0f);
-                        settings->seasonOverride = SEASON_WINTER;
-                        scene->triggerChristmasMorning();
-                        showToast("12/25 朝 プレゼントを開けて大喜び!", 2.5f);
-                        break;
-                    case 8: scene->spawnFireworksDisplay(); showToast("実行: 花火大会"); break;
-                    case 9: {
-                        static uint8_t uMode = 0;
-                        if ((uMode++ & 1) == 0) { scene->spawnUfoEvent(false); showToast("実行: UFO (宇宙人と遊ぶ)"); }
-                        else                    { scene->spawnUfoEvent(true);  showToast("実行: UFO (連れ去り未遂)"); }
-                        break;
-                    }
-                    case 10:
-                        scene->triggerHeliLanding(0);
-                        showToast("レア: ヘリ着陸 (パイロット挨拶!)", 2.5f);
-                        break;
-                    case 11:
-                        scene->triggerHeliLanding(1);
-                        showToast("レア: ヘリ着陸 (家族で遊覧飛行!)", 2.5f);
-                        break;
-                    case 12:
-                        scene->spawnAirship();
-                        showToast("実行: 飛行船 (ゆったり空中散歩!)", 2.4f);
-                        break;
-                    case 13:
-                        scene->spawnHelicopter();
-                        showToast("実行: ヘリコプター通過 (ローター音付!)");
-                        break;
-                    case 14: {
-                        static uint8_t pDay = 0;
-                        if ((pDay++ & 1) == 0) { scene->spawnAirplane();      showToast("実行: 飛行機・昼 (通過音付)"); }
-                        else                   { scene->spawnNightAirplane(); showToast("実行: 飛行機・夜 (通過音付)"); }
-                        break;
-                    }
-                    case 15:
-                        scene->spawnCircleSkywriting();
-                        showToast("実行: 飛行機 (円を描く)");
-                        break;
+                    case 20: scene->spawnFamilyRadioTaiso(); showToast("朝のラジオ体操!"); break;
+                    case 21: scene->toggleCurtainsDebug(); showToast("カーテンを開閉 (閉じ=人影 / 開き=室内)!"); break;
+                    case 22: scene->spawnBalconyVisit(); showToast("2Fベランダに出る!"); break;
+                    case 23: scene->triggerWindowSilhouette(); showToast("室内の明かり＆家族シルエット!"); break;
                 }
                 if (!debugKeepOpen) modalMode = UI_NONE;
                 return true;
             }
         }
     } else if (debugPage == 2) {
-        int aw = (cw - 4 * 12) / 5, ah = 68;
-        for (int i = 0; i < 15; ++i) {
-            int r = i / 5, c = i % 5;
-            if (hitRect(tx, ty, cx + c * (aw + 12) - 5, bodyY + 36 + r * (ah + 12) - 5, aw + 10, ah + 10)) {
+        // Tab 3: Decorations / Seasonal Festivals / Rare / Aircraft (24 individual buttons!)
+        int rw = (cw - 5 * 10) / 6, rh = 98;
+        for (int i = 0; i < 24; ++i) {
+            int r = i / 6, c = i % 6;
+            if (hitRect(tx, ty, cx + c * (rw + 10) - 4, bodyY + 38 + r * (rh + 14) - 5, rw + 8, rh + 10)) {
+                switch (i) {
+                    case 0:  scene->triggerDecorDebug(DECOR_SUMMER_FURIN); showToast("夏: 風鈴を飾る (音付き)!"); break;
+                    case 1:  scene->triggerDecorDebug(DECOR_HALLOWEEN); showToast("ハロウィン: かぼちゃを飾る!"); break;
+                    case 2:
+                        timeWifi->setDebugTime(20.0f, 0.0f);
+                        scene->triggerDecorDebug(DECOR_CHRISTMAS);
+                        showToast("冬: 縦横イルミ＆玄関ツリーを飾る!");
+                        break;
+                    case 3:  scene->triggerDecorDebug(DECOR_NEWYEAR_KADOMATSU); showToast("お正月: 門松を飾る!"); break;
+                    case 4:  scene->triggerDecorDebug(DECOR_NONE); showToast("季節の装飾を片付ける!"); break;
+                    case 5:
+                        settings->seasonOverride = SEASON_AUTUMN;
+                        timeWifi->setDebugTime(20.5f, 0.0f);
+                        scene->setWeather(WEATHER_CLEAR);
+                        scene->triggerOtsukimi();
+                        showToast("秋の満月・お月見 (お団子＆ススキ)!");
+                        break;
+                    case 6:
+                        settings->seasonOverride = SEASON_SPRING;
+                        scene->triggerSeasonalFestival(FEST_HANAMI);
+                        showToast("春のお花見ピクニック!");
+                        break;
+                    case 7:
+                        settings->seasonOverride = SEASON_SPRING;
+                        scene->triggerSeasonalFestival(FEST_KOINOBORI);
+                        scene->triggerWindGust(1.4f);
+                        showToast("端午の節句・こいのぼり!");
+                        break;
+                    case 8:
+                        timeWifi->setDebugTime(21.5f, 0.0f);
+                        settings->seasonOverride = SEASON_SUMMER;
+                        scene->triggerSeasonalFestival(FEST_TANABATA);
+                        showToast("七夕・笹飾り＆天の川!");
+                        break;
+                    case 9:
+                        scene->triggerSeasonalFestival(FEST_VALENTINE);
+                        showToast("バレンタインデー (チョコ贈呈)!");
+                        break;
+                    case 10:
+                        timeWifi->setDebugTime(19.5f, 0.0f);
+                        settings->seasonOverride = SEASON_AUTUMN;
+                        scene->triggerSeasonalFestival(FEST_HALLOWEEN);
+                        showToast("ハロウィン (カボチャ＆おばけ)!");
+                        break;
+                    case 11:
+                        timeWifi->setDebugTime(20.5f, 0.0f);
+                        settings->seasonOverride = SEASON_AUTUMN;
+                        scene->spawnHalloweenWitch();
+                        showToast("ハロウィンレア: 空飛ぶ魔女＆黒猫!");
+                        break;
+                    case 12:
+                        timeWifi->setDebugTime(0.0f, 0.0f);
+                        settings->seasonOverride = SEASON_WINTER;
+                        scene->setSnowLevel(0.75f);
+                        scene->spawnSantaEvent();
+                        showToast("12/25 0:00 サンタクロース到来!");
+                        break;
+                    case 13:
+                        timeWifi->setDebugTime(7.5f, 0.0f);
+                        settings->seasonOverride = SEASON_WINTER;
+                        scene->triggerChristmasMorning();
+                        showToast("12/25 朝 プレゼントを開けて大喜び!");
+                        break;
+                    case 14: scene->spawnFireworksDisplay(); showToast("実行: 花火大会!"); break;
+                    case 15: scene->spawnUfoEvent(false); showToast("実行: UFO (宇宙人と遊ぶ)!"); break;
+                    case 16: scene->spawnUfoEvent(true); showToast("実行: UFO (連れ去り未遂)!"); break;
+                    case 17: scene->spawnAirship(); showToast("実行: 飛行船 (ゆったり空中散歩)!"); break;
+                    case 18: scene->triggerHeliLanding(0); showToast("レア: ヘリ着陸 (パイロット挨拶)!"); break;
+                    case 19: scene->triggerHeliLanding(1); showToast("レア: ヘリ着陸 (家族で遊覧飛行)!"); break;
+                    case 20: scene->spawnHelicopter(); showToast("実行: ヘリコプター通過!"); break;
+                    case 21: scene->spawnAirplane(); showToast("実行: 飛行機 (昼)!"); break;
+                    case 22: scene->spawnNightAirplane(); showToast("実行: 飛行機 (夜)!"); break;
+                    case 23: scene->spawnCircleSkywriting(); showToast("実行: 飛行機 (円を描く)!"); break;
+                }
+                if (!debugKeepOpen) modalMode = UI_NONE;
+                return true;
+            }
+        }
+    } else if (debugPage == 3) {
+        // Tab 4: Animals / Birds / Nocturnal / Pond / Insects (30 individual buttons!)
+        int aw = (cw - 5 * 10) / 6, ah = 84;
+        for (int i = 0; i < 30; ++i) {
+            int r = i / 6, c = i % 6;
+            if (hitRect(tx, ty, cx + c * (aw + 10) - 4, bodyY + 38 + r * (ah + 12) - 4, aw + 8, ah + 8)) {
                 String msg = String("出現: ") + DBG_ANIMALS[i].label;
                 switch (i) {
                     case 0:  scene->spawnGroundAnimal(ANIMAL_CAT); break;
                     case 1:  scene->spawnGroundAnimal(ANIMAL_TANUKI); break;
                     case 2:  scene->spawnGroundAnimal(ANIMAL_FOX); break;
                     case 3:  scene->spawnGroundAnimal(ANIMAL_DOG); break;
-                    case 4:  { static uint8_t sg = 0; bool isG = ((sg++ & 1) != 0); scene->spawnGroundAnimal(isG ? ANIMAL_GOAT : ANIMAL_SHEEP); msg = isG ? "出現: ヤギ" : "出現: ヒツジ"; break; }
-                    case 5:  scene->spawnGroundAnimal(ANIMAL_HORSE); break;
-                    case 6:  scene->spawnAnimalFamily(ANIMAL_CHICKEN); break;
-                    case 7:  scene->spawnGroundAnimal(ANIMAL_RABBIT); break;
-                    case 8:  {
-                        static uint8_t bsf = 0;
-                        uint8_t m = bsf++ % 4;
-                        if (m == 0)      { scene->spawnGroundAnimal(ANIMAL_BEAR);     msg = "出現: クマ"; }
-                        else if (m == 1) { scene->spawnGroundAnimal(ANIMAL_SQUIRREL); msg = "出現: リス"; }
-                        else if (m == 2) { scene->spawnAnimalFamily(-1);              msg = "出現: 動物の親子"; }
-                        else             { scene->spawnAnimalPair(-1);                msg = "出現: 仲良し動物ペア (ハート!)"; }
+                    case 4:  scene->spawnGroundAnimal(ANIMAL_SHEEP); break;
+                    case 5:  scene->spawnGroundAnimal(ANIMAL_GOAT); break;
+                    case 6:  scene->spawnGroundAnimal(ANIMAL_HORSE); break;
+                    case 7:  scene->spawnAnimalFamily(ANIMAL_CHICKEN); break;
+                    case 8:  scene->spawnGroundAnimal(ANIMAL_RABBIT); break;
+                    case 9:  scene->spawnGroundAnimal(ANIMAL_BEAR); break;
+                    case 10: scene->spawnGroundAnimal(ANIMAL_SQUIRREL); break;
+                    case 11: scene->spawnAnimalFamily(-1); break;
+                    case 12: scene->spawnAnimalPair(-1); break;
+                    case 13: scene->spawnBirdSpecies(BIRD_PIGEON, 3); break;
+                    case 14: scene->spawnBirdSpecies(BIRD_SPARROW, 4); break;
+                    case 15: scene->spawnBirdSpecies(BIRD_CROW, 3); break;
+                    case 16: scene->spawnBirdSpecies(BIRD_UGUISU, 2); break;
+                    case 17: scene->spawnBirdSpecies(BIRD_SWAN, 4); break;
+                    case 18: scene->spawnOwl(-1); break;
+                    case 19: {
+                        float curH = timeWifi ? timeWifi->getHourFloat() : 20.0f;
+                        if (curH >= 5.2f && curH < 17.5f && timeWifi) timeWifi->setDebugTime(19.5f, 0.0f);
+                        scene->spawnBats(3);
                         break;
                     }
-                    case 9:  scene->spawnBirdSpecies(BIRD_PIGEON, 3); break;
-                    case 10: scene->spawnBirdSpecies(BIRD_SPARROW, 4); break;
-                    case 11: scene->spawnBirdSpecies(BIRD_CROW, 3); break;
-                    case 12: scene->spawnBirdSpecies(BIRD_UGUISU, 2); break;
-                    case 13: scene->spawnBirdSpecies(BIRD_SWAN, 4); break;
-                    case 14: {
-                        static uint8_t owc = 0;
-                        uint8_t m = owc++ % 4;
-                        if (m == 0)      { scene->spawnOwl(-1);             msg = "出現: フクロウ (夜行性)"; }
-                        else if (m == 1) {
-                            // Bats are strictly nocturnal/crepuscular -> switch to dusk/night if currently daytime!
-                            float curH = timeWifi ? timeWifi->getHourFloat() : 20.0f;
-                            if (curH >= 5.2f && curH < 17.5f && timeWifi) timeWifi->setDebugTime(19.5f, 0.0f);
-                            scene->spawnBats(3);
-                            msg = "出現: コウモリの群れ (夜行性!)";
-                        }
-                        else if (m == 2) { scene->spawnRainCritters(true);  msg = "出現: 雨のカエル＆カタツムリ!"; }
-                        else             { scene->spawnPondTurtle();        msg = "出現: 池の亀 (岩で甲羅干し!)"; }
-                        break;
-                    }
+                    case 20: scene->spawnRainCritters(true); break;
+                    case 21: scene->spawnPondTurtle(); break;
+                    case 22: scene->spawnInsect((InsectType)0); break;
+                    case 23: scene->spawnInsect((InsectType)1); break;
+                    case 24: scene->spawnInsect((InsectType)2); break;
+                    case 25: scene->spawnInsect((InsectType)3); break;
+                    case 26: scene->spawnInsect((InsectType)4); break;
+                    case 27: scene->spawnInsect((InsectType)5); break;
+                    case 28: scene->spawnInsect((InsectType)6); break;
+                    case 29: scene->spawnInsect((InsectType)7); break;
                 }
                 showToast(msg);
                 if (!debugKeepOpen) modalMode = UI_NONE;
                 return true;
             }
         }
-        int s2Y = bodyY + 292;
-        int iw = (cw - 3 * 14) / 4, ih = 68;
-        for (int i = 0; i < 8; ++i) {
-            int r = i / 4, c = i % 4;
-            if (hitRect(tx, ty, cx + c * (iw + 14) - 6, s2Y + 36 + r * (ih + 12) - 5, iw + 12, ih + 10)) {
-                scene->spawnInsect((InsectType)i);
-                showToast(String("出現: ") + DBG_INSECTS[i].label);
-                if (!debugKeepOpen) modalMode = UI_NONE;
-                return true;
-            }
-        }
     } else {
-        int sw = (cw - 3 * 12) / 4, sh = 62;
-        for (int i = 0; i < 12; ++i) {
-            int r = i / 4, c = i % 4;
-            if (hitRect(tx, ty, cx + c * (sw + 12) - 5, bodyY + 34 + r * (sh + 10) - 4, sw + 10, sh + 8)) {
-                if (sound) {
-                    switch (i) {
-                        case 0: sound->triggerSfx(SFX_UGUISU_CALL, 1.0f); showToast("音: ウグイス (ホーホケキョ!)"); break;
-                        case 1: {
-                            static uint8_t bc = 0;
-                            uint8_t m = bc++ % 3;
-                            if (m == 0)      { sound->triggerSfx(SFX_CROW_CAW, 1.0f);      showToast("音: カラス (カーカー)"); }
-                            else if (m == 1) { sound->triggerSfx(SFX_SPARROW_CHIRP, 1.0f); showToast("音: スズメ (チュンチュン)"); }
-                            else             { sound->triggerSfx(SFX_PIGEON_COO, 1.0f);    showToast("音: ハト (ポッポー)"); }
-                            break;
-                        }
-                        case 2: {
-                            static uint8_t so = 0;
-                            bool isOwl = ((so++ & 1) == 0);
-                            sound->triggerSfx(isOwl ? SFX_OWL_HOOT : SFX_SWAN_CALL, 1.0f);
-                            showToast(isOwl ? "音: フクロウ (ホーホー)" : "音: 白鳥");
-                            break;
-                        }
-                        case 3: {
-                            static uint8_t insIdx = 0;
-                            bool isSuzu = ((insIdx++ & 1U) == 0);
-                            sound->triggerSfx(isSuzu ? SFX_SUZUMUSHI : SFX_CRICKET, 1.0f);
-                            showToast(isSuzu ? "虫の声: すずむし" : "虫の声: コオロギ", 1.6f);
-                            break;
-                        }
-                        case 4: {
-                            static uint8_t ci = 0;
-                            bool isHig = ((ci++ & 1) == 0);
-                            sound->triggerSfx(isHig ? SFX_HIGURASHI : SFX_CICADA_DAY, 1.0f);
-                            showToast(isHig ? "音: ひぐらし" : "音: セミ (昼)");
-                            break;
-                        }
-                        case 5:
-                            sound->triggerSfx(SFX_FOX_YIP, 1.0f);
-                            showToast("動物の声: キツネ (キャンッ・コンッ!)", 1.8f);
-                            break;
-                        case 6:
-                            sound->triggerSfx(SFX_TANUKI, 1.0f);
-                            showToast("動物の声: タヌキ (クッ…クゥーン…)", 1.8f);
-                            break;
-                        case 7: {
-                            static uint8_t aIdx = 0;
-                            static const SoundEffectId ASFX[7] = {
-                                SFX_CAT_MEOW, SFX_DOG_BARK, SFX_SHEEP_BAA, SFX_HORSE_NEIGH,
-                                SFX_CHICKEN_CLUCK, SFX_BEAR_GROWL, SFX_SQUIRREL_CHIRP
-                            };
-                            static const char* ANAMES[7] = {
-                                "ねこ", "いぬ", "ひつじ・やぎ", "うま", "にわとり・ひよこ", "クマ", "リス"
-                            };
-                            sound->triggerSfx(ASFX[aIdx % 7], 1.0f);
-                            showToast(String("動物の声: ") + ANAMES[aIdx % 7], 1.6f);
-                            aIdx++;
-                            break;
-                        }
-                        case 8: {
-                            static uint8_t fc = 0;
-                            bool isFrog = ((fc++ & 1) == 0);
-                            sound->triggerSfx(isFrog ? SFX_FROG_CROAK : SFX_WIND_CHIME, 1.0f);
-                            showToast(isFrog ? "音: カエル (ケロケロ!)" : "音: 夏の風鈴 (チリーン)");
-                            break;
-                        }
-                        case 9: {
-                            static uint8_t wfx = 0;
-                            uint8_t m = wfx++ % 3;
-                            if (m == 0)      { sound->triggerSfx(SFX_BOBBER_PLOP, 1.0f);   showToast("音: 釣りの浮きポチャン!"); }
-                            else if (m == 1) { sound->triggerSfx(SFX_PUDDLE_SPLASH, 1.0f); showToast("音: 水たまりチャポン!"); }
-                            else             { sound->triggerSfx(SFX_SNOW_PAT, 1.0f);      showToast("音: 雪を丸める音"); }
-                            break;
-                        }
-                        case 10: {
-                            static uint8_t lfx = 0;
-                            uint8_t m = lfx++ % 3;
-                            if (m == 0)      { sound->triggerSfx(SFX_DOOR_KNOCK, 1.0f);    showToast("音: 玄関ドアノック (コンコン)"); }
-                            else if (m == 1) { sound->triggerSfx(SFX_CAR_DOOR, 1.0f);      showToast("音: 車のドア (バタン)"); }
-                            else             { sound->triggerSfx(SFX_FRISBEE_THROW, 1.0f); showToast("音: フリスビー (シュッ!)"); }
-                            break;
-                        }
-                        case 11: {
-                            static uint8_t sfx = 0;
-                            uint8_t m = sfx++ % 3;
-                            if (m == 0)      { sound->triggerSfx(SFX_THUNDER, 1.0f);     showToast("音: 遠雷 (ゴロゴロ…)"); }
-                            else if (m == 1) { sound->triggerSfx(SFX_RADIO_TAISO, 1.0f); showToast("音: ラジオ体操チャイム!"); }
-                            else             { sound->triggerSfx(SFX_SANTA_BELLS, 1.0f); showToast("音: サンタの鈴 (シャンシャン!)"); }
-                            break;
-                        }
-                    }
-                }
+        // Tab 5: Individual Sounds (30 individual buttons!)
+        static const SoundEffectId SFX_MAP[30] = {
+            SFX_UGUISU_CALL, SFX_CROW_CAW, SFX_SPARROW_CHIRP, SFX_PIGEON_COO, SFX_OWL_HOOT, SFX_SWAN_CALL,
+            SFX_SUZUMUSHI, SFX_CRICKET, SFX_HIGURASHI, SFX_CICADA_DAY, SFX_FOX_YIP, SFX_TANUKI,
+            SFX_CAT_MEOW, SFX_DOG_BARK, SFX_SHEEP_BAA, SFX_HORSE_NEIGH, SFX_CHICKEN_CLUCK, SFX_BEAR_GROWL,
+            SFX_SQUIRREL_CHIRP, SFX_FROG_CROAK, SFX_WIND_CHIME, SFX_BOBBER_PLOP, SFX_PUDDLE_SPLASH, SFX_SNOW_PAT,
+            SFX_DOOR_KNOCK, SFX_CAR_DOOR, SFX_FRISBEE_THROW, SFX_THUNDER, SFX_RADIO_TAISO, SFX_SANTA_BELLS
+        };
+        int sw = (cw - 5 * 10) / 6, sh = 58;
+        for (int i = 0; i < 30; ++i) {
+            int r = i / 6, c = i % 6;
+            if (hitRect(tx, ty, cx + c * (sw + 10) - 4, bodyY + 32 + r * (sh + 8) - 3, sw + 8, sh + 6)) {
+                if (sound) sound->triggerSfx(SFX_MAP[i], 1.0f);
+                showToast(String("音: ") + DBG_SOUNDS[i].label, 1.6f);
                 if (!debugKeepOpen) modalMode = UI_NONE;
                 return true;
             }
