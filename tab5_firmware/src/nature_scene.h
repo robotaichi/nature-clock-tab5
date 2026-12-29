@@ -535,10 +535,51 @@ struct TurtleEnt {
 struct RainCritterEnt {
     bool alive = false;
     bool isSnail = false; // false=Frog, true=Snail
+    bool leaving = false; // true = hopping back into pond (frog) or crawling into tall grass edge (snail) — NEVER pop-vanish!
     float x = 0, y = 0, baseY = 0, vx = 0, hopPhase = 0, hopTimer = 0, life = 0, maxLife = 35.0f;
+    float fadeAlpha = 0.0f; // Smooth emergence & hiding transition
     int8_t dir = 1;
     uint8_t colorIdx = 0;
 };
+
+// Shared Stylish Visitor Appearance (completely distinct from the 3-person family, matched outdoors, in-car & indoors!)
+struct VisitorStyleDef {
+    uint8_t coatR, coatG, coatB;
+    uint8_t pantR, pantG, pantB;
+    uint8_t hairR, hairG, hairB;
+    uint8_t accR,  accG,  accB;   // Scarf / collar accent color
+    uint8_t hatR,  hatG,  hatB;
+    uint8_t hatType;              // 0=none, 1=fedora/brim hat, 2=beret, 3=flat cap
+    bool hasScarf;
+    bool hasGlasses;
+    bool hasSkirt;
+    bool longHair;
+    bool hasHandbag;
+};
+
+static inline VisitorStyleDef getVisitorStyle(uint8_t carColorIdx, int v) {
+    static const VisitorStyleDef V0[4] = {
+        // 0: Emerald trench coat + cream scarf + tan chinos + brown fedora
+        {  46, 134,  96,  156, 136, 102,   58,  42,  32,  244, 232, 204,  104,  74,  48, 1, true,  false, false, false, false },
+        // 1: Warm camel long coat + burgundy scarf + charcoal slacks + glasses
+        { 194, 152, 102,   54,  58,  68,   64,  46,  34,  158,  42,  58,    0,   0,   0, 0, true,  true,  false, false, false },
+        // 2: Deep burgundy jacket + gray slacks + silver-streaked hair + glasses
+        { 152,  52,  68,   88,  94, 104,  176, 180, 188,  238, 226, 198,    0,   0,   0, 0, false, true,  false, false, false },
+        // 3: Charcoal tweed jacket + golden-amber scarf + olive trousers + flat cap
+        {  74,  82,  96,   86,  98,  64,   48,  38,  32,  234, 168,  46,   64,  72,  84, 3, true,  false, false, false, false }
+    };
+    static const VisitorStyleDef V1[4] = {
+        // 0: Warm mustard sweater coat + dark skirt + auburn hair + crimson beret + handbag
+        { 224, 168,  52,   52,  44,  56,  128,  64,  38,  246, 236, 214,  196,  48,  58, 2, false, false, true,  true,  true  },
+        // 1: Soft lavender knit cardigan + navy skirt + dark wavy hair + cream scarf + handbag
+        { 158, 112, 196,   46,  56,  86,   42,  34,  40,  248, 240, 224,    0,   0,   0, 0, true,  false, true,  true,  true  },
+        // 2: Mint-teal dress coat + cream skirt + chestnut ponytail + white collar scarf
+        {  64, 166, 168,  218, 208, 190,  112,  66,  40,  248, 246, 240,  232, 204, 142, 2, true,  false, true,  true,  true  },
+        // 3: Coral-terracotta coat + charcoal skirt + dark hair + beige scarf + handbag
+        { 218, 110,  76,   56,  54,  64,   46,  34,  32,  236, 218, 184,    0,   0,   0, 0, true,  false, true,  true,  true  }
+    };
+    return (v == 1) ? V1[carColorIdx & 3] : V0[carColorIdx & 3];
+}
 
 struct WaterRipple {
     bool active = false;

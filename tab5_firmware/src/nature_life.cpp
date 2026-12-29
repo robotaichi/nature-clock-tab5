@@ -757,16 +757,31 @@ void NatureScene::spawnRainCritters(bool forceNow) {
         if (pond.critters[i].alive) continue;
         auto& c = pond.critters[i];
         c.alive = true;
+        c.leaving = false;
         c.isSnail = (i >= 3) || (frand() < 0.42f);
-        c.dir = (frand() < 0.5f) ? 1 : -1;
-        c.x = c.isSnail ? frand(W * 0.52f, W * 0.78f) : frand(W * 0.22f, W * 0.56f);
-        c.baseY = c.isSnail ? frand(H * 0.76f, H * 0.85f) : frand(H * 0.76f, H * 0.84f);
-        c.y = c.baseY;
-        c.vx = (c.isSnail ? frand(2.2f, 3.8f) : frand(14.0f, 22.0f)) * S * c.dir;
-        c.hopPhase = 0.0f;
-        c.hopTimer = frand(1.2f, 3.4f);
+        if (c.isSnail) {
+            // Snails creep out gently from tall meadow grass cover along the lower/right lawn edge!
+            bool fromRight = (frand() < 0.45f);
+            c.dir = fromRight ? -1 : 1;
+            c.x = fromRight ? frand(W * 0.72f, W * 0.84f) : frand(W * 0.46f, W * 0.68f);
+            c.baseY = frand(H * 0.82f, H * 0.87f);
+            c.y = c.baseY;
+            c.vx = frand(2.4f, 4.0f) * S * c.dir;
+            c.fadeAlpha = 0.05f;
+        } else {
+            // Frogs emerge naturally right from the pond shoreline with a gentle ripple & hop onto the wet bank!
+            c.dir = 1;
+            c.x = pond.cx + pond.rx * frand(0.66f, 0.84f);
+            c.baseY = pond.cy + frand(-pond.ry * 0.15f, pond.ry * 0.55f);
+            c.y = c.baseY;
+            c.vx = frand(15.0f, 22.0f) * S;
+            c.hopPhase = 0.01f; // Immediate lively hop up onto the bank!
+            c.fadeAlpha = 0.15f;
+            spawnPondRipple(c.x, c.y, 11.0f * S, 1.8f);
+        }
+        c.hopTimer = frand(1.2f, 3.2f);
         c.life = 0.0f;
-        c.maxLife = frand(35.0f, 70.0f);
+        c.maxLife = forceNow ? frand(38.0f, 58.0f) : frand(45.0f, 80.0f);
         c.colorIdx = (uint8_t)(esp_random() % 3);
         if (++spawned >= (forceNow ? 3 : 1)) break;
     }
@@ -1154,28 +1169,65 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
         auto& c = pond.critters[i];
         if (!c.alive) continue;
         c.life += dt;
-        if (c.life >= c.maxLife || (!rainy && c.life > 14.0f)) { c.alive = false; continue; }
+        // NEVER pop-vanish mid-lawn! Transition smoothly into natural departure (frog hops back into pond; snail crawls into tall grass!)
+        if (!c.leaving && (c.life >= c.maxLife || (!rainy && c.life > 28.0f))) {
+            c.leaving = true;
+        }
+        if (!c.leaving) {
+            c.fadeAlpha = fminf(1.0f, c.fadeAlpha + dt * 1.4f);
+        }
+
         if (c.isSnail) {
-            // Slow gentle snail crawl
-            c.x += c.vx * dt;
-            if (c.x < W * 0.25f || c.x > W * 0.85f) { c.vx = -c.vx; c.dir = -c.dir; }
+            if (c.leaving) {
+                // Snail crawls gently down into the deep foreground meadow grass & softly tucks away!
+                float spd = fmaxf(3.0f * S, fabsf(c.vx));
+                c.x += c.dir * spd * 0.65f * dt;
+                c.baseY += spd * 0.85f * dt;
+                c.y = c.baseY;
+                if (c.baseY >= H * 0.875f || c.x < -12.0f * S || c.x > W + 12.0f * S) {
+                    c.fadeAlpha = fmaxf(0.0f, c.fadeAlpha - dt * 0.95f);
+                    if (c.fadeAlpha <= 0.02f) { c.alive = false; continue; }
+                }
+            } else {
+                // Slow gentle snail crawl along the damp lawn
+                c.x += c.vx * dt;
+                if (c.x < W * 0.32f || c.x > W * 0.84f) { c.vx = -c.vx; c.dir = -c.dir; }
+            }
         } else {
             // Cute hopping frog!
             if (c.hopPhase > 0.0f) {
                 c.hopPhase += dt * 2.8f;
                 c.x += c.vx * dt;
+                if (c.leaving) {
+                    // Aim smoothly back toward the pond waterline!
+                    float dyPond = (pond.cy + pond.ry * 0.15f) - c.baseY;
+                    c.baseY += constrain(dyPond * 1.4f, -14.0f * S, 14.0f * S) * dt;
+                }
                 c.y = c.baseY - sinf(fminf(1.0f, c.hopPhase) * 3.1415926f) * 8.5f * S;
                 if (c.hopPhase >= 1.0f) {
                     c.hopPhase = 0.0f;
                     c.y = c.baseY;
-                    c.hopTimer = frand(1.4f, 3.8f);
-                    if (frand() < 0.25f && sound) sound->triggerSfx(SFX_FROG_CROAK, 0.45f);
+                    if (c.leaving && isPointInPondWater(c.x, c.y)) {
+                        // Plopped cleanly back into the pond with ripple & real water plop!
+                        spawnPondRipple(c.x, c.y, 13.0f * S, 2.0f);
+                        if (sound) sound->triggerSfx(SFX_BOBBER_PLOP, 0.52f);
+                        c.alive = false;
+                        continue;
+                    }
+                    c.hopTimer = c.leaving ? frand(0.35f, 0.70f) : frand(1.4f, 3.8f);
+                    if (!c.leaving && frand() < 0.25f && sound) sound->triggerSfx(SFX_FROG_CROAK, 0.45f);
                 }
             } else {
                 c.hopTimer -= dt;
                 if (c.hopTimer <= 0.0f) {
-                    if (c.x < W * 0.22f) { c.dir = 1; c.vx = fabsf(c.vx); }
-                    if (c.x > W * 0.62f) { c.dir = -1; c.vx = -fabsf(c.vx); }
+                    if (c.leaving) {
+                        float targetX = pond.cx + pond.rx * 0.25f;
+                        c.dir = (targetX >= c.x) ? 1 : -1;
+                        c.vx = (float)c.dir * frand(18.0f, 24.0f) * S;
+                    } else {
+                        if (c.x < pond.cx + pond.rx * 0.78f) { c.dir = 1; c.vx = fabsf(c.vx); }
+                        if (c.x > W * 0.62f)                 { c.dir = -1; c.vx = -fabsf(c.vx); }
+                    }
                     c.hopPhase = 0.01f;
                 }
             }
@@ -3585,23 +3637,24 @@ void NatureScene::drawPondAndStream(uint16_t* fb, bool isNight) {
         drawLineBlend(fb, W, H, tx, ty, tx + sway, ty - (5.5f + (t & 1) * 3.0f) * S, reedC, 0.85f, fmaxf(1.1f, 1.4f * S));
     }
 
-    // 8. Warm-Season Rain Frogs (カエル) & Snails (カタツムリ)!
+    // 8. Warm-Season Rain Frogs (カエル) & Snails (カタツムリ) with smooth grass/pond fade (ZERO sudden popping!)
     for (int i = 0; i < 5; ++i) {
         const auto& cr = pond.critters[i];
-        if (!cr.alive) continue;
+        if (!cr.alive || cr.fadeAlpha <= 0.02f) continue;
         float cs = S;
+        float fa = cr.fadeAlpha;
         if (cr.isSnail) {
             uint16_t bodyC  = lerp565(rgb565(198, 178, 138), rgb565(82, 74, 58), nightBlend * 0.72f);
             uint16_t shellC = lerp565(rgb565(156, 102, 58), rgb565(64, 42, 26), nightBlend * 0.72f);
-            drawLineBlend(fb, W, H, cr.x - cr.dir * 3.2f * cs, cr.y, cr.x + cr.dir * 3.6f * cs, cr.y, bodyC, 0.95f, fmaxf(1.2f, 1.8f * cs));
-            fillCircleBlend(fb, W, H, cr.x - cr.dir * 0.6f * cs, cr.y - 2.4f * cs, 2.6f * cs, shellC, 0.98f);
-            drawLineBlend(fb, W, H, cr.x + cr.dir * 3.2f * cs, cr.y - 0.5f * cs, cr.x + cr.dir * 4.4f * cs, cr.y - 2.6f * cs, bodyC, 0.9f, 1.0f);
+            drawLineBlend(fb, W, H, cr.x - cr.dir * 3.2f * cs, cr.y, cr.x + cr.dir * 3.6f * cs, cr.y, bodyC, 0.95f * fa, fmaxf(1.2f, 1.8f * cs));
+            fillCircleBlend(fb, W, H, cr.x - cr.dir * 0.6f * cs, cr.y - 2.4f * cs, 2.6f * cs, shellC, 0.98f * fa);
+            drawLineBlend(fb, W, H, cr.x + cr.dir * 3.2f * cs, cr.y - 0.5f * cs, cr.x + cr.dir * 4.4f * cs, cr.y - 2.6f * cs, bodyC, 0.90f * fa, 1.0f);
         } else {
             uint16_t frogC = lerp565(rgb565(76, 178, 64), rgb565(26, 68, 28), nightBlend * 0.72f);
             uint16_t belC  = lerp565(rgb565(216, 236, 168), rgb565(84, 96, 68), nightBlend * 0.72f);
-            fillEllipseRot(fb, W, H, cr.x, cr.y - 2.0f * cs, 3.6f * cs, 2.3f * cs, -0.2f * cr.dir, frogC, 0.98f);
-            fillCircleBlend(fb, W, H, cr.x + cr.dir * 2.2f * cs, cr.y - 3.6f * cs, 1.1f * cs, belC, 0.95f);
-            fillCircleBlend(fb, W, H, cr.x + cr.dir * 2.4f * cs, cr.y - 3.7f * cs, fmaxf(0.55f, 0.6f * cs), rgb565(20, 20, 20), 0.95f);
+            fillEllipseRot(fb, W, H, cr.x, cr.y - 2.0f * cs, 3.6f * cs, 2.3f * cs, -0.2f * cr.dir, frogC, 0.98f * fa);
+            fillCircleBlend(fb, W, H, cr.x + cr.dir * 2.2f * cs, cr.y - 3.6f * cs, 1.1f * cs, belC, 0.95f * fa);
+            fillCircleBlend(fb, W, H, cr.x + cr.dir * 2.4f * cs, cr.y - 3.7f * cs, fmaxf(0.55f, 0.6f * cs), rgb565(20, 20, 20), 0.95f * fa);
         }
     }
 }
@@ -4787,11 +4840,15 @@ void NatureScene::drawSingleCar(uint16_t* fb, bool isNight, bool isVisitorCar) {
         float gy[4] = { y0 - 12.8f * cs, y0 - 19.8f * cs, y0 - 19.8f * cs, y0 - 12.8f * cs };
         fillPolygonBlend(fb, W, H, gx, gy, 4, glassC, 0.90f);
 
-        // 4. VISIBLE OCCUPANTS INSIDE CABIN WINDOWS (Driver in Front Seat + Child visibly seated in REAR Seat + Diagonal Seatbelts!)
+        // 4. VISIBLE OCCUPANTS INSIDE CABIN WINDOWS (Driver in Front Seat + Child/Guest visibly seated in REAR Seat + Diagonal Seatbelts!)
         if (seatedMask != 0) {
             uint16_t skinC = lerp565(rgb565(248, 210, 180), rgb565(132, 110, 98), nightBlend * 0.55f);
-            uint16_t hairD = rgb565(48, 36, 30);
-            uint16_t hairM = rgb565(92, 54, 36);
+            VisitorStyleDef vs0 = getVisitorStyle(ce.carColorIdx, 0);
+            VisitorStyleDef vs1 = getVisitorStyle(ce.carColorIdx, 1);
+            uint16_t hairD = isVisitorCar ? rgb565(vs0.hairR, vs0.hairG, vs0.hairB) : rgb565(48, 36, 30);
+            uint16_t hairM = isVisitorCar ? rgb565(vs1.hairR, vs1.hairG, vs1.hairB) : rgb565(92, 54, 36);
+            uint16_t topD  = isVisitorCar ? rgb565(vs0.coatR, vs0.coatG, vs0.coatB) : rgb565(64, 114, 154);
+            uint16_t topM  = isVisitorCar ? rgb565(vs1.coatR, vs1.coatG, vs1.coatB) : rgb565(212, 118, 138);
             uint16_t beltC = rgb565(34, 38, 46);
             // Front seat (driver side = toward car nose dir!)
             float frontX = cx + dir * 4.4f * cs * sx;
@@ -4801,7 +4858,7 @@ void NatureScene::drawSingleCar(uint16_t* fb, bool isNight, bool isVisitorCar) {
                 float px = isVisitorCar ? rearX : (frontX - dir * 2.2f * cs * sx);
                 fillCircleBlend(fb, W, H, px, y0 - 17.4f * cs, 2.0f * cs, skinC, 0.94f);
                 fillUpperSemiCircle(fb, W, H, px, y0 - 18.0f * cs, 2.1f * cs, hairM, 0.95f);
-                fillRectBlend(fb, W, H, (int)(px - 1.8f * cs), (int)(y0 - 15.6f * cs), max(3, (int)(3.6f * cs)), max(2, (int)(2.8f * cs)), rgb565(212, 118, 138), 220);
+                fillRectBlend(fb, W, H, (int)(px - 1.8f * cs), (int)(y0 - 15.6f * cs), max(3, (int)(3.6f * cs)), max(2, (int)(2.8f * cs)), topM, 225);
                 if (isVisitorCar && beltProg > 0.08f) {
                     float bx0 = px - dir * 1.5f * cs * sx, by0 = y0 - 15.8f * cs;
                     float bx1 = bx0 + dir * 3.0f * cs * sx * beltProg, by1 = by0 + 2.6f * cs * beltProg;
@@ -4812,7 +4869,7 @@ void NatureScene::drawSingleCar(uint16_t* fb, bool isNight, bool isVisitorCar) {
                 // Driver in front seat + steering wheel!
                 fillCircleBlend(fb, W, H, frontX, y0 - 17.6f * cs, 2.15f * cs, skinC, 0.96f);
                 fillUpperSemiCircle(fb, W, H, frontX, y0 - 18.2f * cs, 2.2f * cs, hairD, 0.96f);
-                fillRectBlend(fb, W, H, (int)(frontX - 2.0f * cs), (int)(y0 - 15.6f * cs), max(3, (int)(4.0f * cs)), max(2, (int)(3.0f * cs)), rgb565(64, 114, 154), 235);
+                fillRectBlend(fb, W, H, (int)(frontX - 2.0f * cs), (int)(y0 - 15.6f * cs), max(3, (int)(4.0f * cs)), max(2, (int)(3.0f * cs)), topD, 235);
                 // Diagonal front seatbelt fastening across chest!
                 if (beltProg > 0.08f) {
                     float bx0 = frontX - dir * 1.8f * cs * sx, by0 = y0 - 16.0f * cs;
@@ -5088,15 +5145,27 @@ void NatureScene::drawSingleCarVisitor(uint16_t* fb, int v) {
     float armSwing = walking ? (-sinf(walkPhase) * 3.1f * vs) : 0.0f;
     float bob = walking ? fabsf(sinf(walkPhase)) * 0.7f * vs : 0.0f;
 
+    bool isGuest = (ce.mode >= 1 && ce.mode <= 3);
+    VisitorStyleDef vst = getVisitorStyle(ce.carColorIdx, v);
+    auto dimVis = [&](uint8_t r, uint8_t g, uint8_t b) -> uint16_t {
+        uint16_t dayC = rgb565(r, g, b);
+        uint16_t niteC = rgb565((uint8_t)(r * 0.44f), (uint8_t)(g * 0.46f), (uint8_t)(b * 0.54f));
+        return lerp565(dayC, niteC, nightBlend * 0.65f);
+    };
+
     uint16_t coatC = isKid
-        ? lerp565(rgb565(242, 186, 62), rgb565(104, 82, 34), nightBlend * 0.65f)
-        : ((v == 0) ? lerp565(rgb565(72, 124, 158), rgb565(32, 52, 68), nightBlend * 0.65f)
-                    : lerp565(rgb565(214, 118, 146), rgb565(84, 48, 62), nightBlend * 0.65f));
+        ? dimVis(242, 186, 62)
+        : (isGuest ? dimVis(vst.coatR, vst.coatG, vst.coatB)
+                   : ((v == 0) ? dimVis(72, 124, 158) : dimVis(214, 118, 146)));
     uint16_t backArmC = lerp565(coatC, rgb565(14, 18, 26), 0.24f);
     uint16_t skinC = lerp565(rgb565(250, 212, 182), rgb565(128, 108, 98), nightBlend * 0.65f);
-    uint16_t pantC = lerp565(rgb565(46, 52, 66), rgb565(22, 26, 36), nightBlend * 0.55f);
-    uint16_t shoeC = rgb565(34, 30, 32);
-    uint16_t hairC = (!isKid && v == 1) ? rgb565(92, 54, 36) : rgb565(48, 36, 30);
+    uint16_t pantC = isGuest ? dimVis(vst.pantR, vst.pantG, vst.pantB) : dimVis(46, 52, 66);
+    uint16_t shoeC = isGuest ? rgb565(56, 38, 28) : rgb565(34, 30, 32);
+    uint16_t hairC = isKid ? rgb565(48, 36, 30)
+                           : (isGuest ? dimVis(vst.hairR, vst.hairG, vst.hairB)
+                                      : ((v == 1) ? rgb565(92, 54, 36) : rgb565(48, 36, 30)));
+    uint16_t accC  = dimVis(vst.accR, vst.accG, vst.accB);
+    uint16_t hatC  = dimVis(vst.hatR, vst.hatG, vst.hatB);
     if (inDoorProg > 0.02f) {
         // Gently blend into warm dim hallway interior as they step inside!
         uint16_t hallC = house.isLightsOn ? rgb565(112, 86, 48) : rgb565(20, 22, 28);
@@ -5106,6 +5175,8 @@ void NatureScene::drawSingleCarVisitor(uint16_t* fb, int v) {
         skinC = lerp565(skinC, hallC, dMix);
         pantC = lerp565(pantC, hallC, dMix);
         hairC = lerp565(hairC, hallC, dMix);
+        accC  = lerp565(accC, hallC, dMix);
+        hatC  = lerp565(hatC, hallC, dMix);
     }
     float armW = fmaxf(1.4f, 1.85f * vs);
     float handR = fmaxf(0.95f, 1.15f * vs);
@@ -5129,13 +5200,58 @@ void NatureScene::drawSingleCarVisitor(uint16_t* fb, int v) {
     fillCircleBlend(fb, W, H, lFootX + dir * 0.4f * vs, drawY - 0.3f * vs, fmaxf(0.9f, 1.15f * vs), shoeC, 0.98f * doorAlpha);
     fillCircleBlend(fb, W, H, rFootX + dir * 0.4f * vs, drawY - 0.3f * vs, fmaxf(0.9f, 1.15f * vs), shoeC, 0.98f * doorAlpha);
 
-    // 3. Torso coat & Head + Hair + Eye
-    fillRectBlend(fb, W, H, (int)(drawX - 2.8f * vs), (int)(drawY - 16.0f * vs - bob), max(4, (int)(5.6f * vs)), max(6, (int)(8.5f * vs)), coatC, (uint8_t)(255.0f * doorAlpha));
-    fillCircleBlend(fb, W, H, drawX, drawY - 19.5f * vs - bob, 3.0f * vs, skinC, doorAlpha);
-    fillUpperSemiCircle(fb, W, H, drawX, drawY - 20.5f * vs - bob, 3.2f * vs, hairC, doorAlpha);
-    fillCircleBlend(fb, W, H, drawX + dir * 1.4f * vs, drawY - 19.3f * vs - bob, fmaxf(0.55f, 0.52f * vs), rgb565(32, 26, 24), 0.95f * doorAlpha);
+    // 3. Stylish Visitor Coat/Skirt Torso & Distinct Hair / Hat / Glasses / Scarf!
+    if (isGuest && vst.hasSkirt) {
+        // Flared A-line visitor coat + pleated skirt hem!
+        float tx[4] = { drawX - 2.6f * vs, drawX + 2.6f * vs, drawX + 4.0f * vs, drawX - 4.0f * vs };
+        float ty[4] = { drawY - 16.0f * vs - bob, drawY - 16.0f * vs - bob, drawY - 6.6f * vs - bob, drawY - 6.6f * vs - bob };
+        fillPolygonBlend(fb, W, H, tx, ty, 4, coatC, doorAlpha);
+        float skX[4] = { drawX - 3.6f * vs, drawX + 3.6f * vs, drawX + 4.4f * vs, drawX - 4.4f * vs };
+        float skY[4] = { drawY - 7.4f * vs - bob, drawY - 7.4f * vs - bob, drawY - 4.8f * vs - bob, drawY - 4.8f * vs - bob };
+        fillPolygonBlend(fb, W, H, skX, skY, 4, pantC, doorAlpha);
+    } else if (isGuest) {
+        // Tailored visitor long coat with subtle vertical lapel button line!
+        float tx[4] = { drawX - 2.9f * vs, drawX + 2.9f * vs, drawX + 3.3f * vs, drawX - 3.3f * vs };
+        float ty[4] = { drawY - 16.0f * vs - bob, drawY - 16.0f * vs - bob, drawY - 6.2f * vs - bob, drawY - 6.2f * vs - bob };
+        fillPolygonBlend(fb, W, H, tx, ty, 4, coatC, doorAlpha);
+        drawLineBlend(fb, W, H, drawX + dir * 0.9f * vs, drawY - 15.6f * vs - bob,
+                      drawX + dir * 0.9f * vs, drawY - 6.6f * vs - bob, backArmC, 0.72f * doorAlpha, fmaxf(0.9f, 0.9f * vs));
+    } else {
+        fillRectBlend(fb, W, H, (int)(drawX - 2.8f * vs), (int)(drawY - 16.0f * vs - bob), max(4, (int)(5.6f * vs)), max(6, (int)(8.5f * vs)), coatC, (uint8_t)(255.0f * doorAlpha));
+    }
+    // Visitor Scarf around collar!
+    if (isGuest && vst.hasScarf) {
+        fillEllipseRot(fb, W, H, drawX + dir * 0.2f * vs, drawY - 15.9f * vs - bob, 3.0f * vs, 1.15f * vs, 0.0f, accC, doorAlpha);
+        drawLineBlend(fb, W, H, drawX - dir * 1.4f * vs, drawY - 15.6f * vs - bob,
+                      drawX - dir * 3.4f * vs, drawY - 12.2f * vs - bob, accC, doorAlpha, fmaxf(1.2f, 1.5f * vs));
+    }
+    // Long hair / ponytail behind head for guest 1
+    float hdY = drawY - 19.5f * vs - bob;
+    if (isGuest && vst.longHair) {
+        fillEllipseRot(fb, W, H, drawX - dir * 2.4f * vs, hdY + 1.4f * vs, 1.8f * vs, 3.4f * vs, 0.22f * dir, hairC, doorAlpha);
+        if ((ce.carColorIdx & 1) == 1) {
+            fillCircleBlend(fb, W, H, drawX - dir * 3.4f * vs, hdY - 0.6f * vs, 1.6f * vs, hairC, doorAlpha); // Chic hair bun!
+        }
+    }
+    fillCircleBlend(fb, W, H, drawX, hdY, 3.0f * vs, skinC, doorAlpha);
+    fillUpperSemiCircle(fb, W, H, drawX, hdY - 1.0f * vs, 3.2f * vs, hairC, doorAlpha);
+    fillCircleBlend(fb, W, H, drawX + dir * 1.4f * vs, hdY + 0.2f * vs, fmaxf(0.55f, 0.52f * vs), rgb565(32, 26, 24), 0.95f * doorAlpha);
+    // Stylish glasses!
+    if (isGuest && vst.hasGlasses) {
+        drawLineBlend(fb, W, H, drawX + dir * 0.7f * vs, hdY + 0.2f * vs, drawX + dir * 2.4f * vs, hdY + 0.2f * vs, rgb565(42, 46, 56), 0.90f * doorAlpha, fmaxf(0.9f, 0.9f * vs));
+    }
+    // Stylish Hat (Fedora / Beret / Flat Cap)!
+    if (isGuest && vst.hatType == 1) {
+        fillEllipseRot(fb, W, H, drawX, hdY - 2.3f * vs, 4.4f * vs, 0.95f * vs, 0.0f, hatC, doorAlpha);
+        fillUpperSemiCircle(fb, W, H, drawX, hdY - 2.3f * vs, 2.7f * vs, hatC, doorAlpha);
+    } else if (isGuest && vst.hatType == 2) {
+        fillEllipseRot(fb, W, H, drawX - dir * 0.7f * vs, hdY - 2.6f * vs, 3.3f * vs, 1.45f * vs, -0.20f * dir, hatC, doorAlpha);
+    } else if (isGuest && vst.hatType == 3) {
+        fillUpperSemiCircle(fb, W, H, drawX - dir * 0.2f * vs, hdY - 1.9f * vs, 3.1f * vs, hatC, doorAlpha);
+        drawLineBlend(fb, W, H, drawX + dir * 1.2f * vs, hdY - 1.9f * vs, drawX + dir * 4.3f * vs, hdY - 1.7f * vs, hatC, doorAlpha, fmaxf(1.1f, 1.2f * vs));
+    }
 
-    // 4. Front arm & hand (swings naturally while walking, OR raises politely to knock at the front door!)
+    // 4. Front arm & hand (carries a wrapped souvenir gift box "お土産" when arriving, or handbag for Guest 1!)
     float fHandX, fHandY;
     if (knocking) {
         float knock = sinf(ce.subTimer * 18.0f) * 1.1f * vs;
@@ -5147,6 +5263,18 @@ void NatureScene::drawSingleCarVisitor(uint16_t* fb, int v) {
     }
     drawLineBlend(fb, W, H, drawX - dir * 0.9f * vs, shY, fHandX, fHandY, coatC, doorAlpha, armW);
     fillCircleBlend(fb, W, H, fHandX, fHandY, handR, skinC, doorAlpha);
+    if (isGuest && ce.mode == 1 && v == 0 && !knocking) {
+        // Cute wrapped pastry/gift souvenir box ("お土産") carried in hand when arriving to visit!
+        int gw = max(3, (int)(4.2f * vs)), gh = max(3, (int)(3.4f * vs));
+        int gx = (int)(fHandX - gw * 0.5f), gy = (int)(fHandY + 0.6f * vs);
+        fillRectBlend(fb, W, H, gx, gy, gw, gh, dimVis(246, 232, 206), (uint8_t)(245.0f * doorAlpha));
+        fillRectBlend(fb, W, H, gx + gw / 2, gy, max(1, (int)(0.9f * vs)), gh, dimVis(218, 64, 72), (uint8_t)(245.0f * doorAlpha));
+        drawLineBlend(fb, W, H, fHandX, fHandY, fHandX, (float)gy, dimVis(218, 64, 72), doorAlpha, 1.0f);
+    } else if (isGuest && vst.hasHandbag) {
+        // Stylish little leather handbag on Guest 1!
+        int bw = max(3, (int)(3.2f * vs)), bh = max(2, (int)(2.8f * vs));
+        fillRectBlend(fb, W, H, (int)(fHandX - bw * 0.5f), (int)(fHandY + 0.8f * vs), bw, bh, dimVis(116, 72, 46), (uint8_t)(245.0f * doorAlpha));
+    }
 }
 
 void NatureScene::drawCarAndVisitors(uint16_t* fb, bool isNight) {

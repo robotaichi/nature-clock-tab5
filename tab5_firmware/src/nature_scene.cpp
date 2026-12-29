@@ -5106,16 +5106,18 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
                         fillCircleBlend(fb, W, H, wx + ww * 0.62f, fy - 3.5f * s, 1.0f * s, rgb565(250, 248, 240), 0.95f);
                         if (memberRoom[STYLE_MOM] == 1) drawRoomMember(wx, ww, fy, STYLE_MOM, 0.86f, false, 1.0f, 2, windOffset, 0.95f);
                         else if (memberRoom[STYLE_DAD] == 1) drawRoomMember(wx, ww, fy, STYLE_DAD, 0.86f, false, 1.0f, 2, windOffset, 0.95f);
-                        // Draw EVERY visiting guest (1 or 2 guests!) in their exact outdoor coat & hair colors!
-                        uint16_t v0Coat = rgb565(72, 124, 158);
-                        uint16_t v0Hair = rgb565(48, 36, 30);
-                        uint16_t v1Coat = rgb565(214, 118, 146);
-                        uint16_t v1Hair = rgb565(92, 54, 36);
+                        // Draw EVERY visiting guest (1 or 2 guests!) in their exact distinct stylish visitor outfit & hair!
+                        VisitorStyleDef vs0 = getVisitorStyle(carEvent.carColorIdx, 0);
+                        VisitorStyleDef vs1 = getVisitorStyle(carEvent.carColorIdx, 1);
+                        uint16_t v0Coat = rgb565(vs0.coatR, vs0.coatG, vs0.coatB);
+                        uint16_t v0Hair = rgb565(vs0.hairR, vs0.hairG, vs0.hairB);
+                        uint16_t v1Coat = rgb565(vs1.coatR, vs1.coatG, vs1.coatB);
+                        uint16_t v1Hair = rgb565(vs1.hairR, vs1.hairG, vs1.hairB);
                         if (carEvent.visitorCount >= 2) {
-                            drawIndoorPerson(wx + ww * 0.60f, fy, STYLE_DAD, 0.86f, false, -1.0f, 2, windOffset + 1.4f, 0.95f, v0Coat, v0Hair, false);
-                            drawIndoorPerson(wx + ww * 0.82f, fy, STYLE_MOM, 0.86f, false, -1.0f, 5, windOffset + 2.8f, 0.95f, v1Coat, v1Hair, true);
+                            drawIndoorPerson(wx + ww * 0.60f, fy, STYLE_DAD, 0.86f, false, -1.0f, 2, windOffset + 1.4f, 0.95f, v0Coat, v0Hair, vs0.longHair);
+                            drawIndoorPerson(wx + ww * 0.82f, fy, STYLE_MOM, 0.86f, false, -1.0f, 5, windOffset + 2.8f, 0.95f, v1Coat, v1Hair, vs1.longHair);
                         } else {
-                            drawIndoorPerson(wx + ww * 0.72f, fy, STYLE_DAD, 0.88f, false, -1.0f, 2, windOffset + 1.8f, 0.95f, v0Coat, v0Hair, false);
+                            drawIndoorPerson(wx + ww * 0.72f, fy, STYLE_DAD, 0.88f, false, -1.0f, 2, windOffset + 1.8f, 0.95f, v0Coat, v0Hair, vs0.longHair);
                         }
                     } else if (isMealNow) {
                         // 🍽️ Breakfast / Lunch / Dinner together at the wooden dining table!
@@ -5813,32 +5815,69 @@ void NatureScene::drawSeasonalFestivalDecor(uint16_t* fb, bool isNight) {
 }
 
 void NatureScene::drawTree(uint16_t* fb) {
-    // 0. True ground-plane parallel-ray tree shadow welded PIXEL-EXACTLY to the drawn trunk bottom (treeTrunkBotY)!
+    // Dynamic organic tree-canopy wind sway (shared identically by BOTH the cast shadow & tree foliage!)
+    float treeH = (float)max(1, treeBaseY - treeTopY);
+    float invTreeH = 1.0f / treeH;
+    float gustWave = (fastSin(windOffset * 1.15f) + 0.45f * fastSin(windOffset * 2.7f) - 0.35f) * currentWindSpeed * 7.8f * S;
+    float rustleAmp = currentWindSpeed * 1.1f * S;
+
+    // 0. TRUE RAY-CAST TREE SILHOUETTE SHADOW:
+    // Projects EVERY pixel span of the actual tree (trunk + boughs + swaying canopy) onto the ground plane
+    // starting PIXEL-EXACTLY at the very bottom tip/base of the trunk (h=0 -> y=treeTrunkBotY, x=[trX0..trX1])!
+    // Single-pass scanline union -> ZERO double-alpha seam, ZERO detached oval, ZERO misalignment!
     {
         float sa, dxH, dyH;
         getCastShadowParams(sa, dxH, dyH, treeTrunkX);
-        if (sa > 0.015f) {
-            float tx = treeTrunkX;
-            float hw = treeTrunkHalfW;
-            float ty = treeTrunkBotY;
-            float trunkProjH  = 34.0f * S;
-            float canopyProjH = 66.0f * S;
-            float tsx = dxH * trunkProjH,  tsy = dyH * trunkProjH;
-            float csx = dxH * canopyProjH, csy = dyH * canopyProjH;
+        if (sa > 0.015f && !treeSpans.empty()) {
             uint16_t shCol = lerp565(rgb565(12, 22, 16), rgb565(6, 12, 22), nightBlend * 0.72f);
-            float shA = constrain(sa * 0.70f, 0.0f, 0.30f);
+            uint8_t a32 = (uint8_t)constrain((int)(constrain(sa * 0.72f, 0.0f, 0.30f) * 32.0f + 0.5f), 0, 12);
+            if (a32 > 0) {
+                static constexpr int MAX_SH_ROWS = 64;
+                int16_t rowMinX[MAX_SH_ROWS];
+                int16_t rowMaxX[MAX_SH_ROWS];
+                for (int r = 0; r < MAX_SH_ROWS; ++r) { rowMinX[r] = 32000; rowMaxX[r] = -32000; }
 
-            // 1. Exact 4-corner parallelogram trunk shadow starting flush on the exact trunk bottom [tx-hw..tx+hw, ty]!
-            float qx[4] = { tx - hw, tx + hw, tx + hw + tsx, tx - hw + tsx };
-            float qy[4] = { ty, ty, ty + tsy, ty + tsy };
-            fillPolygonBlend(fb, W, H, qx, qy, 4, shCol, shA);
+                int baseRowY = (int)roundf(treeTrunkBotY);
+                // Foreshortened ground-plane projection scale: h=0 at trunk bottom -> row 0 (exact weld!);
+                // higher boughs project smoothly along (dxH, dyProj) across the meadow!
+                float dxProj = dxH * 0.68f;
+                float dyProj = fmaxf(0.14f, dyH * 0.90f);
+                int maxUsedRow = -1;
 
-            // 2. Soft canopy ground shadow sitting directly at the projected crown position (tx + csx, ty + csy)!
-            float slopeAng = atan2f(csy, fabsf(csx) + 6.0f * S);
-            float tilt = constrain(((csx >= 0.0f) ? slopeAng : -slopeAng) * 0.42f, -0.22f, 0.22f);
-            fillEllipseRot(fb, W, H, tx + csx, ty + csy,
-                           36.0f * S + fabsf(csx) * 0.16f, 11.0f * S + fabsf(csy) * 0.20f,
-                           tilt, shCol, shA);
+                for (const auto& sp : treeSpans) {
+                    float h = treeTrunkBotY - (float)sp.y;
+                    if (h < -0.5f) continue;
+                    if (h < 0.0f) h = 0.0f;
+                    int swayX = 0;
+                    if (!sp.isTrunk) {
+                        float hFrac = constrain((float)(treeBaseY - sp.y) * invTreeH, 0.0f, 1.0f);
+                        swayX = (int)roundf(gustWave * hFrac * hFrac);
+                    }
+                    int sx0 = (int)roundf((float)(sp.x0 + swayX) + dxProj * h);
+                    int sx1 = (int)roundf((float)(sp.x1 + swayX) + dxProj * h);
+                    int r0 = (int)floorf(dyProj * h);
+                    int r1 = (int)ceilf(dyProj * (h + 1.0f));
+                    if (r0 < 0) r0 = 0;
+                    if (r1 >= MAX_SH_ROWS) r1 = MAX_SH_ROWS - 1;
+                    for (int r = r0; r <= r1; ++r) {
+                        if (sx0 < rowMinX[r]) rowMinX[r] = (int16_t)sx0;
+                        if (sx1 > rowMaxX[r]) rowMaxX[r] = (int16_t)sx1;
+                        if (r > maxUsedRow) maxUsedRow = r;
+                    }
+                }
+                for (int r = 0; r <= maxUsedRow; ++r) {
+                    int py = baseRowY + r;
+                    if (py < 0 || py >= H) continue;
+                    if (rowMinX[r] > rowMaxX[r]) continue;
+                    int x0 = max(0, (int)rowMinX[r]);
+                    int x1 = min(W - 1, (int)rowMaxX[r]);
+                    if (x0 > x1) continue;
+                    uint16_t* row = fb + py * W;
+                    for (int xx = x0; xx <= x1; ++xx) {
+                        row[xx] = blend565_32(row[xx], shCol, a32);
+                    }
+                }
+            }
         }
     }
     uint16_t trunkCol = lerp565(rgb565(93, 64, 55), rgb565(18, 18, 18), nightBlend);
@@ -5888,12 +5927,7 @@ void NatureScene::drawTree(uint16_t* fb) {
         }
     }
 
-    // Dynamic organic tree-canopy wind sway + physical per-bough snow weight droop (trunk stays rooted!)
-    float treeH = (float)max(1, treeBaseY - treeTopY);
-    float invTreeH = 1.0f / treeH;
-    float gustWave = (fastSin(windOffset * 1.15f) + 0.45f * fastSin(windOffset * 2.7f) - 0.35f) * currentWindSpeed * 7.8f * S;
-    float rustleAmp = currentWindSpeed * 1.1f * S;
-
+    // Draw tree trunk & dynamic wind-swaying boughs (using shared gustWave & rustleAmp above!)
     for (const auto& sp : treeSpans) {
         uint16_t c = sp.isTrunk ? trunkCol : snowBoughCol[sp.boughIdx & 3][sp.shade][sp.snowZone];
         int shiftX = 0;
