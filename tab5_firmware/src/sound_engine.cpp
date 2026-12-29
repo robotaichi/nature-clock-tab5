@@ -300,7 +300,7 @@ void SoundEngine::spawnVoice(SoundEffectId id, float gain) {
         case SFX_WIND_CHIME:    v.duration = 1.85f; break;
         case SFX_BOBBER_PLOP:   v.duration = 0.34f; break;
         case SFX_CAR_DOOR:      v.duration = 0.24f; break;
-        case SFX_FRISBEE_THROW: v.duration = 0.26f; break;
+        case SFX_FRISBEE_THROW: v.duration = 0.18f; break;
         default:                v.active = false; break;
     }
 }
@@ -1257,11 +1257,11 @@ float SoundEngine::renderVoiceSample(SynthVoice& v, float dt, float wNoise) {
             break;
         }
         case SFX_FRISBEE_THROW: {
-            // Soft silky airy frisbee flick whoosh ("フッ…")
+            // Crisp, brief airy throw whoosh ("シュッ！") — cleanly finishes before stone/frisbee lands!
             float env = sinf(constrain(p, 0.0f, 1.0f) * 3.1415926f);
-            float sweep = 520.0f + 420.0f * env;
-            float air = svfFormant(wNoise, sweep, 2.4f, v.f1Lp, v.f1Bp);
-            out = air * env * env * 0.24f;
+            float sweep = 580.0f + 520.0f * env;
+            float air = svfFormant(wNoise, sweep, 2.3f, v.f1Lp, v.f1Bp);
+            out = air * env * env * 0.38f;
             break;
         }
         default:

@@ -4689,11 +4689,6 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
     fillPolygonBlend(fb, W, H, rx, ry, 3, roofCol, 1.0f);
     drawLineBlend(fb, W, H, x - 58 * s, y - 82.5f * s, x + 58 * s, y - 82.5f * s, roofTrim, 0.95f, fmaxf(1.5f, 2.2f * s));
 
-    // Cute 2F central gable accent (tiny attic round window!)
-    fillCircleBlend(fb, W, H, x, y - 96.5f * s, 4.2f * s, frameCol, 1.0f);
-    fillCircleBlend(fb, W, H, x, y - 96.5f * s, 3.0f * s,
-                    (house.isLightsOn && (isNight || nightBlend > 0.4f)) ? rgb565(255, 222, 118) : rgb565(96, 138, 168), 1.0f);
-
     if (snowLevel > 0.22f) {
         // Organic rounded snowdrift blanket draped over 2F roof eaves & chimney rim
         uint16_t roofSnowTop   = lerp565(rgb565(248, 252, 255), rgb565(172, 194, 218), nightBlend * 0.72f);

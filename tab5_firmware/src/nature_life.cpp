@@ -1437,10 +1437,9 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                     if (stoneSkip.timer >= 1.2f) {
                         stoneSkip.stage = 2;
                         stoneSkip.timer = 0.0f;
-                        if (sound) sound->triggerSfx(SFX_ROPE_SWISH, 0.58f);
                     }
                     break;
-                case 2: // Side-arm wind-up & realistic skim flick across the pond! (0.65s)
+                case 2: // Side-arm wind-up & release throw -> crisp throw sound cleanly BEFORE first water plop!
                     if (stoneSkip.timer >= 0.65f) {
                         stoneSkip.stage = 3;
                         stoneSkip.timer = 0.0f;
@@ -1453,11 +1452,13 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                             : ((rr < 0.16f) ? 2 : ((rr < 0.58f) ? 3 : ((rr < 0.88f) ? 4 : 5)));
                         stoneSkip.stoneX = skipper->x - (isKid ? 6.5f : 8.5f) * S;
                         stoneSkip.stoneY = pond.cy + frand(-pond.ry * 0.20f, pond.ry * 0.22f);
-                        stoneSkip.stoneZ = (isKid ? 10.5f : 13.5f) * S;
-                        stoneSkip.stoneVx = isKid ? -frand(56.0f, 74.0f) * S : -frand(82.0f, 104.0f) * S;
-                        stoneSkip.stoneVy = frand(-5.0f, 5.0f) * S;
-                        stoneSkip.stoneVz = (isKid ? 5.0f : 9.0f) * S;
+                        stoneSkip.stoneZ = (isKid ? 11.5f : 14.0f) * S;
+                        // ~0.42s initial flight arc cleanly separates the 0.18s throw swish from the first water plop!
+                        stoneSkip.stoneVx = isKid ? -frand(46.0f, 60.0f) * S : -frand(68.0f, 88.0f) * S;
+                        stoneSkip.stoneVy = frand(-4.5f, 4.5f) * S;
+                        stoneSkip.stoneVz = (isKid ? 24.0f : 28.0f) * S;
                         stoneSkip.stoneInFlight = true;
+                        if (sound) sound->triggerSfx(SFX_FRISBEE_THROW, 0.82f);
                     }
                     break;
                 case 3: // Flat stone flying & skipping across the calm water surface!
@@ -1491,7 +1492,6 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                                 if (sound) sound->triggerSfx(SFX_PUDDLE_SPLASH, 0.78f);
                                 stoneSkip.stage = 4;
                                 stoneSkip.timer = 0.0f;
-                                if (stoneSkip.skipsDone >= 3 && sound) sound->triggerSfx(SFX_TAG_POP, 0.72f);
                             }
                         }
                     } else {
@@ -1499,8 +1499,11 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                         stoneSkip.timer = 0.0f;
                     }
                     break;
-                case 4: // Watching ripples expand (happy hop if 3+ skips!)
+                case 4: // Watching ripples expand (happy hop + separated cheer chime 0.45s after splash if 3+ skips!)
                     if (stoneSkip.skipsDone >= 3) {
+                        if (stoneSkip.timer >= 0.45f && (stoneSkip.timer - dt) < 0.45f && sound) {
+                            sound->triggerSfx(SFX_TAG_POP, 0.68f);
+                        }
                         skipper->y = skipper->baseY - fabsf(sinf(stoneSkip.timer * 8.0f)) * 6.5f * S;
                     }
                     if (stoneSkip.timer >= 2.2f) {
@@ -1557,12 +1560,12 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                 case 1: // Child picks up a tiny pebble with a mischievous grin! (1.1s)
                     if (duckPrank.timer >= 1.1f) {
                         duckPrank.stage = 2; duckPrank.timer = 0.0f;
-                        if (sound) sound->triggerSfx(SFX_ROPE_SWISH, 0.55f);
                     }
                     break;
                 case 2: // Tossing pebble in an arc toward the nearest swimming duck! (0.55s)
                     if (duckPrank.timer >= 0.55f) {
                         duckPrank.stage = 3; duckPrank.timer = 0.0f;
+                        if (sound) sound->triggerSfx(SFX_FRISBEE_THROW, 0.78f);
                         // Aim realistically within a child's natural tossing reach (near-to-mid pond, NEVER across the whole lake!)
                         float aimX = (pond.duckCount > 0) ? (pond.ducks[0].x + 12.0f * S) : (pond.cx + pond.rx * 0.35f);
                         float aimY = (pond.duckCount > 0) ? pond.ducks[0].y : pond.cy;
