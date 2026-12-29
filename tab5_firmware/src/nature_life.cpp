@@ -568,9 +568,26 @@ void NatureScene::triggerDogTricks() {
 }
 
 void NatureScene::triggerPetCatToggle() {
+    auto summonHumanToOpenDoor = [&]() {
+        // Real cats cannot turn doorknobs — have Mom briefly step out to open the door for the cat if family is home!
+        if (!isFamilyAwayByCar() && !santa.active && house.residents.empty()) {
+            ResidentEnt r;
+            r.style = STYLE_MOM;
+            r.isChild = false;
+            r.action = RES_ACT_WALK_L;
+            r.scale = 1.62f * S;
+            r.doorStepX = house.x;
+            r.insideX = house.x + 8.0f * house.scale;
+            r.x = r.insideX; r.baseY = house.y; r.y = house.y;
+            r.targetX = house.x - 14.0f * S;
+            r.state = 0; r.exitDelay = 0.05f; r.facingLeft = true; r.faceDir = -1.0f;
+            r.timer = 2.4f;
+            house.residents.push_back(r);
+        }
+    };
     if (petCat.indoors) {
         if (petCat.state == 7) return;
-        // Request front door to open BEFORE stepping outside (never pops through a closed door!)
+        // Wait inside until a human actually opens the front door!
         petCat.state = 7;
         petCat.x = house.x;
         petCat.y = house.y + 0.5f * S;
@@ -580,9 +597,10 @@ void NatureScene::triggerPetCatToggle() {
             if (!isPointInPondWater(tx, ty)) { petCat.targetX = tx; petCat.targetY = ty; break; }
         }
         petCat.stateTimer = frand(45.0f, 110.0f);
-        if (sound) sound->triggerSfx(SFX_CAT_MEOW, 0.70f);
+        summonHumanToOpenDoor();
+        if (sound) sound->triggerSfx(SFX_CAT_MEOW, 0.62f);
     } else if (petCat.state != 6 && petCat.state != 8 && petCat.state != 9) {
-        petCat.state = 6; // Walk back to front doorstep -> sit & meow -> wait for door to open -> enter!
+        petCat.state = 6; // Walk back to front doorstep -> sit & wait until a human opens the door!
         petCat.targetX = house.x;
         petCat.targetY = house.y + 3.5f * S;
     }
@@ -1945,20 +1963,22 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
         float prevX = c.x, prevY = c.y;
 
         if (c.indoors) {
-            if (c.state == 7) {
-                // Waiting inside while front door opens -> step cleanly out once door is open!
-                if (house.doorOpen >= 0.72f) {
-                    c.indoors = false;
-                    c.state = 1;
-                    c.x = house.x;
-                    c.y = house.y + 1.0f * S;
+            // Cats NEVER open doors themselves! Only slip outside when a human actually opens the front door!
+            if (house.doorOpen >= 0.72f && !rainy && !isSevereWeather() &&
+                currentHourFloat >= 6.5f && currentHourFloat <= 20.5f &&
+                (c.state == 7 || c.stateTimer <= 0.0f)) {
+                c.indoors = false;
+                c.state = 1;
+                c.x = house.x;
+                c.y = house.y + 1.0f * S;
+                c.stateTimer = frand(45.0f, 110.0f);
+                for (int tries = 0; tries < 6; ++tries) {
+                    float tx = frand(W * 0.34f, W * 0.88f);
+                    float ty = frand(H * 0.688f, H * 0.840f);
+                    if (!isPointInPondWater(tx, ty)) { c.targetX = tx; c.targetY = ty; break; }
                 }
-            } else {
+            } else if (c.state != 7 && c.stateTimer > 0.0f) {
                 c.stateTimer -= dt;
-                if (c.stateTimer <= 0.0f && !rainy && !isSevereWeather() && !isFamilyAwayByCar() &&
-                    currentHourFloat >= 6.5f && currentHourFloat <= 20.5f) {
-                    triggerPetCatToggle(); // Opens front door & strolls freely out into the yard!
-                }
             }
         } else {
             c.stateTimer -= dt;
@@ -1985,12 +2005,16 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                 }
             }
             if (c.state == 8) {
-                // Sitting politely at closed front door meowing ("ニャー！") & waiting for the door to open!
+                // Sitting politely outside the closed front door — NEVER opens it alone! Enters ONLY when a human opens the door!
                 c.restTimer -= dt;
-                if (c.restTimer <= 0.0f && house.doorOpen >= 0.78f) {
-                    c.state = 9; // Door is open -> walk cleanly inside!
+                if (house.doorOpen >= 0.72f) {
+                    c.state = 9; // Human opened the door -> slip cleanly inside!
                     c.targetX = house.x;
                     c.targetY = house.y - 1.2f * S;
+                } else if (c.restTimer <= -18.0f && !rainy && !isSevereWeather() && currentHourFloat < 21.0f) {
+                    // Nobody opened the door yet in nice weather -> wander back into the yard instead of waiting forever!
+                    c.state = 2;
+                    c.stateTimer = frand(25.0f, 55.0f);
                 }
             } else if (c.state == 9) {
                 // Walking cleanly inside through the open front door!

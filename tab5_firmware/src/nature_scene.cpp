@@ -2395,11 +2395,8 @@ void NatureScene::updateHouse(float dt, bool isNight) {
             break;
         }
     }
-    // Family pet cat NEVER clips through a closed front door: door opens cleanly before cat steps out or enters!
-    if (petCat.state == 7 ||
-        (petCat.state == 1 && hypotf(petCat.x - house.x, petCat.y - house.y) < 18.0f * S) ||
-        (petCat.state == 8 && petCat.restTimer <= 0.0f) ||
-        petCat.state == 9) {
+    // Pet cats CANNOT open human doors on their own! Only hold an ALREADY-open door briefly so it doesn't shut on the cat's tail while crossing the threshold.
+    if (petCat.state == 9 && house.doorOpen > 0.35f) {
         wantDoorOpen = true;
     }
     // Car visitors / family stepping through front door
