@@ -52,6 +52,9 @@ static inline RealSampleId mapSfxToRealSample(SoundEffectId id) {
         case SFX_SUZUMUSHI:     return PCM_SUZUMUSHI;
         case SFX_CRICKET:       return PCM_CRICKET;
         case SFX_FROG_CROAK:    return PCM_FROG;
+        case SFX_STONE_SKIP:    return PCM_WATER_SKIP;
+        case SFX_PUDDLE_SPLASH: return PCM_WATER_SPLASH;
+        case SFX_BOBBER_PLOP:   return PCM_WATER_DROP;
         default:                return PCM_NONE;
     }
 }
@@ -233,6 +236,21 @@ void SoundEngine::spawnVoice(SoundEffectId id, float gain) {
             v.sampleRateMul = 0.93f + uPitch * 0.15f;
             v.fadeInDur  = 0.18f;
             v.fadeOutDur = 0.30f;
+        } else if (realId == PCM_WATER_SKIP) {
+            // Real recorded water-surface stone skip ("ピチャッ！") with organic bounce pitch variation!
+            v.sampleRateMul = 0.95f + uPitch * 0.24f;
+            v.fadeInDur  = 0.004f;
+            v.fadeOutDur = 0.025f;
+        } else if (realId == PCM_WATER_SPLASH) {
+            // Real recorded open-air water plunge / splash ("バシャ・ポチャンッ！")
+            v.sampleRateMul = 0.92f + uPitch * 0.16f;
+            v.fadeInDur  = 0.006f;
+            v.fadeOutDur = 0.060f;
+        } else if (realId == PCM_WATER_DROP) {
+            // Real recorded crystal-clear water drop / bobber plop ("ポチャンッ！")
+            v.sampleRateMul = 0.90f + uPitch * 0.22f;
+            v.fadeInDur  = 0.003f;
+            v.fadeOutDur = 0.035f;
         } else {
             v.sampleRateMul = 0.94f + uPitch * 0.12f;
             v.fadeInDur  = 0.01f;

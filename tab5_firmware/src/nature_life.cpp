@@ -1504,15 +1504,15 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                                 stoneSkip.splashY = stoneSkip.stoneY;
                                 stoneSkip.splashT = 0.65f;
                                 spawnPondRipple(stoneSkip.stoneX, stoneSkip.stoneY, (10.5f + stoneSkip.skipsDone * 1.6f) * S, 2.2f);
-                                if (sound) sound->triggerSfx(SFX_BOBBER_PLOP, 0.56f + 0.05f * stoneSkip.skipsDone);
+                                if (sound) sound->triggerSfx(SFX_STONE_SKIP, 0.72f + 0.05f * stoneSkip.skipsDone);
                             } else {
-                                // Final "ポチャン！" plunge into the water!
+                                // Final "バシャ・ポチャン！" plunge into the water!
                                 stoneSkip.stoneInFlight = false;
                                 stoneSkip.splashX = stoneSkip.stoneX;
                                 stoneSkip.splashY = stoneSkip.stoneY;
                                 stoneSkip.splashT = 1.0f;
                                 spawnPondRipple(stoneSkip.stoneX, stoneSkip.stoneY, 24.0f * S, 2.9f);
-                                if (sound) sound->triggerSfx(SFX_PUDDLE_SPLASH, 0.78f);
+                                if (sound) sound->triggerSfx(SFX_PUDDLE_SPLASH, 0.85f);
                                 stoneSkip.stage = 4;
                                 stoneSkip.timer = 0.0f;
                             }

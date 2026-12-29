@@ -48,6 +48,7 @@ enum SoundEffectId : uint8_t {
     SFX_FROG_CROAK,
     SFX_WIND_CHIME,
     SFX_BOBBER_PLOP,
+    SFX_STONE_SKIP,
     SFX_CAR_DOOR,
     SFX_FRISBEE_THROW
 };
