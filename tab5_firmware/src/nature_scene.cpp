@@ -3888,7 +3888,9 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
 
             float dx = fabsf(a.x - b.x);
             float dy = fabsf(a.y - b.y);
-            if (dx < 46.0f * S && dy < 24.0f * S) {
+            float cDist = (animalNoseReach(a.type, a.scale) + animalNoseReach(b.type, b.scale)) * 0.84f;
+            // Require clean face-to-face spacing (dx >= 0.78*cDist) so they ALWAYS step FORWARD into contact and NEVER back up!
+            if (dx >= cDist * 0.78f && dx < 48.0f * S && dy < 24.0f * S) {
                 float dur = frand(3.4f, 4.8f);
                 a.actionState = 3; b.actionState = 3;
                 a.nuzzleTimer = dur; b.nuzzleTimer = dur;
@@ -4004,13 +4006,12 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
                 float dirToP = (petter->x >= a.x) ? 1.0f : -1.0f;
                 a.direction = (int)dirToP;
                 float wantX = petter->x - dirToP * handGap;
-                float dxH = wantX - a.x;
+                float fwdGap = (wantX - a.x) * dirToP; // STRICTLY forward only — NEVER moonwalk backwards!
                 float dyH = petter->y - a.y;
-                if (fabsf(dxH) > 2.2f * S || fabsf(dyH) > 3.5f * S) {
+                if (fwdGap > 2.2f * S || fabsf(dyH) > 3.5f * S) {
                     closeToHand = false;
-                    float stepX = constrain(dxH, -36.0f * S * dt, 36.0f * S * dt);
+                    if (fwdGap > 0.0f) a.x += dirToP * fminf(fwdGap, 36.0f * S * dt);
                     float stepY = constrain(dyH, -20.0f * S * dt, 20.0f * S * dt);
-                    a.x += stepX;
                     a.y = constrain(a.y + stepY, H * 0.68f, H * 0.88f);
                 }
             }
@@ -4054,13 +4055,15 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
                 // Exact species- & scale-aware cheek-to-cheek touching distance!
                 float contactDist = (animalNoseReach(a.type, a.scale) + animalNoseReach(mate->type, mate->scale)) * 0.84f;
                 float targetX = midX - (float)a.direction * (contactDist * 0.5f);
+                float fwdGap  = (targetX - a.x) * (float)a.direction; // STRICTLY forward only — NEVER back up!
                 float dxToMate = fabsf(a.x - mate->x) - contactDist;
                 float dyToMate = fabsf(a.y - mate->y);
 
-                // Smoothly walk & align into physical cheek contact (never teleporting or rubbing thin air!)
-                float stepX = constrain(targetX - a.x, -36.0f * S * dt, 36.0f * S * dt);
-                float stepY = constrain((midY - a.y),  -22.0f * S * dt, 22.0f * S * dt);
-                a.x += stepX;
+                // Step strictly FORWARD toward mate into physical cheek contact (NEVER walking backwards!)
+                if (fwdGap > 0.0f) {
+                    a.x += (float)a.direction * fminf(fwdGap, 36.0f * S * dt);
+                }
+                float stepY = constrain((midY - a.y), -22.0f * S * dt, 22.0f * S * dt);
                 a.y = constrain(a.y + stepY, H * 0.68f, H * 0.88f);
 
                 bool touching = (dxToMate <= 1.8f * S) && (dyToMate <= 2.4f * S);
@@ -7653,17 +7656,18 @@ void NatureScene::drawGroundAnimal(uint16_t* fb, const GroundAnimalEnt& a) {
     float s = a.scale;
     float wb = a.walkBlend; // 0 = standing planted, 1 = full stride
     bool isRubbing = (a.actionState == 3 && a.nuzzleTouching && a.nuzzleTimer > 0.0f);
-    float nuzzleShift = isRubbing ? (1.4f + sinf(a.tailPhase * 1.45f) * 2.4f) * s : 0.0f;
-    float nuzzleVert  = isRubbing ? cosf(a.tailPhase * 1.45f) * 1.1f * s : 0.0f;
+    // Feet stay firmly planted on ground; ONLY head/cheek leans gently FORWARD & rubs up-and-down (NEVER backing up!)
+    float nuzzleHeadX = isRubbing ? ((0.5f + 0.5f * sinf(a.tailPhase * 1.45f)) * 2.2f * s) : 0.0f;
+    float nuzzleHeadY = isRubbing ? (cosf(a.tailPhase * 1.45f) * 1.2f * s) : 0.0f;
 
     // Gentle body bob synced to stride (damped smoothly to 0 when stopped) + shallow pond water wading submerge!
     float bounce = fabsf(sinf(a.animTime)) * 1.8f * s * wb;
     bool inWater = isPointInPondWater(a.x, a.y);
     float waterSink = inWater ? (3.2f * s) : 0.0f;
     float drinkDip = (a.actionState == 7) ? (3.8f * s * (0.65f + 0.35f * sinf(a.drinkTimer * 4.5f))) : 0.0f;
-    float ox = a.x + dir * nuzzleShift;
+    float ox = a.x;
     float groundY = a.y + waterSink;
-    float bodyY = groundY - bounce + drinkDip * 0.35f + nuzzleVert;
+    float bodyY = groundY - bounce + drinkDip * 0.35f;
 
     auto tx = [&](float lx) { return ox + lx * dir; };
     auto ty = [&](float ly) { return bodyY + ly; };
@@ -7726,30 +7730,30 @@ void NatureScene::drawGroundAnimal(uint16_t* fb, const GroundAnimalEnt& a) {
             prevX = cx; prevY = cy;
         }
 
-        // 3. Torso + neck + head
+        // 3. Torso + neck + head (feet & torso planted; head leans gently forward & nuzzles cheek-to-cheek!)
         fillEllipseRot(fb, W, H, tx(0), ty(-11.0f * s), 11.5f * s, 6.2f * s, 0, mainCol);
         // Smooth neck connecting torso to head
-        fillCircleBlend(fb, W, H, tx(7.5f * s), ty(-14.5f * s), 4.5f * s, mainCol, 1.0f);
+        fillCircleBlend(fb, W, H, tx(7.5f * s + nuzzleHeadX * 0.5f), ty(-14.5f * s + nuzzleHeadY * 0.5f), 4.5f * s, mainCol, 1.0f);
         // Head
-        fillCircleBlend(fb, W, H, tx(9.5f * s), ty(-18.5f * s), 6.2f * s, mainCol, 1.0f);
+        fillCircleBlend(fb, W, H, tx(9.5f * s + nuzzleHeadX), ty(-18.5f * s + nuzzleHeadY), 6.2f * s, mainCol, 1.0f);
 
         // Ears (cleanly seated on top of head)
-        float e1x[3] = { tx(5.5f * s), tx(4.2f * s), tx(9.2f * s) };
-        float e1y[3] = { ty(-22.5f * s), ty(-28.0f * s), ty(-23.8f * s) };
+        float e1x[3] = { tx(5.5f * s + nuzzleHeadX), tx(4.2f * s + nuzzleHeadX), tx(9.2f * s + nuzzleHeadX) };
+        float e1y[3] = { ty(-22.5f * s + nuzzleHeadY), ty(-28.0f * s + nuzzleHeadY), ty(-23.8f * s + nuzzleHeadY) };
         fillPolygonBlend(fb, W, H, e1x, e1y, 3, mainCol);
-        float e2x[3] = { tx(10.0f * s), tx(13.2f * s), tx(13.8f * s) };
-        float e2y[3] = { ty(-23.8f * s), ty(-28.0f * s), ty(-21.8f * s) };
+        float e2x[3] = { tx(10.0f * s + nuzzleHeadX), tx(13.2f * s + nuzzleHeadX), tx(13.8f * s + nuzzleHeadX) };
+        float e2y[3] = { ty(-23.8f * s + nuzzleHeadY), ty(-28.0f * s + nuzzleHeadY), ty(-21.8f * s + nuzzleHeadY) };
         fillPolygonBlend(fb, W, H, e2x, e2y, 3, mainCol);
         // Subtle inner ear
-        fillCircleBlend(fb, W, H, tx(11.8f * s), ty(-24.6f * s), 1.3f * s, earInCol, 0.9f);
+        fillCircleBlend(fb, W, H, tx(11.8f * s + nuzzleHeadX), ty(-24.6f * s + nuzzleHeadY), 1.3f * s, earInCol, 0.9f);
 
         // Calico patches
         if (a.catColor == CAT_CALICO) {
             fillCircleBlend(fb, W, H, tx(-1.5f * s), ty(-13.0f * s), 4.2f * s, rgb565(216, 112, 34), 1.0f);
-            fillCircleBlend(fb, W, H, tx( 5.5f * s), ty(-19.8f * s), 2.5f * s, rgb565(45, 45, 50), 1.0f);
+            fillCircleBlend(fb, W, H, tx( 5.5f * s + nuzzleHeadX), ty(-19.8f * s + nuzzleHeadY), 2.5f * s, rgb565(45, 45, 50), 1.0f);
         }
         // Cute eye
-        fillCircleBlend(fb, W, H, tx(12.2f * s), ty(-19.0f * s), fmaxf(0.9f, 1.1f * s), eyeCol, 1.0f);
+        fillCircleBlend(fb, W, H, tx(12.2f * s + nuzzleHeadX), ty(-19.0f * s + nuzzleHeadY), fmaxf(0.9f, 1.1f * s), eyeCol, 1.0f);
 
         // 4. Near-side legs (in front of body, properly anchored at hip & shoulder!)
         drawLeg(-6.0f * s, -7.8f * s, legLen, 0.0f,     false, mainCol, legThick);
@@ -7776,15 +7780,15 @@ void NatureScene::drawGroundAnimal(uint16_t* fb, const GroundAnimalEnt& a) {
         // 3. Plump body + cream belly + head + dark eye mask + round ears
         fillEllipseRot(fb, W, H, tx(0), ty(-11.2f * s), 13.5f * s, 8.8f * s, 0, brown);
         fillEllipseRot(fb, W, H, tx(0.5f * s), ty(-9.2f * s), 7.5f * s, 5.2f * s, 0, belly);
-        fillCircleBlend(fb, W, H, tx(10.5f * s), ty(-15.5f * s), 7.2f * s, brown, 1.0f);
+        fillCircleBlend(fb, W, H, tx(10.5f * s + nuzzleHeadX), ty(-15.5f * s + nuzzleHeadY), 7.2f * s, brown, 1.0f);
         // Round ears
-        fillCircleBlend(fb, W, H, tx(6.5f * s),  ty(-21.2f * s), 2.8f * s, darkBrown, 1.0f);
-        fillCircleBlend(fb, W, H, tx(13.5f * s), ty(-21.2f * s), 2.8f * s, darkBrown, 1.0f);
+        fillCircleBlend(fb, W, H, tx(6.5f * s + nuzzleHeadX),  ty(-21.2f * s + nuzzleHeadY), 2.8f * s, darkBrown, 1.0f);
+        fillCircleBlend(fb, W, H, tx(13.5f * s + nuzzleHeadX), ty(-21.2f * s + nuzzleHeadY), 2.8f * s, darkBrown, 1.0f);
         // Iconic dark eye mask + snout + bright eye
-        fillEllipseRot(fb, W, H, tx(13.0f * s), ty(-16.0f * s), 3.4f * s, 2.2f * s, 0, darkBrown);
-        fillCircleBlend(fb, W, H, tx(16.8f * s), ty(-14.5f * s), 1.8f * s, belly, 1.0f);
-        fillCircleBlend(fb, W, H, tx(18.0f * s), ty(-14.8f * s), 1.0f * s, rgb565(30, 25, 25), 1.0f);
-        fillCircleBlend(fb, W, H, tx(13.5f * s), ty(-16.2f * s), fmaxf(0.8f, 1.0f * s), rgb565(255, 255, 255), 1.0f);
+        fillEllipseRot(fb, W, H, tx(13.0f * s + nuzzleHeadX), ty(-16.0f * s + nuzzleHeadY), 3.4f * s, 2.2f * s, 0, darkBrown);
+        fillCircleBlend(fb, W, H, tx(16.8f * s + nuzzleHeadX), ty(-14.5f * s + nuzzleHeadY), 1.8f * s, belly, 1.0f);
+        fillCircleBlend(fb, W, H, tx(18.0f * s + nuzzleHeadX), ty(-14.8f * s + nuzzleHeadY), 1.0f * s, rgb565(30, 25, 25), 1.0f);
+        fillCircleBlend(fb, W, H, tx(13.5f * s + nuzzleHeadX), ty(-16.2f * s + nuzzleHeadY), fmaxf(0.8f, 1.0f * s), rgb565(255, 255, 255), 1.0f);
 
         // 4. Near-side legs (anchored cleanly inside lower body)
         drawLeg(-6.0f * s, -6.5f * s, legLen, 0.0f,     false, darkBrown, legThick);
@@ -7810,25 +7814,25 @@ void NatureScene::drawGroundAnimal(uint16_t* fb, const GroundAnimalEnt& a) {
 
         // 3. Slender torso + white chest + head + pointed muzzle + tall pointed ears
         fillEllipseRot(fb, W, H, tx(0), ty(-11.2f * s), 12.2f * s, 5.8f * s, 0, foxCol);
-        fillCircleBlend(fb, W, H, tx(8.5f * s), ty(-12.2f * s), 3.8f * s, whiteTip, 1.0f); // fluffy white chest
-        fillCircleBlend(fb, W, H, tx(9.5f * s), ty(-16.2f * s), 5.4f * s, foxCol, 1.0f);
+        fillCircleBlend(fb, W, H, tx(8.5f * s + nuzzleHeadX * 0.4f), ty(-12.2f * s), 3.8f * s, whiteTip, 1.0f); // fluffy white chest
+        fillCircleBlend(fb, W, H, tx(9.5f * s + nuzzleHeadX), ty(-16.2f * s + nuzzleHeadY), 5.4f * s, foxCol, 1.0f);
 
         // Pointed muzzle + white cheek + black nose tip
-        float sx[3] = { tx(10.0f * s), tx(19.5f * s), tx(10.0f * s) };
-        float sy[3] = { ty(-13.2f * s), ty(-15.0f * s), ty(-18.5f * s) };
+        float sx[3] = { tx(10.0f * s + nuzzleHeadX), tx(19.5f * s + nuzzleHeadX), tx(10.0f * s + nuzzleHeadX) };
+        float sy[3] = { ty(-13.2f * s + nuzzleHeadY), ty(-15.0f * s + nuzzleHeadY), ty(-18.5f * s + nuzzleHeadY) };
         fillPolygonBlend(fb, W, H, sx, sy, 3, foxCol);
-        fillEllipseRot(fb, W, H, tx(13.0f * s), ty(-14.2f * s), 3.5f * s, 1.6f * s, 0, whiteTip);
-        fillCircleBlend(fb, W, H, tx(19.2f * s), ty(-15.0f * s), 1.2f * s, rgb565(25, 22, 22), 1.0f);
-        fillCircleBlend(fb, W, H, tx(12.2f * s), ty(-16.8f * s), fmaxf(0.8f, 1.0f * s), rgb565(25, 22, 22), 1.0f);
+        fillEllipseRot(fb, W, H, tx(13.0f * s + nuzzleHeadX), ty(-14.2f * s + nuzzleHeadY), 3.5f * s, 1.6f * s, 0, whiteTip);
+        fillCircleBlend(fb, W, H, tx(19.2f * s + nuzzleHeadX), ty(-15.0f * s + nuzzleHeadY), 1.2f * s, rgb565(25, 22, 22), 1.0f);
+        fillCircleBlend(fb, W, H, tx(12.2f * s + nuzzleHeadX), ty(-16.8f * s + nuzzleHeadY), fmaxf(0.8f, 1.0f * s), rgb565(25, 22, 22), 1.0f);
 
         // Tall pointed ears with dark tips
-        float e1x[3] = { tx(5.5f * s), tx(3.8f * s), tx(8.8f * s) };
-        float e1y[3] = { ty(-19.5f * s), ty(-27.2f * s), ty(-20.8f * s) };
+        float e1x[3] = { tx(5.5f * s + nuzzleHeadX), tx(3.8f * s + nuzzleHeadX), tx(8.8f * s + nuzzleHeadX) };
+        float e1y[3] = { ty(-19.5f * s + nuzzleHeadY), ty(-27.2f * s + nuzzleHeadY), ty(-20.8f * s + nuzzleHeadY) };
         fillPolygonBlend(fb, W, H, e1x, e1y, 3, foxCol);
-        float e2x[3] = { tx(9.5f * s), tx(13.8f * s), tx(13.0f * s) };
-        float e2y[3] = { ty(-20.8f * s), ty(-27.2f * s), ty(-19.0f * s) };
+        float e2x[3] = { tx(9.5f * s + nuzzleHeadX), tx(13.8f * s + nuzzleHeadX), tx(13.0f * s + nuzzleHeadX) };
+        float e2y[3] = { ty(-20.8f * s + nuzzleHeadY), ty(-27.2f * s + nuzzleHeadY), ty(-19.0f * s + nuzzleHeadY) };
         fillPolygonBlend(fb, W, H, e2x, e2y, 3, foxCol);
-        fillCircleBlend(fb, W, H, tx(4.2f * s), ty(-26.2f * s), 1.2f * s, legCol, 1.0f);
+        fillCircleBlend(fb, W, H, tx(4.2f * s + nuzzleHeadX), ty(-26.2f * s + nuzzleHeadY), 1.2f * s, legCol, 1.0f);
         fillCircleBlend(fb, W, H, tx(13.4f * s), ty(-26.2f * s), 1.2f * s, legCol, 1.0f);
 
         // 4. Near-side slender legs (anchored cleanly at hip & shoulder!)

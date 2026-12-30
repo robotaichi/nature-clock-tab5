@@ -957,8 +957,9 @@ void NatureScene::drawNewGroundAnimal(uint16_t* fb, const GroundAnimalEnt& a) {
     float s = a.scale;
     float wb = a.walkBlend;
     bool isNuzzling = (a.actionState == 3 && a.nuzzleTouching && a.nuzzleTimer > 0.0f);
-    float nuzzleRub = isNuzzling ? (1.2f + sinf(a.tailPhase * 1.45f) * 2.6f) * s : 0.0f;
-    float nuzzleBob = isNuzzling ? cosf(a.tailPhase * 1.45f) * 1.0f * s : 0.0f;
+    // Strictly forward-leaning cheek rub (0 .. +2.4*s, NEVER pulling backward!) with gentle affectionate head nod!
+    float nuzzleRub = isNuzzling ? ((0.5f + 0.5f * sinf(a.tailPhase * 1.45f)) * 2.4f * s) : 0.0f;
+    float nuzzleBob = isNuzzling ? (cosf(a.tailPhase * 1.45f) * 0.9f * s) : 0.0f;
 
     float rabHopArc = 0.0f;
     float rabHopU = 1.0f;
@@ -1328,7 +1329,8 @@ void NatureScene::updateWildlifeInteractions(float dt) {
                              (a.type == ANIMAL_RABBIT && b.type == ANIMAL_RABBIT) ||
                              (a.type == ANIMAL_HORSE && (b.type == ANIMAL_SHEEP || b.type == ANIMAL_GOAT)) ||
                              (b.type == ANIMAL_HORSE && (a.type == ANIMAL_SHEEP || a.type == ANIMAL_GOAT)));
-            if (friendly && fabsf(dx) < 32.0f * S && a.nuzzleCooldown <= 0.0f && b.nuzzleCooldown <= 0.0f) {
+            float cDist = (animalNoseReach(a.type, a.scale) + animalNoseReach(b.type, b.scale)) * 0.84f;
+            if (friendly && fabsf(dx) >= cDist * 0.78f && fabsf(dx) < 36.0f * S && a.nuzzleCooldown <= 0.0f && b.nuzzleCooldown <= 0.0f) {
                 a.actionState = 3; b.actionState = 3;
                 a.nuzzleTimer = 2.8f; b.nuzzleTimer = 2.8f;
                 a.nuzzleTouching = false; b.nuzzleTouching = false;
