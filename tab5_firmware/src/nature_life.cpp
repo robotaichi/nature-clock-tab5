@@ -1768,6 +1768,7 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                     fishing.bobberSubmerge = 0.45f + 0.55f * fabsf(sinf(fishing.timer * 9.5f));
                     if (fishing.timer >= 1.6f) {
                         fishing.stage = 5; fishing.timer = 0.0f;
+                        fishing.lineInWater = false; // Line lifts cleanly out of the water with the hooked fish — NEVER two lines!
                         fishing.fishOnHook = true;
                         fishing.fishX = fishing.bobberX;
                         fishing.fishY = fishing.bobberY;
@@ -5083,9 +5084,10 @@ void NatureScene::drawFishingPropsOnly(uint16_t* fb) {
                 }
 
                 // Fishing line (gravity catenary sag + wind flutter, taut vibrating on bite!) + Red-White Bobber!
-                if (fishing.lineInWater) {
+                // STRICTLY mutually exclusive with fishing.fishOnHook so there is ALWAYS only ONE fishing line!
+                if (fishing.lineInWater && !fishing.fishOnHook) {
                     float by = fishing.bobberY + sinf(windOffset * 3.5f) * 0.8f * S + fishing.bobberSubmerge * 4.5f * S;
-                    bool taut = (fishing.stage == 4 || fishing.stage == 5);
+                    bool taut = (fishing.stage == 4);
                     float sag = taut ? (1.2f * S) : (10.5f * S);
                     float flt = taut ? (1.6f * S) : ((1.5f + currentWindSpeed * 0.9f) * S);
                     drawPhysicsLine(tipX, tipY, fishing.bobberX, by, sag, flt, windOffset * 3.2f + (taut ? fishing.timer * 22.0f : 0.0f));
@@ -5111,11 +5113,18 @@ void NatureScene::drawFishingPropsOnly(uint16_t* fb) {
                     // Reeled in & resting (stage 7 end / stage 8 no-bite shrug): line rests cleanly along rod shaft!
                     drawDockedLine(handX, handY, tipX, tipY);
                 }
-                // Clearly visible wiggling caught fish hanging tautly from rod tip (stage 5/6) or unhooked into bucket (stage 7)!
+                // Clearly visible wiggling caught fish hanging tautly from the SINGLE fishing line (stage 5/6) or unhooked into bucket (stage 7)!
                 if (fishing.fishOnHook) {
                     float wig = sinf(fishing.fishWiggle) * 0.32f;
                     if (fishing.stage == 5 || fishing.stage == 6) {
-                        drawLineBlend(fb, W, H, tipX, tipY, fishing.fishX - 5.5f * S, fishing.fishY, lineC, 0.72f, 1.0f);
+                        float mouthX = fishing.fishX - 5.5f * S;
+                        float mouthY = fishing.fishY;
+                        drawLineBlend(fb, W, H, tipX, tipY, mouthX, mouthY, lineC, 0.78f, 1.0f);
+                        // Little red-white bobber rides naturally along THAT SAME single line above the hooked fish!
+                        float bx = tipX + (mouthX - tipX) * 0.68f;
+                        float by = tipY + (mouthY - tipY) * 0.68f;
+                        fillCircleBlend(fb, W, H, bx, by - 1.1f * S, fmaxf(1.1f, 1.6f * S), rgb565(242, 52, 52), 0.96f);
+                        fillCircleBlend(fb, W, H, bx, by + 0.5f * S, fmaxf(1.0f, 1.4f * S), rgb565(250, 250, 250), 0.96f);
                     }
                     drawCaughtFish(fishing.fishX, fishing.fishY, wig, 1.0f, true);
                 }

@@ -2446,10 +2446,10 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                     wantX = (m == STYLE_MOM) ? 0.22f : 0.42f;
                 } else if (m == STYLE_MOM) {
                     wantRoom = (house.silhouetteType == 2) ? 2 : 1;
-                    wantX = (wantRoom == 2) ? 0.24f : 0.36f;
+                    wantX = (wantRoom == 2) ? 0.33f : 0.36f;
                 } else if (m == STYLE_DAD) {
                     wantRoom = (house.upstairsSilType == 2 || house.upstairsSilType == 3) ? 4 : 2;
-                    wantX = (wantRoom == 2) ? 0.24f : 0.52f;
+                    wantX = (wantRoom == 2) ? 0.19f : 0.52f;
                 } else {
                     wantRoom = (house.upstairsSilType == 1 || house.upstairsSilType == 3) ? 3 : 1;
                     wantX = (wantRoom == 3) ? 0.50f : 0.70f;
@@ -3381,7 +3381,6 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                         house.indoor[rm].travelTimer = destUpstairs ? frand(4.0f, 5.2f) : frand(2.2f, 3.2f);
                         if (currentHourFloat >= 5.5f && currentHourFloat < 22.0f) {
                             house.silhouetteTimer = fmaxf(house.silhouetteTimer, 24.0f);
-                            if (r.action != RES_ACT_CAT_DOOR) house.silhouetteType = 3;
                             house.upstairsSilTimer = fmaxf(house.upstairsSilTimer, 24.0f);
                         }
                     }
@@ -5360,8 +5359,9 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
                         fillRectBlend(fb, W, H, (int)(wx + ww * 0.24f), (int)(fy - 3.0f * s), max(6, (int)(11.0f * s)), max(2, (int)(3.0f * s)), rgb565(146, 98, 62), 235);
                         fillCircleBlend(fb, W, H, wx + ww * 0.38f, fy - 3.5f * s, 1.0f * s, rgb565(250, 248, 240), 0.95f);
                         fillCircleBlend(fb, W, H, wx + ww * 0.62f, fy - 3.5f * s, 1.0f * s, rgb565(250, 248, 240), 0.95f);
-                        if (memberRoom[STYLE_MOM] == 1) drawRoomMember(wx, ww, fy, STYLE_MOM, 0.86f, false, 1.0f, 2, windOffset, 0.95f);
-                        else if (memberRoom[STYLE_DAD] == 1) drawRoomMember(wx, ww, fy, STYLE_DAD, 0.86f, false, 1.0f, 2, windOffset, 0.95f);
+                        if (memberRoom[STYLE_MOM] == 1)   drawRoomMember(wx, ww, fy, STYLE_MOM,   0.86f, false, 1.0f, 2, windOffset, 0.95f);
+                        if (memberRoom[STYLE_DAD] == 1)   drawRoomMember(wx, ww, fy, STYLE_DAD,   0.86f, false, 1.0f, 2, windOffset + 0.8f, 0.95f);
+                        if (memberRoom[STYLE_CHILD] == 1) drawRoomMember(wx, ww, fy, STYLE_CHILD, 0.84f, false, 1.0f, 5, windOffset + 1.5f, 0.95f);
                         // Draw EVERY visiting guest (1 or 2 guests!) in their exact distinct stylish visitor outfit & hair!
                         VisitorStyleDef vs0 = getVisitorStyle(carEvent.carColorIdx, 0);
                         VisitorStyleDef vs1 = getVisitorStyle(carEvent.carColorIdx, 1);
@@ -5385,6 +5385,7 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
                         if (memberRoom[STYLE_CHILD] == 1) drawRoomMember(wx, ww, fy, STYLE_CHILD, 0.84f, false,  0.0f, 2, windOffset + 1.6f, 0.94f);
                         if (memberRoom[STYLE_MOM] == 1)   drawRoomMember(wx, ww, fy, STYLE_MOM,   0.84f, false, -1.0f, 2, windOffset + 3.1f, 0.94f);
                     } else {
+                        if (memberRoom[STYLE_DAD] == 1)   drawRoomMember(wx, ww, fy, STYLE_DAD,   0.88f, false,  1.0f, 2, windOffset + 0.5f, 0.92f);
                         if (memberRoom[STYLE_MOM] == 1)   drawRoomMember(wx, ww, fy, STYLE_MOM,   0.90f, false,  1.0f, house.sil1FActivityL == 0 ? 1 : 2, windOffset, 0.92f);
                         if (memberRoom[STYLE_CHILD] == 1) drawRoomMember(wx, ww, fy, STYLE_CHILD, 0.88f, false, -1.0f, 1, windOffset + 1.1f, 0.92f);
                     }
@@ -5400,16 +5401,12 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
                     fillRectBlend(fb, W, H, sx, (int)(fy - sh), max(2, (int)(2.2f * s)), sh, sofaShade, 245); // Backrest
                     fillRectBlend(fb, W, H, sx, (int)(fy - max(2, (int)(2.8f * s))), sw, max(2, (int)(2.8f * s)), sofaCol, 248); // Seat cushion
 
-                    // 2. Family member seated relaxed on sofa (smoothly walks to left hallway edge when leaving Room 2!)
+                    // 2. Family members seated relaxed on sofa — draw EVERY member present in Room 2 (NEVER else-if hiding someone already inside!)
                     uint8_t tvPose = (house.tvRemoteState != 0) ? 7 : 5;
                     float tvPoseT  = (house.tvRemoteState != 0) ? house.tvRemoteTimer : windOffset;
-                    if (memberRoom[STYLE_DAD] == 2) {
-                        drawRoomMember(wx, ww, fy - 0.5f * s, STYLE_DAD, 0.86f, false, 1.0f, tvPose, tvPoseT, 0.95f);
-                    } else if (memberRoom[STYLE_MOM] == 2) {
-                        drawRoomMember(wx, ww, fy - 0.5f * s, STYLE_MOM, 0.86f, false, 1.0f, tvPose, tvPoseT, 0.95f);
-                    } else if (memberRoom[STYLE_CHILD] == 2) {
-                        drawRoomMember(wx, ww, fy - 0.4f * s, STYLE_CHILD, 0.86f, false, 1.0f, tvPose, tvPoseT, 0.95f);
-                    }
+                    if (memberRoom[STYLE_DAD] == 2)   drawRoomMember(wx, ww, fy - 0.5f * s, STYLE_DAD,   0.86f, false, 1.0f, tvPose, tvPoseT, 0.95f);
+                    if (memberRoom[STYLE_MOM] == 2)   drawRoomMember(wx, ww, fy - 0.5f * s, STYLE_MOM,   0.86f, false, 1.0f, tvPose, tvPoseT, 0.95f);
+                    if (memberRoom[STYLE_CHILD] == 2) drawRoomMember(wx, ww, fy - 0.4f * s, STYLE_CHILD, 0.86f, false, 1.0f, tvPose, tvPoseT, 0.95f);
 
                     // 3. Wide low wooden TV console cabinet + thin pedestal + wide 16:9 Flat-Panel TV (NEVER looks like a person!)
                     int cabX = (int)(wx + ww * 0.49f), cabW = max(8, (int)(ww * 0.47f));
@@ -5510,8 +5507,9 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
                     drawIndoorPerson(wx + ww * 0.46f, fy, STYLE_DAD, 0.96f, true, 1.0f, 5, santa.timer, 0.82f);
                 } else if (carEvent.visitorInside && isLeftWin) {
                     // Visitors & family chatting silhouettes clearly visible behind closed evening curtains!
-                    if (memberRoom[STYLE_MOM] == 1) drawRoomMember(wx, ww, fy, STYLE_MOM, 0.86f, true, 1.0f, 2, windOffset, 0.78f);
-                    else if (memberRoom[STYLE_DAD] == 1) drawRoomMember(wx, ww, fy, STYLE_DAD, 0.86f, true, 1.0f, 2, windOffset, 0.78f);
+                    if (memberRoom[STYLE_MOM] == 1)   drawRoomMember(wx, ww, fy, STYLE_MOM,   0.86f, true, 1.0f, 2, windOffset, 0.78f);
+                    if (memberRoom[STYLE_DAD] == 1)   drawRoomMember(wx, ww, fy, STYLE_DAD,   0.86f, true, 1.0f, 2, windOffset + 0.8f, 0.78f);
+                    if (memberRoom[STYLE_CHILD] == 1) drawRoomMember(wx, ww, fy, STYLE_CHILD, 0.84f, true, 1.0f, 5, windOffset + 1.5f, 0.76f);
                     if (carEvent.visitorCount >= 2) {
                         drawIndoorPerson(wx + ww * 0.60f, fy, STYLE_DAD, 0.86f, true, -1.0f, 2, windOffset + 1.4f, 0.78f);
                         drawIndoorPerson(wx + ww * 0.82f, fy, STYLE_MOM, 0.86f, true, -1.0f, 5, windOffset + 2.8f, 0.78f, 0, 0, true);
@@ -5523,8 +5521,9 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
                     if (memberRoom[STYLE_DAD] == 1)   drawRoomMember(wx, ww, fy, STYLE_DAD,   0.84f, true,  1.0f, 2, windOffset,        0.74f);
                     if (memberRoom[STYLE_CHILD] == 1) drawRoomMember(wx, ww, fy, STYLE_CHILD, 0.84f, true,  0.0f, 2, windOffset + 1.6f, 0.74f);
                     if (memberRoom[STYLE_MOM] == 1)   drawRoomMember(wx, ww, fy, STYLE_MOM,   0.84f, true, -1.0f, 2, windOffset + 3.1f, 0.74f);
-                } else if (showSil || house.silhouetteTimer > 0.0f || house.tvPowerOn || house.tvRemoteState != 0) {
+                } else {
                     if (isLeftWin) {
+                        if (memberRoom[STYLE_DAD] == 1)   drawRoomMember(wx, ww, fy, STYLE_DAD,   0.88f, true,  1.0f, 2, windOffset + 0.5f, 0.76f);
                         if (memberRoom[STYLE_MOM] == 1)   drawRoomMember(wx, ww, fy, STYLE_MOM,   0.90f, true,  1.0f, house.sil1FActivityL == 0 ? 1 : 2, windOffset, 0.76f);
                         if (memberRoom[STYLE_CHILD] == 1) drawRoomMember(wx, ww, fy, STYLE_CHILD, 0.88f, true, -1.0f, 1, windOffset + 1.1f, 0.74f);
                     } else {
@@ -5535,9 +5534,9 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
                         }
                         uint8_t tvPoseS = (house.tvRemoteState != 0) ? 7 : 5;
                         float tvPoseTS  = (house.tvRemoteState != 0) ? house.tvRemoteTimer : windOffset;
-                        if (memberRoom[STYLE_DAD] == 2)        drawIndoorPerson(wx + ww * 0.23f, fy - 0.5f * s, STYLE_DAD,   0.86f, true, 1.0f, tvPoseS, tvPoseTS, 0.76f);
-                        else if (memberRoom[STYLE_MOM] == 2)   drawIndoorPerson(wx + ww * 0.23f, fy - 0.5f * s, STYLE_MOM,   0.86f, true, 1.0f, tvPoseS, tvPoseTS, 0.76f);
-                        else if (memberRoom[STYLE_CHILD] == 2) drawIndoorPerson(wx + ww * 0.23f, fy - 0.4f * s, STYLE_CHILD, 0.86f, true, 1.0f, tvPoseS, tvPoseTS, 0.74f);
+                        if (memberRoom[STYLE_DAD] == 2)   drawRoomMember(wx, ww, fy - 0.5f * s, STYLE_DAD,   0.86f, true, 1.0f, tvPoseS, tvPoseTS, 0.76f);
+                        if (memberRoom[STYLE_MOM] == 2)   drawRoomMember(wx, ww, fy - 0.5f * s, STYLE_MOM,   0.86f, true, 1.0f, tvPoseS, tvPoseTS, 0.76f);
+                        if (memberRoom[STYLE_CHILD] == 2) drawRoomMember(wx, ww, fy - 0.4f * s, STYLE_CHILD, 0.86f, true, 1.0f, tvPoseS, tvPoseTS, 0.74f);
                     }
                 }
             }
