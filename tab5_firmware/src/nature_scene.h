@@ -39,7 +39,7 @@ enum ResidentAction : uint8_t {
     RES_ACT_TAG_PLAY, RES_ACT_BUILD_SNOWMAN, RES_ACT_UFO_WATCH,
     RES_ACT_WATCH_FIREWORKS, RES_ACT_RADIO_TAISO,
     RES_ACT_PUDDLE_SPLASH, RES_ACT_VALENTINE, RES_ACT_HANAMI,
-    RES_ACT_OTSUKIMI, RES_ACT_FISHING, RES_ACT_STONE_SKIP, RES_ACT_DUCK_PRANK, RES_ACT_POND_WATCH, RES_ACT_DOG_WALK, RES_ACT_FRISBEE, RES_ACT_DOG_TRICKS, RES_ACT_DECOR_TASK
+    RES_ACT_OTSUKIMI, RES_ACT_FISHING, RES_ACT_STONE_SKIP, RES_ACT_DUCK_PRANK, RES_ACT_POND_WATCH, RES_ACT_DOG_WALK, RES_ACT_FRISBEE, RES_ACT_DOG_TRICKS, RES_ACT_DECOR_TASK, RES_ACT_CAT_DOOR
 };
 
 enum HouseDecorType : uint8_t {
@@ -765,6 +765,10 @@ struct PetCatState {
     float hopPhase = 0.0f;
     float heartTimer = 0.0f;
     float hissTimer = 0.0f;
+    float meowTimer = 0.0f;
+    float meowFxTimer = 0.0f;
+    uint8_t meowCount = 0;
+    bool doorHelperSummoned = false;
 };
 
 // Realistic Long-Duration Car Events (Doors, Front+Rear Child Seating, Seatbelts, Engine/Exhaust, 3-Point Turn Handling, Night Lights, Brake Lamps & Rain Wipers!)
@@ -1142,6 +1146,7 @@ private:
     void drawDoghouseOnly(uint16_t* fb);
     void drawPetDogOnly(uint16_t* fb);
     void drawPetCatOnly(uint16_t* fb);
+    bool summonHumanForCatDoor(bool forExit);
     void drawFrisbeeOnly(uint16_t* fb);
     void drawHouseDecorations(uint16_t* fb, bool isNight);
     void drawFishingAndOtsukimiProps(uint16_t* fb, bool isNight);

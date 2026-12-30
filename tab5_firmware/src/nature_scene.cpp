@@ -2583,7 +2583,8 @@ void NatureScene::updateHouse(float dt, bool isNight) {
     bool wantDoorOpen = false;
     for (const auto& r : house.residents) {
         if (!r.alive) continue;
-        if ((r.state == 0 && r.exitDelay <= 0.35f) || r.state == 1 || r.state == 6 || r.state == 7) {
+        if ((r.state == 0 && r.exitDelay <= 0.35f) || r.state == 1 || r.state == 6 || r.state == 7 ||
+            (r.action == RES_ACT_CAT_DOOR && r.state >= 1 && r.state <= 7)) {
             wantDoorOpen = true;
             break;
         }
@@ -2693,7 +2694,8 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                         r.umbrellaOpenedSfx = true;
                         bool handsBusy = (r.action == RES_ACT_ROPE_TURN_L || r.action == RES_ACT_ROPE_TURN_R ||
                                           r.action == RES_ACT_ROPE_JUMP || r.action == RES_ACT_TAG_PLAY ||
-                                          r.action == RES_ACT_BUILD_SNOWMAN || r.action == RES_ACT_RADIO_TAISO);
+                                          r.action == RES_ACT_BUILD_SNOWMAN || r.action == RES_ACT_RADIO_TAISO ||
+                                          r.action == RES_ACT_CAT_DOOR);
                         bool shouldPlayUmb = !handsBusy && (r.role != ROLE_LEADER);
                         if (shouldPlayUmb && sound) sound->triggerSfx(SFX_UMBRELLA_OPEN, 0.80f);
                     }
@@ -2813,6 +2815,9 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                             r.timer = 24.0f;
                         } else if (r.action == RES_ACT_DECOR_TASK) {
                             r.timer = 4.8f;
+                        } else if (r.action == RES_ACT_CAT_DOOR) {
+                            r.timer = 8.5f;
+                            r.loveTimer = 0.25f;
                         } else {
                             r.timer = hasFireworks ? frand(5.0f, 10.0f) : frand(1.8f, 3.8f);
                         }
@@ -2889,6 +2894,25 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                         lv.x = r.x - 4.0f * S; lv.y = r.y - 26.0f * r.scale;
                         lv.age = 0.0f; lv.maxAge = 2.0f; lv.baseScale = 0.62f; lv.swayPhase = frand(0, 6.283f); lv.alive = true;
                         loveEffects.push_back(lv);
+                    }
+                } else if (r.action == RES_ACT_CAT_DOOR) {
+                    // Kindly holding the front door open, leaning down & beckoning warmly for the pet cat!
+                    r.facingLeft = true;
+                    r.y = r.baseY;
+                    r.loveTimer -= dt;
+                    if (r.loveTimer <= 0.0f && loveEffects.size() < 20) {
+                        r.loveTimer = 2.1f;
+                        LoveEffectEnt lv;
+                        lv.x = r.x - 5.0f * S; lv.y = r.y - 24.0f * r.scale;
+                        lv.age = 0.0f; lv.maxAge = 2.0f; lv.baseScale = 0.62f; lv.swayPhase = frand(0, 6.283f); lv.alive = true;
+                        loveEffects.push_back(lv);
+                    }
+                    if (petCat.indoors && petCat.state != 7) {
+                        // Cat is safely inside! Pause warmly for 0.65s then step back inside & close the door gently!
+                        r.timer = fminf(r.timer, 0.65f);
+                    } else if (!petCat.indoors && petCat.state != 8 && petCat.state != 9) {
+                        // Cat slipped outside happily -> watch warmly for ~1.1s then step back in & close door!
+                        r.timer = fminf(r.timer, 1.10f);
                     }
                 } else if (r.action == RES_ACT_JUMP) {
                     // Purposeful playful hop: jumping up to catch/tap floating sparkling soap bubbles ("シャボン玉追いかけジャンプ")!
@@ -3153,7 +3177,8 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                         r.x = r.doorStepX;
                         bool handsBusy = (r.action == RES_ACT_ROPE_TURN_L || r.action == RES_ACT_ROPE_TURN_R ||
                                           r.action == RES_ACT_ROPE_JUMP || r.action == RES_ACT_TAG_PLAY ||
-                                          r.action == RES_ACT_BUILD_SNOWMAN || r.action == RES_ACT_RADIO_TAISO);
+                                          r.action == RES_ACT_BUILD_SNOWMAN || r.action == RES_ACT_RADIO_TAISO ||
+                                          r.action == RES_ACT_CAT_DOOR);
                         if (wetNow && !handsBusy && r.role != ROLE_LEADER) {
                             r.state = 8; r.umbPhase = 1; r.umbTimer = 0.0f; r.umbOpenAmt = 1.0f; r.umbStrapProg = 0.0f; r.umbShakeCount = 0;
                         } else {
@@ -3188,7 +3213,8 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                         r.x = r.doorStepX;
                         bool handsBusy = (r.action == RES_ACT_ROPE_TURN_L || r.action == RES_ACT_ROPE_TURN_R ||
                                           r.action == RES_ACT_ROPE_JUMP || r.action == RES_ACT_TAG_PLAY ||
-                                          r.action == RES_ACT_BUILD_SNOWMAN || r.action == RES_ACT_RADIO_TAISO);
+                                          r.action == RES_ACT_BUILD_SNOWMAN || r.action == RES_ACT_RADIO_TAISO ||
+                                          r.action == RES_ACT_CAT_DOOR);
                         if (wetNow && !handsBusy && r.role != ROLE_LEADER) {
                             r.state = 8; r.umbPhase = 1; r.umbTimer = 0.0f; r.umbOpenAmt = 1.0f; r.umbStrapProg = 0.0f; r.umbShakeCount = 0;
                         } else if (r.wantsToWave) { r.state = 10; r.waveTimer = 2.15f; }
@@ -6401,6 +6427,11 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
                 p.leanX = 0.0f;
                 p.leanY = 0.0f;
             }
+        } else if (isActing && r.action == RES_ACT_CAT_DOOR) {
+            // Warm affectionate slight forward bend & gentle nodding toward the pet cat at the doorstep!
+            float nod = sinf(r.animCycle * 0.7f) * 0.45f * sc;
+            p.leanX = -2.3f * sc;
+            p.leanY = 1.85f * sc + nod;
         } else {
             p.leanX = 0.0f;
             p.leanY = 0.0f;
@@ -6508,6 +6539,7 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
 
         ResidentOutfit o = resolveResidentOutfit(r.style, activeSeason, currentHourFloat, effTemp, weather, nightBlend);
         // Active play (Jump Rope, Tag, Snowman, Radio Taiso, Puddle Splash) wears raincoats / yellow rain boots in wet weather!
+        bool isDoorwayBrief = (r.action == RES_ACT_CAT_DOOR);
         bool isHandsBusyActivity = (r.action == RES_ACT_ROPE_TURN_L || r.action == RES_ACT_ROPE_TURN_R ||
                                     r.action == RES_ACT_ROPE_JUMP || r.action == RES_ACT_TAG_PLAY ||
                                     r.action == RES_ACT_BUILD_SNOWMAN || r.action == RES_ACT_RADIO_TAISO ||
@@ -6521,7 +6553,7 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
             o.topShade = lerp565(rgb565(212, 164, 24), rgb565(104, 82, 18), nightBlend * 0.65f);
             o.hatType = 3; o.hat = o.top;
             o.shoe = lerp565(rgb565(250, 212, 48), rgb565(142, 118, 30), nightBlend * 0.65f);
-        } else if (wet && isHandsBusyActivity) {
+        } else if (wet && isHandsBusyActivity && !isDoorwayBrief) {
             o.isCoat = true;
             o.hatType = 3; // Raincoat hood ("かっぱ") for Dad, Mom & Child!
             o.hat = o.top;
@@ -6595,7 +6627,7 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
         const ResidentEnt* partnerAlive = (r.partnerIdx >= 0 && r.partnerIdx < (int)nRes && house.residents[r.partnerIdx].alive)
                                               ? &house.residents[r.partnerIdx] : nullptr;
         bool isUmbrellaCarrier = false;
-        if (wet && !isHandsBusyActivity) {
+        if (wet && !isHandsBusyActivity && !isDoorwayBrief) {
             if (partnerAlive != nullptr) {
                 // Paired couple/parent-child: STRICTLY only ROLE_FOLLOWER carries the 1 shared umbrella
                 // across ALL states (walk out, kiss, walk home, doorway entry) — Mom's red umbrella NEVER pops out!
@@ -6744,6 +6776,9 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
             // Pointing warmly toward ducks, koi, turtle & swimming swans in the pond!
             float g = sinf(r.animCycle * 0.8f) * 1.2f * sc;
             drawArm(shoulderX, shoulderY, shoulderX - 5.4f * sc, shoulderY + 0.8f * sc + g, o.top, false);
+        } else if (isActing && r.action == RES_ACT_CAT_DOOR) {
+            // Far arm (behind torso) gently holds the open front door!
+            drawArm(shoulderX, shoulderY, shoulderX + 3.2f * sc, shoulderY + 2.8f * sc, o.topShade, true);
         } else if (isActing && r.action == RES_ACT_JUMP) {
             // Reaching joyfully upward to catch & pop floating iridescent soap bubbles ("シャボン玉")!
             float reach = fmaxf(0.0f, sinf(r.animCycle * 0.85f));
@@ -7302,6 +7337,10 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
             // Pointing warmly toward ducks, koi, turtle & swimming swans in the pond!
             float g = sinf(r.animCycle * 0.8f) * 1.2f * sc;
             drawArm(shoulderX, shoulderY, shoulderX - 5.4f * sc, shoulderY + 0.8f * sc + g, o.top, false);
+        } else if (isActing && r.action == RES_ACT_CAT_DOOR) {
+            // Near arm (in front of torso) reaches down & beckons warmly toward the pet cat ("おいで、よしよし")!
+            float beckon = sinf(r.animCycle * 1.15f);
+            drawArm(shoulderX, shoulderY, shoulderX - (5.0f + beckon * 0.85f) * sc, shoulderY + (4.5f + beckon * 1.15f) * sc, o.top, false);
         } else if (isActing && r.action == RES_ACT_JUMP) {
             // Reaching joyfully upward to catch & pop floating iridescent soap bubbles ("シャボン玉")!
             float reach = fmaxf(0.0f, sinf(r.animCycle * 0.85f));

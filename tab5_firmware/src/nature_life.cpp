@@ -592,24 +592,82 @@ void NatureScene::triggerDogTricks() {
     if (sound) sound->triggerSfx(SFX_DOG_BARK, 0.75f);
 }
 
-void NatureScene::triggerPetCatToggle() {
-    auto summonHumanToOpenDoor = [&]() {
-        // Real cats cannot turn doorknobs — have Mom briefly step out to open the door for the cat if family is home!
-        if (!isFamilyAwayByCar() && !santa.active && house.residents.empty()) {
-            ResidentEnt r;
-            r.style = STYLE_MOM;
-            r.isChild = false;
-            r.action = RES_ACT_WALK_L;
-            r.scale = 1.62f * S;
-            r.doorStepX = house.x;
-            r.insideX = house.x + 8.0f * house.scale;
-            r.x = r.insideX; r.baseY = house.y; r.y = house.y;
-            r.targetX = house.x - 14.0f * S;
-            r.state = 0; r.exitDelay = 0.05f; r.facingLeft = true; r.faceDir = -1.0f;
-            r.timer = 2.4f;
-            house.residents.push_back(r);
+bool NatureScene::summonHumanForCatDoor(bool forExit) {
+    if (isFamilyAwayByCar() || santa.active || !house.residents.empty()) return false;
+    if (!forExit) {
+        // Realistic household distractions: humans DO NOT hear or answer the cat's soft meow
+        // while watching TV, eating breakfast/lunch/dinner, hosting visitors, sleeping, or busy outside!
+        bool isSleeping = (currentHourFloat >= 22.0f || currentHourFloat < 5.5f) &&
+                          !house.christmasMorningActive && !carEvent.visitorInside;
+        bool isMealtime = (currentHourFloat >= 7.0f && currentHourFloat < 8.0f) ||
+                          (currentHourFloat >= 12.0f && currentHourFloat < 13.0f) ||
+                          (currentHourFloat >= 18.5f && currentHourFloat < 19.75f);
+        bool tvDistracted = house.tvPowerOn || (house.tvRemoteState != 0);
+        if (isSleeping || isMealtime || tvDistracted || carEvent.visitorInside ||
+            house.balconyActive || heliLanding.active) {
+            return false;
         }
-    };
+    }
+
+    // Choose a free adult indoors (prefer someone already on 1F who hears the doorstep meow clearly!)
+    auto is1F = [](int8_t rm) { return (rm == 1 || rm == 2); };
+    int8_t momRm = house.indoor[STYLE_MOM].curRoom;
+    int8_t dadRm = house.indoor[STYLE_DAD].curRoom;
+    bool momBalc = house.balconyActive && (house.balconyStyle == STYLE_MOM);
+    bool dadBalc = house.balconyActive && (house.balconyStyle == STYLE_DAD);
+
+    ResidentStyle chosen = STYLE_MOM;
+    bool mom1F = !momBalc && is1F(momRm);
+    bool dad1F = !dadBalc && is1F(dadRm);
+    if (mom1F && dad1F) {
+        chosen = (frand() < 0.65f) ? STYLE_MOM : STYLE_DAD;
+    } else if (mom1F) {
+        chosen = STYLE_MOM;
+    } else if (dad1F) {
+        chosen = STYLE_DAD;
+    } else if (!momBalc) {
+        chosen = STYLE_MOM;
+    } else if (!dadBalc) {
+        chosen = STYLE_DAD;
+    } else {
+        return false;
+    }
+
+    // Match exitDelay to actual indoor walking distance from current room -> hallway so there is ZERO teleportation!
+    const auto& im = house.indoor[(int)chosen % 3];
+    float delay = 0.60f;
+    if (im.curRoom == 1 || im.curRoom == 2) {
+        float edge = (im.curRoom == 1) ? 1.05f : -0.05f;
+        delay = fmaxf(1.15f, fabsf(edge - im.roomX) / 0.58f + 0.55f);
+    } else if (im.curRoom == 3 || im.curRoom == 4) {
+        float edge = (im.curRoom == 3) ? 1.05f : -0.05f;
+        delay = fmaxf(2.20f, fabsf(edge - im.roomX) / 0.58f + 1.85f);
+    }
+    if (forExit) delay = fminf(delay, 0.85f);
+
+    ResidentEnt r;
+    r.style = chosen;
+    r.isChild = false;
+    r.action = RES_ACT_CAT_DOOR;
+    r.scale = (chosen == STYLE_MOM) ? (1.62f * S) : (1.78f * S);
+    r.doorStepX = house.x - 1.5f * S;
+    r.insideX = house.x + 8.0f * house.scale;
+    r.x = r.insideX;
+    r.baseY = house.y;
+    r.y = house.y;
+    r.targetX = house.x - 3.5f * S;
+    r.state = 0;
+    r.exitDelay = delay;
+    r.facingLeft = true;
+    r.faceDir = -1.0f;
+    r.wantsToWave = false;
+    r.timer = 8.5f;
+    r.loveTimer = 0.30f;
+    house.residents.push_back(r);
+    return true;
+}
+
+void NatureScene::triggerPetCatToggle() {
     if (petCat.indoors) {
         if (petCat.state == 7) return;
         // Wait inside until a human actually opens the front door!
@@ -622,11 +680,16 @@ void NatureScene::triggerPetCatToggle() {
             if (!isPointInPondWater(tx, ty)) { petCat.targetX = tx; petCat.targetY = ty; break; }
         }
         petCat.stateTimer = frand(45.0f, 110.0f);
-        summonHumanToOpenDoor();
+        summonHumanForCatDoor(true);
         if (sound) sound->triggerSfx(SFX_CAT_MEOW, 0.62f);
-    } else if (petCat.state != 6 && petCat.state != 8 && petCat.state != 9) {
-        petCat.state = 6; // Walk back to front doorstep -> sit & wait until a human opens the door!
-        petCat.targetX = house.x;
+    } else if (petCat.state == 8) {
+        // Already waiting outside the front door -> meow right away so user can test TV/mealtime notice behavior!
+        petCat.meowCount = 0;
+        petCat.meowTimer = 0.05f;
+        petCat.restTimer = 0.0f;
+    } else if (petCat.state != 6 && petCat.state != 9) {
+        petCat.state = 6; // Walk back to front doorstep -> sit, meow & wait for a human to notice and open the door!
+        petCat.targetX = house.x - 11.5f * S;
         petCat.targetY = house.y + 3.5f * S;
     }
 }
@@ -2064,6 +2127,7 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
         c.tailPhase += dt * (c.state == 3 ? 2.4f : 4.5f);
         if (c.heartTimer > 0.0f) c.heartTimer -= dt;
         if (c.hissTimer > 0.0f) c.hissTimer -= dt;
+        if (c.meowFxTimer > 0.0f) c.meowFxTimer = fmaxf(0.0f, c.meowFxTimer - dt);
         if (c.hopPhase > 0.0f) {
             c.hopPhase += dt * 3.4f;
             if (c.hopPhase >= 1.0f) c.hopPhase = 0.0f;
@@ -2093,7 +2157,7 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
             if ((rainy || isSevereWeather() || currentHourFloat >= 21.5f || c.stateTimer <= 0.0f) &&
                 c.state != 6 && c.state != 8 && c.state != 9) {
                 c.state = 6;
-                c.targetX = house.x;
+                c.targetX = house.x - 11.5f * S;
                 c.targetY = house.y + 3.5f * S;
             }
             // Check wild stray cats -> territorial hiss! Or Pet Dog -> friendly purr/nuzzle!
@@ -2116,28 +2180,69 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                 }
             }
             if (c.state == 8) {
-                // Sitting politely outside the closed front door — NEVER opens it alone! Enters ONLY when a human opens the door!
-                c.restTimer -= dt;
-                if (house.doorOpen >= 0.72f) {
-                    c.state = 9; // Human opened the door -> slip cleanly inside!
-                    c.targetX = house.x;
+                // Sitting politely outside the closed front door facing it — meows to be let in!
+                // NEVER opens the door alone! If family inside is free (TV OFF, not mealtime, awake), they notice and kindly open the door!
+                c.faceDir = 1.0f;
+                bool helperAlive = false;
+                bool helperWelcoming = false;
+                for (const auto& res : house.residents) {
+                    if (res.alive && res.action == RES_ACT_CAT_DOOR) {
+                        helperAlive = true;
+                        if (res.state == 4) helperWelcoming = true;
+                        break;
+                    }
+                }
+                if (c.doorHelperSummoned && !helperAlive) {
+                    c.doorHelperSummoned = false;
+                }
+                if ((helperWelcoming && house.doorOpen >= 0.72f) || (!helperAlive && house.doorOpen >= 0.72f)) {
+                    // Human kindly opened the door and beckoned -> trot happily inside with a warm heart!
+                    c.state = 9;
+                    c.heartTimer = 2.4f;
+                    c.meowFxTimer = 0.0f;
+                    c.targetX = house.x + 2.0f * S;
                     c.targetY = house.y - 1.2f * S;
-                } else if (c.restTimer <= -18.0f && !rainy && !isSevereWeather() && currentHourFloat < 21.0f) {
-                    // Nobody opened the door yet in nice weather -> wander back into the yard instead of waiting forever!
-                    c.state = 2;
-                    c.stateTimer = frand(25.0f, 55.0f);
+                } else if (!c.doorHelperSummoned) {
+                    c.restTimer -= dt;
+                    c.meowTimer -= dt;
+                    if (c.meowTimer <= 0.0f) {
+                        if (c.meowCount < 3) {
+                            c.meowCount++;
+                            c.meowFxTimer = 1.35f;
+                            c.meowTimer = frand(4.4f, 6.2f);
+                            if (sound) sound->triggerSfx(SFX_CAT_MEOW, isNight ? 0.44f : 0.76f);
+                            // Check if a free indoor family member hears the meow (strictly ignores when watching TV, eating meal, sleeping, or hosting visitors!)
+                            float hearProb = (c.meowCount == 1) ? 0.78f : 0.96f;
+                            if (frand() < hearProb && summonHumanForCatDoor(false)) {
+                                c.doorHelperSummoned = true;
+                            }
+                        } else if (!rainy && !isSevereWeather() && currentHourFloat < 21.0f) {
+                            // Nobody noticed (e.g. engrossed in TV or mealtime) in nice weather -> wander back into the yard and try again later!
+                            c.state = 2;
+                            c.stateTimer = frand(22.0f, 45.0f);
+                            c.meowCount = 0;
+                        } else {
+                            // Rainy or night: stay sheltered near doorstep and try another polite meow later once family finishes TV/dinner!
+                            c.meowCount = 0;
+                            c.meowTimer = frand(14.0f, 20.0f);
+                        }
+                    }
                 }
             } else if (c.state == 9) {
-                // Walking cleanly inside through the open front door!
+                // Walking happily inside through the open front door past the welcoming human!
                 float dx = c.targetX - c.x, dy = c.targetY - c.y;
                 float dist = sqrtf(dx * dx + dy * dy);
                 if (dist > 1.8f * S) {
-                    float spd = 22.0f * S;
+                    float spd = 24.0f * S;
+                    c.faceDir = 1.0f;
                     c.x += (dx / dist) * spd * dt;
                     c.y += (dy / dist) * spd * dt;
                 } else {
                     c.indoors = true;
                     c.state = 0;
+                    c.doorHelperSummoned = false;
+                    c.meowCount = 0;
+                    c.meowFxTimer = 0.0f;
                     c.indoorRoom = (frand() < 0.6f) ? 1 : 2;
                     c.stateTimer = frand(35.0f, 80.0f);
                 }
@@ -2155,7 +2260,7 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                 }
             } else if (c.state == 1 || c.state == 2 || c.state == 6) {
                 // Pet cat physically steers around parked cars, doghouse, snowman & house front wall!
-                if (c.state != 6 || fabsf(c.x - house.x) > 16.0f * S) {
+                if (c.state != 6 || fabsf(c.x - house.x) > 20.0f * S) {
                     steerAroundGroundObstacles(c.x, c.y, c.targetY, dt, false, true);
                 }
                 float dx = c.targetX - c.x, dy = c.targetY - c.y;
@@ -2166,10 +2271,14 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                     c.x += (dx / dist) * spd * dt;
                     c.y += (dy / dist) * spd * dt;
                 } else if (c.state == 6) {
-                    // Arrived at closed front door -> sit politely, meow to be let in, and wait for door to open!
+                    // Arrived at closed front doorstep -> sit facing door and meow politely to be let in!
                     c.state = 8;
-                    c.restTimer = 0.45f;
-                    if (sound && (!isNight || frand() < 0.30f)) sound->triggerSfx(SFX_CAT_MEOW, isNight ? 0.40f : 0.72f);
+                    c.faceDir = 1.0f;
+                    c.restTimer = 0.0f;
+                    c.meowCount = 0;
+                    c.meowTimer = 0.28f;
+                    c.meowFxTimer = 0.0f;
+                    c.doorHelperSummoned = false;
                 } else {
                     if (frand() < 0.52f) {
                         c.state = 3;
@@ -4567,6 +4676,11 @@ void NatureScene::drawPetCatOnly(uint16_t* fb) {
             headX = c.x + dir * 6.4f * cs;
             headY = cy - 11.4f * cs;
         }
+        bool isMeowingAtDoor = (c.state == 8 && c.meowFxTimer > 0.0f);
+        if (isMeowingAtDoor) {
+            // Look slightly upward toward the door/human while calling "ニャー…"
+            headY -= 0.75f * cs;
+        }
         fillCircleBlend(fb, W, H, headX, headY, 3.9f * cs, furC, 1.0f);
         float ear1x[3] = { headX - dir * 2.2f * cs, headX - dir * 1.4f * cs, headX + dir * 0.4f * cs };
         float ear1y[3] = { headY - 2.6f * cs, headY - 6.6f * cs, headY - 2.8f * cs };
@@ -4576,6 +4690,26 @@ void NatureScene::drawPetCatOnly(uint16_t* fb) {
         fillPolygonBlend(fb, W, H, ear2x, ear2y, 3, shadeC, 1.0f);
         fillCircleBlend(fb, W, H, headX + dir * 1.6f * cs, headY - 0.5f * cs, fmaxf(0.75f, 0.9f * cs), rgb565(32, 46, 32), 1.0f);
         fillCircleBlend(fb, W, H, headX + dir * 3.4f * cs, headY + 0.4f * cs, fmaxf(0.65f, 0.75f * cs), rgb565(242, 132, 146), 1.0f);
+        if (isMeowingAtDoor) {
+            // Cute tiny open pink meow mouth + delicate expanding voice-ripple lines radiating toward the door!
+            float mProg = 1.0f - constrain(c.meowFxTimer / 1.35f, 0.0f, 1.0f);
+            float mAlpha = sinf(mProg * 3.1415926f) * 0.86f;
+            if (mProg < 0.65f) {
+                fillCircleBlend(fb, W, H, headX + dir * 3.3f * cs, headY + 1.55f * cs, fmaxf(0.7f, 0.95f * cs), rgb565(236, 108, 128), 0.92f);
+            }
+            uint16_t waveC = lerp565(rgb565(255, 250, 232), rgb565(220, 232, 248), nightBlend * 0.35f);
+            for (int w = 0; w < 2; ++w) {
+                float d = (3.8f + w * 2.8f + mProg * 4.5f) * cs;
+                float wx0 = headX + dir * (3.6f * cs + d * 0.72f);
+                float wy0 = headY - (1.8f * cs + d * 0.42f);
+                float wx1 = wx0 + dir * 1.4f * cs;
+                float wy1 = wy0 - 1.9f * cs;
+                float wx2 = wx0 + dir * 2.0f * cs;
+                float wy2 = wy0 + 1.6f * cs;
+                drawLineBlend(fb, W, H, wx1, wy1, wx0 + dir * 2.2f * cs, wy0 - 0.15f * cs, waveC, mAlpha * (1.0f - w * 0.28f), fmaxf(1.0f, 1.25f * S));
+                drawLineBlend(fb, W, H, wx0 + dir * 2.2f * cs, wy0 - 0.15f * cs, wx2, wy2, waveC, mAlpha * (1.0f - w * 0.28f), fmaxf(1.0f, 1.25f * S));
+            }
+        }
         if (inShallowWater) {
             // Shallow pond water visibly covers submerged paws with gentle surface ring!
             drawShallowWaterOverlay(fb, c.x, c.y + 1.0f * cs, 7.2f * cs);
