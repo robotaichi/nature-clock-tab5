@@ -1463,6 +1463,9 @@ void NatureScene::clearAllEvents() {
     rainbow.active = false;
     eclipse.active = false;
     heliLanding.active = false;
+    cuteGhost.active = false;
+    feedEvent.active = false;
+    bugCatch.active = false;
     airship.alive = false;
     witch.active = false;
     bats.clear();
@@ -1800,8 +1803,9 @@ void NatureScene::spawnRandomResidents() {
     else if (r < 0.32f)  spawnHouseGroup("child_solo");
     else if (r < 0.46f)  spawnHouseGroup("parent_child_walk");
     else if (r < 0.56f)  spawnHouseGroup("family_3");
-    else if (r < 0.68f)  triggerPondFishing();
-    else if (r < 0.78f)  triggerDogWalk();
+    else if (r < 0.64f)  triggerPondFishing();
+    else if (r < 0.72f)  triggerFeedEvent(-1);
+    else if (r < 0.80f)  triggerDogWalk();
     else if (r < 0.86f)  triggerDogFrisbee();
     else if (r < 0.88f && kissCooldown <= 0.0f) { kissCooldown = 7200.0f; spawnCoupleKiss(); } // Rare sweet moment (max 1x / 2h)
     else if (r < 0.94f)  spawnFamilyJumpRope();
@@ -2818,6 +2822,8 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                         } else if (r.action == RES_ACT_CAT_DOOR) {
                             r.timer = 8.5f;
                             r.loveTimer = 0.25f;
+                        } else if (r.action == RES_ACT_FEEDING || r.action == RES_ACT_BUG_CATCH) {
+                            r.timer = 45.0f;
                         } else {
                             r.timer = hasFireworks ? frand(5.0f, 10.0f) : frand(1.8f, 3.8f);
                         }
@@ -3711,7 +3717,53 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
                 }
             }
 
-            if (humanNear && b.species == BIRD_PIGEON) {
+            if (feedEvent.active && feedEvent.mode == 1 && b.species == BIRD_PIGEON) {
+                // Feeding Event: Pigeons stay longer, eagerly waddle right to tossed golden seeds, eat them, and gather closely around the human!
+                b.forageTimer = fmaxf(b.forageTimer, 6.0f);
+                int bestP = -1;
+                float bestD = 9999.0f;
+                for (int pi = 0; pi < 14; ++pi) {
+                    const auto& fp = feedEvent.pellets[pi];
+                    if (!fp.active || !fp.landed || fp.inWater) continue;
+                    float d2 = hypotf(fp.x - b.x, fp.y - b.y);
+                    if (d2 < bestD) { bestD = d2; bestP = pi; }
+                }
+                if (bestP >= 0) {
+                    auto& fp = feedEvent.pellets[bestP];
+                    float dx = fp.x - b.x, dy = fp.y - b.y;
+                    float dist = fmaxf(0.5f, hypotf(dx, dy));
+                    if (dist > 6.5f * S) {
+                        b.groundAct = 0;
+                        b.speed = (dx >= 0.0f ? 1.0f : -1.0f) * 22.0f * S;
+                        b.x += (dx / dist) * 22.0f * S * dt;
+                        b.y += (dy / dist) * 14.0f * S * dt;
+                    } else {
+                        // Peck & eat the seed!
+                        b.groundAct = 2;
+                        fp.active = false;
+                        if (b.friendlyHeartTimer <= 0.0f && loveEffects.size() < 20) {
+                            b.friendlyHeartTimer = 2.0f;
+                            LoveEffectEnt lv;
+                            lv.x = b.x; lv.y = b.y - 14.0f * b.scale;
+                            lv.age = 0.0f; lv.maxAge = 1.6f; lv.baseScale = 0.50f; lv.swayPhase = frand(0, 6.283f); lv.alive = true;
+                            loveEffects.push_back(lv);
+                            if (sound) sound->triggerSfx(SFX_PIGEON_COO, 0.54f);
+                        }
+                    }
+                } else {
+                    // Gather warmly around the feeder's feet!
+                    float goalX = feedEvent.feederX - 18.0f * S;
+                    float dx = goalX - b.x;
+                    if (fabsf(dx) > 10.0f * S) {
+                        b.groundAct = 0;
+                        b.speed = (dx >= 0.0f ? 1.0f : -1.0f) * 15.0f * S;
+                        b.x += b.speed * dt;
+                    } else {
+                        b.groundAct = 1;
+                        b.speed = (feedEvent.feederX >= b.x ? 1.0f : -1.0f) * 8.0f * S;
+                    }
+                }
+            } else if (humanNear && b.species == BIRD_PIGEON) {
                 float toward = (nearestResX >= b.x) ? 1.0f : -1.0f;
                 b.speed = toward * 10.0f * S;
                 if (fabsf(nearestResX - b.x) > 22.0f * S) {
@@ -4045,6 +4097,55 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
         }
         // Unified physical obstacle avoidance: parked cars, doghouse, snowman, house walls & deep pond water!
         steerAroundGroundObstacles(a.x, a.y, a.targetY, dt, false, (a.actionState == 7));
+        // Feeding Event: Chickens & Chicks eagerly trot straight to tossed seeds, peck to eat them, and gather warmly near the human!
+        if (feedEvent.active && feedEvent.mode == 1 &&
+            (a.type == ANIMAL_CHICKEN || a.type == ANIMAL_CHICK) && a.actionState != 4) {
+            int bestP = -1;
+            float bestD = 9999.0f;
+            for (int pi = 0; pi < 14; ++pi) {
+                const auto& fp = feedEvent.pellets[pi];
+                if (!fp.active || !fp.landed || fp.inWater) continue;
+                float d2 = hypotf(fp.x - a.x, fp.y - a.y);
+                if (d2 < bestD) { bestD = d2; bestP = pi; }
+            }
+            if (bestP >= 0) {
+                auto& fp = feedEvent.pellets[bestP];
+                float dx = fp.x - a.x, dy = fp.y - a.y;
+                float dist = fmaxf(0.5f, hypotf(dx, dy));
+                a.direction = (dx >= 0.0f) ? 1 : -1;
+                if (dist > 7.5f * S) {
+                    a.actionState = 0;
+                    float spd = 25.0f * S;
+                    a.x += (dx / dist) * spd * dt;
+                    a.y += (dy / dist) * spd * 0.65f * dt;
+                    a.animTime += dt * 7.0f;
+                } else {
+                    fp.active = false;
+                    a.actionState = 1;
+                    a.actionTimer = 0.85f;
+                    a.heartTimer = 1.9f;
+                    if (sound && frand() < 0.35f) sound->triggerSfx(SFX_CHICKEN_CLUCK, 0.52f);
+                }
+                a.faceDir += ((float)a.direction - a.faceDir) * fminf(1.0f, dt * 8.0f);
+                continue;
+            } else if (feedEvent.stage >= 1) {
+                // Gather warmly near the feeder's feet!
+                float goalX = feedEvent.feederX - 24.0f * S;
+                float dx = goalX - a.x;
+                a.direction = (dx >= 0.0f) ? 1 : -1;
+                if (fabsf(dx) > 12.0f * S) {
+                    a.actionState = 0;
+                    a.x += a.direction * 18.0f * S * dt;
+                    a.y += (feedEvent.feederY - a.y) * fminf(1.0f, dt * 1.4f);
+                    a.animTime += dt * 5.5f;
+                } else {
+                    a.actionState = 1;
+                    a.direction = (feedEvent.feederX >= a.x) ? 1 : -1;
+                }
+                a.faceDir += ((float)a.direction - a.faceDir) * fminf(1.0f, dt * 8.0f);
+                continue;
+            }
+        }
         // Check if animal is strolling right beside the pond shore -> pause to drink cool pond water!
         float pondEdgeX = pond.cx + pond.rx * 1.02f;
         if (a.actionState == 0 && a.drinkCooldown <= 0.0f && a.followId == 0 &&
@@ -6433,6 +6534,10 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
                 p.leanX = 0.0f;
                 p.leanY = 0.0f;
             }
+        } else if (isActing && r.action == RES_ACT_BUG_CATCH && bugCatch.active && bugCatch.stage == 1) {
+            // Stealthy quiet crouch while creeping up on beetle/stag/butterfly with bug net!
+            p.leanX = fdir * 2.2f * sc;
+            p.leanY = 2.0f * sc;
         } else if (isActing && r.action == RES_ACT_CAT_DOOR) {
             // Warm affectionate slight forward bend & gentle nodding toward the pet cat at the doorstep!
             float nod = sinf(r.animCycle * 0.7f) * 0.45f * sc;
@@ -6551,7 +6656,8 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
                                     r.action == RES_ACT_BUILD_SNOWMAN || r.action == RES_ACT_RADIO_TAISO ||
                                     r.action == RES_ACT_PUDDLE_SPLASH || r.action == RES_ACT_VALENTINE ||
                                     r.action == RES_ACT_HANAMI || r.action == RES_ACT_STONE_SKIP ||
-                                    r.action == RES_ACT_DUCK_PRANK || r.action == RES_ACT_FISHING);
+                                    r.action == RES_ACT_DUCK_PRANK || r.action == RES_ACT_FISHING ||
+                                    r.action == RES_ACT_FEEDING || r.action == RES_ACT_BUG_CATCH);
         if (r.action == RES_ACT_PUDDLE_SPLASH) {
             // Bright yellow raincoat + yellow hood + tall bright yellow rain boots ("長靴")!
             o.isCoat = true;
@@ -6785,6 +6891,13 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
         } else if (isActing && r.action == RES_ACT_CAT_DOOR) {
             // Far arm (behind torso) gently holds the open front door!
             drawArm(shoulderX, shoulderY, shoulderX + 3.2f * sc, shoulderY + 2.8f * sc, o.topShade, true);
+        } else if (isActing && r.action == RES_ACT_FEEDING) {
+            // Far hand cradles the warm paper feed bag ("えさ袋")!
+            drawArm(shoulderX, shoulderY, shoulderX - 2.6f * sc, shoulderY + 4.4f * sc, o.topShade, true);
+            fillRectBlend(fb, W, H, (int)(shoulderX - 4.4f * sc), (int)(shoulderY + 3.2f * sc), max(3, (int)(3.6f * sc)), max(4, (int)(4.4f * sc)), rgb565(204, 158, 98), 248);
+        } else if (isActing && r.action == RES_ACT_BUG_CATCH && bugCatch.active) {
+            // Far hand holds flashlight (night) or balances during butterfly net swing!
+            drawArm(shoulderX, shoulderY, shoulderX + dirSign * 4.2f * sc, shoulderY + 2.8f * sc, o.topShade, true);
         } else if (isActing && r.action == RES_ACT_JUMP) {
             // Reaching joyfully upward to catch & pop floating iridescent soap bubbles ("シャボン玉")!
             float reach = fmaxf(0.0f, sinf(r.animCycle * 0.85f));
@@ -7347,6 +7460,15 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
             // Near arm (in front of torso) reaches down & beckons warmly toward the pet cat ("おいで、よしよし")!
             float beckon = sinf(r.animCycle * 1.15f);
             drawArm(shoulderX, shoulderY, shoulderX - (5.0f + beckon * 0.85f) * sc, shoulderY + (4.5f + beckon * 1.15f) * sc, o.top, false);
+        } else if (isActing && r.action == RES_ACT_FEEDING) {
+            // Near hand smoothly scoops & tosses golden feed pellets toward ducks/koi/pigeons/chickens!
+            float tSwing = sinf(feedEvent.throwAnim * 3.1415926f);
+            drawArm(shoulderX, shoulderY, shoulderX - (3.2f + tSwing * 4.2f) * sc, shoulderY + (3.6f - tSwing * 4.6f) * sc, o.top, false);
+        } else if (isActing && r.action == RES_ACT_BUG_CATCH && bugCatch.active) {
+            // Near hand grips & swings the wooden bug net pole cleanly!
+            float sw = (bugCatch.stage == 2) ? sinf(bugCatch.swingProg * 3.1415926f) : 0.0f;
+            float cheer = (bugCatch.stage == 3) ? (2.8f * sc) : 0.0f;
+            drawArm(shoulderX, shoulderY, shoulderX + dirSign * (4.2f + sw * 2.2f) * sc, shoulderY + (1.8f - sw * 3.5f) * sc - cheer, o.top, false);
         } else if (isActing && r.action == RES_ACT_JUMP) {
             // Reaching joyfully upward to catch & pop floating iridescent soap bubbles ("シャボン玉")!
             float reach = fmaxf(0.0f, sinf(r.animCycle * 0.85f));
@@ -8452,6 +8574,9 @@ void NatureScene::drawForegroundLayer(uint16_t* fb) {
     if (owl.active) drawOwl(fb);
     // Unified 2.5D Painter's Algorithm Ground Stage: cars, humans, visitors, wild animals, pets, doghouse & snowman!
     drawGroundStageSorted(fb, isN);
+    if (feedEvent.active) drawFeedPellets(fb);
+    if (bugCatch.active) drawBugCatchProps(fb);
+    if (cuteGhost.active) drawCuteGhost(fb);
     if (ufo.active) drawUfoAndAlien(fb);
     uint32_t ts4 = micros();
 
@@ -8489,7 +8614,8 @@ bool NatureScene::hasLivelyAnimations() const {
            !birds.empty() || !animals.empty() || !house.residents.empty() ||
            !fireflies.empty() || !loveEffects.empty() || !seasonalParticles.empty() ||
            !insects.empty() || owl.active || ufo.active || aurora.active || eclipse.active ||
-           santa.active || house.christmasMorningActive || house.balconyActive ||
+           santa.active || cuteGhost.active || feedEvent.active || bugCatch.active ||
+           house.christmasMorningActive || house.balconyActive ||
            house.doorKnockFxTimer > 0.0f || fabsf(house.curtainCloseAmt - house.curtainTarget) > 0.01f ||
            activeFestival != FEST_NONE;
 }

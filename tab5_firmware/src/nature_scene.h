@@ -39,7 +39,7 @@ enum ResidentAction : uint8_t {
     RES_ACT_TAG_PLAY, RES_ACT_BUILD_SNOWMAN, RES_ACT_UFO_WATCH,
     RES_ACT_WATCH_FIREWORKS, RES_ACT_RADIO_TAISO,
     RES_ACT_PUDDLE_SPLASH, RES_ACT_VALENTINE, RES_ACT_HANAMI,
-    RES_ACT_OTSUKIMI, RES_ACT_FISHING, RES_ACT_STONE_SKIP, RES_ACT_DUCK_PRANK, RES_ACT_POND_WATCH, RES_ACT_DOG_WALK, RES_ACT_FRISBEE, RES_ACT_DOG_TRICKS, RES_ACT_DECOR_TASK, RES_ACT_CAT_DOOR
+    RES_ACT_OTSUKIMI, RES_ACT_FISHING, RES_ACT_STONE_SKIP, RES_ACT_DUCK_PRANK, RES_ACT_POND_WATCH, RES_ACT_DOG_WALK, RES_ACT_FRISBEE, RES_ACT_DOG_TRICKS, RES_ACT_DECOR_TASK, RES_ACT_CAT_DOOR, RES_ACT_FEEDING, RES_ACT_BUG_CATCH
 };
 
 enum HouseDecorType : uint8_t {
@@ -704,6 +704,55 @@ struct DuckPrankState {
     uint8_t throwsLeft = 2;
 };
 
+// Rare Cute Shy Night Ghost (テレサ-style round glowing bashful ghost that covers its eyes when watched!)
+struct CuteGhostState {
+    bool active = false;
+    float x = 0, y = 0, vx = 0, baseY = 0;
+    float bobPhase = 0.0f;
+    float alpha = 0.0f;
+    float life = 0.0f, maxLife = 26.0f;
+    int8_t dir = 1;
+    bool shyCovering = false;
+    float shyTimer = 0.0f;
+    float shyBlend = 0.0f; // 0: playful smile & peek -> 1: bashfully covering eyes with stubby hands!
+    float gigglePhase = 0.0f;
+};
+
+// Feeding Event (Pond Ducks & Koi + Meadow Pigeons & Chickens gathering & eating tossed feed pellets!)
+struct FeedPellet {
+    bool active = false;
+    bool landed = false;
+    bool inWater = false;
+    float x = 0, y = 0, vx = 0, vy = 0, targetY = 0;
+    float age = 0.0f;
+};
+
+struct FeedEventState {
+    bool active = false;
+    uint8_t mode = 0;      // 0:pond (ducks & koi), 1:meadow birds/chickens (pigeons, chickens & chicks!)
+    uint8_t stage = 0;     // 0:walking to spot, 1:tossing feed pellets, 2:watching happily as animals eat & gather!
+    float timer = 0.0f;
+    uint8_t throwsLeft = 0;
+    float throwAnim = 0.0f;
+    float feederX = 0.0f, feederY = 0.0f;
+    FeedPellet pellets[14];
+};
+
+// Seasonal Bug-Catching Event (Summer Night: Beetles/Stags on tree with flashlight+net+cage; Spring Day: Butterfly chase!)
+struct BugCatchState {
+    bool active = false;
+    bool isNightTreeMode = false; // true: Summer beetle/stag on tree, false: Spring daytime butterfly chase!
+    uint8_t stage = 0;            // 0:approaching, 1:creeping/aiming, 2:swinging net, 3:caught celebration & admiring/releasing!
+    float timer = 0.0f;
+    float swingProg = 0.0f;
+    int targetInsectIdx = -1;
+    InsectType caughtType = INSECT_BUTTERFLY;
+    uint8_t caughtColorIdx = 0;
+    bool caughtSuccess = false;
+    bool releasedButterfly = false;
+    float bugX = 0.0f, bugY = 0.0f;
+};
+
 // Seasonal House Decorations (Furin, Halloween Pumpkins, Christmas Lights+Tree, New Year Kadomatsu) + Setup/Teardown Anim!
 struct HouseDecorState {
     HouseDecorType activeDecor = DECOR_NONE;
@@ -968,7 +1017,11 @@ public:
     void triggerDogWalk();
     void triggerDogFrisbee();
     void triggerDogTricks();
+    void triggerDogDayActivity();
     void triggerPetCatToggle();
+    void spawnCuteGhost();
+    void triggerFeedEvent(int modeOverride = -1);     // -1:auto (birds/chickens if present else pond), 0:pond, 1:birds/chickens
+    void triggerBugCatching(int modeOverride = -1);   // -1:auto by season, 0:spring butterfly, 1:summer night beetle/stag
     void triggerVisitorCar();
     void triggerFamilyCarTrip();
     void triggerDecorDebug(HouseDecorType dec);
@@ -1092,6 +1145,9 @@ private:
     FishingState fishing;
     StoneSkipState stoneSkip;
     DuckPrankState duckPrank;
+    CuteGhostState cuteGhost;
+    FeedEventState feedEvent;
+    BugCatchState bugCatch;
     HouseDecorState houseDecor;
     OtsukimiState otsukimi;
     PetDogState petDog;
@@ -1162,6 +1218,9 @@ private:
     void drawFishingPropsOnly(uint16_t* fb);
     void drawStoneSkipPropsOnly(uint16_t* fb);
     void drawDuckPrankPropsOnly(uint16_t* fb);
+    void drawFeedPellets(uint16_t* fb);
+    void drawBugCatchProps(uint16_t* fb);
+    void drawCuteGhost(uint16_t* fb);
     bool isPointOnWoodenBridge(float wx, float wy) const;
     bool isPointInPondWater(float wx, float wy) const;
     void steerAroundGroundObstacles(float x, float& y, float& targetY, float dt, bool dogGoingHome = false, bool allowShallowEdge = false) const;

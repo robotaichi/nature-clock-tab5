@@ -592,6 +592,207 @@ void NatureScene::triggerDogTricks() {
     if (sound) sound->triggerSfx(SFX_DOG_BARK, 0.75f);
 }
 
+void NatureScene::triggerDogDayActivity() {
+    // Wake pet dog from nap/guard and immediately start a lively daytime activity (stroll / pond drink / sniff / zoomies)!
+    if (petDog.state == 5 || petDog.state == 6 || petDog.state == 7) return;
+    petDog.state = 1;
+    petDog.posture = 0;
+    petDog.stateTimer = 0.05f;
+    petDog.friendCooldown = 0.0f;
+    petDog.dayAct = 0;
+    if (sound) sound->triggerSfx(SFX_DOG_BARK, 0.60f);
+}
+
+void NatureScene::spawnCuteGhost() {
+    cuteGhost = CuteGhostState{};
+    cuteGhost.active = true;
+    cuteGhost.dir = (frand() < 0.5f) ? 1 : -1;
+    cuteGhost.x = (cuteGhost.dir == 1) ? (-34.0f * S) : (W + 34.0f * S);
+    cuteGhost.baseY = frand(H * 0.30f, H * 0.55f);
+    cuteGhost.y = cuteGhost.baseY;
+    cuteGhost.vx = cuteGhost.dir * frand(26.0f, 38.0f) * S;
+    cuteGhost.bobPhase = frand(0.0f, 6.283f);
+    cuteGhost.alpha = 0.0f;
+    cuteGhost.life = 0.0f;
+    cuteGhost.maxLife = frand(22.0f, 30.0f);
+    cuteGhost.shyCovering = false;
+    cuteGhost.shyTimer = frand(3.2f, 5.5f);
+    cuteGhost.shyBlend = 0.0f;
+    cuteGhost.gigglePhase = 0.0f;
+}
+
+void NatureScene::triggerFeedEvent(int modeOverride) {
+    if (isFamilyAwayByCar() || santa.active || isSevereWeather()) return;
+
+    // Detect whether Pigeons or Chickens/Chicks are currently on the meadow!
+    float birdX = W * 0.55f, birdY = H * 0.78f;
+    bool hasBirdsOrChickens = false;
+    for (const auto& b : birds) {
+        if (b.alive && b.species == BIRD_PIGEON && b.flightState == 2 && b.landMode == 0) {
+            birdX = b.x; birdY = b.y; hasBirdsOrChickens = true; break;
+        }
+    }
+    if (!hasBirdsOrChickens) {
+        for (const auto& a : animals) {
+            if (a.alive && (a.type == ANIMAL_CHICKEN || a.type == ANIMAL_CHICK) && a.actionState != 4) {
+                birdX = a.x; birdY = a.y; hasBirdsOrChickens = true; break;
+            }
+        }
+    }
+
+    uint8_t chosenMode = 0;
+    if (modeOverride == 0) chosenMode = 0;
+    else if (modeOverride == 1) chosenMode = 1;
+    else chosenMode = (hasBirdsOrChickens && frand() < 0.72f) ? 1 : 0;
+
+    if (chosenMode == 1 && !hasBirdsOrChickens) {
+        // Explicit debug preview: ensure friendly Pigeons + Chicken family are right on the meadow to gather & eat!
+        spawnBirdSpecies(BIRD_PIGEON, 2);
+        spawnAnimalFamily(ANIMAL_CHICKEN);
+        birdX = W * 0.52f;
+        birdY = H * 0.78f;
+    }
+
+    house.residents.clear();
+    house.doorOpen = 0.0f;
+    house.ropeActive = false;
+    house.taisoActive = false;
+    otsukimi.active = false;
+    fishing.active = false;
+    stoneSkip.active = false;
+    duckPrank.active = false;
+    bugCatch.active = false;
+
+    feedEvent = FeedEventState{};
+    feedEvent.active = true;
+    feedEvent.mode = chosenMode;
+    feedEvent.stage = 0;
+    feedEvent.timer = 0.0f;
+    feedEvent.throwsLeft = (uint8_t)(3 + (esp_random() % 2));
+    feedEvent.throwAnim = 0.0f;
+
+    ResidentEnt feeder;
+    float rPick = frand();
+    ResidentStyle st = (rPick < 0.48f) ? STYLE_CHILD : ((rPick < 0.78f) ? STYLE_MOM : STYLE_DAD);
+    feeder.style = st;
+    feeder.isChild = (st == STYLE_CHILD);
+    feeder.action = RES_ACT_FEEDING;
+    feeder.scale = (st == STYLE_CHILD ? 1.24f : (st == STYLE_MOM ? 1.62f : 1.76f)) * S;
+    feeder.doorStepX = house.x;
+    feeder.insideX = house.x + 8.0f * house.scale;
+    feeder.x = feeder.insideX;
+    feeder.y = house.y;
+    if (chosenMode == 0) {
+        feeder.targetX = pond.cx + pond.rx * 1.03f;
+        feeder.baseY   = pond.cy + 4.0f * S;
+    } else {
+        float fx = constrain(birdX + 34.0f * S, W * 0.44f, W * 0.74f);
+        float fy = constrain(birdY - 2.0f * S, H * 0.73f, H * 0.82f);
+        if (isPointInPondWater(fx, fy)) fx = W * 0.56f;
+        feeder.targetX = fx;
+        feeder.baseY   = fy;
+    }
+    feedEvent.feederX = feeder.targetX;
+    feedEvent.feederY = feeder.baseY;
+    feeder.state = 0;
+    feeder.exitDelay = 0.0f;
+    feeder.facingLeft = true;
+    feeder.faceDir = -1.0f;
+    feeder.timer = 45.0f;
+    house.residents.push_back(feeder);
+}
+
+void NatureScene::triggerBugCatching(int modeOverride) {
+    if (isFamilyAwayByCar() || santa.active || isSevereWeather()) return;
+
+    bool nightTreeMode = (modeOverride == 1) ? true
+                       : ((modeOverride == 0) ? false
+                       : (activeSeason == SEASON_SUMMER));
+
+    // Find matching live insect (or spawn one if explicitly triggered via debug button!)
+    int targetIdx = -1;
+    for (size_t i = 0; i < insects.size(); ++i) {
+        if (!insects[i].alive) continue;
+        if (nightTreeMode && (insects[i].type == INSECT_BEETLE || insects[i].type == INSECT_STAG)) {
+            targetIdx = (int)i;
+            break;
+        }
+        if (!nightTreeMode && insects[i].type == INSECT_BUTTERFLY &&
+            insects[i].x > W * 0.34f && insects[i].x < W * 0.92f) {
+            targetIdx = (int)i;
+            break;
+        }
+    }
+    if (targetIdx < 0) {
+        if (modeOverride < 0) return; // Natural auto-trigger strictly requires an existing seasonal bug!
+        spawnInsect(nightTreeMode ? (frand() < 0.55f ? INSECT_BEETLE : INSECT_STAG) : INSECT_BUTTERFLY);
+        if (!insects.empty()) {
+            targetIdx = (int)insects.size() - 1;
+            if (!nightTreeMode) {
+                // Place freshly spawned debug butterfly right over the sunny central meadow!
+                insects[targetIdx].x = W * 0.52f;
+                insects[targetIdx].y = H * 0.72f;
+                insects[targetIdx].baseY = H * 0.72f;
+                insects[targetIdx].vx = 24.0f * S;
+            } else {
+                // Place freshly spawned debug beetle/stag clearly on the lower-mid tree trunk!
+                insects[targetIdx].x = (treeTrunkX > 10.0f ? treeTrunkX : W * 0.90f) + frand(-4.0f, 4.0f) * S;
+                insects[targetIdx].y = H * 0.61f;
+                insects[targetIdx].baseY = H * 0.61f;
+            }
+        }
+    }
+    if (targetIdx < 0) return;
+
+    house.residents.clear();
+    house.doorOpen = 0.0f;
+    house.ropeActive = false;
+    house.taisoActive = false;
+    otsukimi.active = false;
+    fishing.active = false;
+    stoneSkip.active = false;
+    duckPrank.active = false;
+    feedEvent.active = false;
+
+    bugCatch = BugCatchState{};
+    bugCatch.active = true;
+    bugCatch.isNightTreeMode = nightTreeMode;
+    bugCatch.stage = 0;
+    bugCatch.timer = 0.0f;
+    bugCatch.swingProg = 0.0f;
+    bugCatch.targetInsectIdx = targetIdx;
+    bugCatch.caughtType = insects[targetIdx].type;
+    bugCatch.caughtColorIdx = insects[targetIdx].colorIdx;
+    bugCatch.caughtSuccess = false;
+    bugCatch.releasedButterfly = false;
+    bugCatch.bugX = insects[targetIdx].x;
+    bugCatch.bugY = insects[targetIdx].y;
+
+    ResidentEnt catcher;
+    catcher.style = STYLE_CHILD;
+    catcher.isChild = true;
+    catcher.action = RES_ACT_BUG_CATCH;
+    catcher.scale = 1.26f * S;
+    catcher.doorStepX = house.x;
+    catcher.insideX = house.x + 8.0f * house.scale;
+    catcher.x = catcher.insideX;
+    catcher.y = house.y;
+    if (nightTreeMode) {
+        float tx = (treeTrunkX > 10.0f ? treeTrunkX : W * 0.90f) - 24.0f * S;
+        catcher.targetX = constrain(tx, W * 0.66f, W * 0.90f);
+        catcher.baseY   = (treeTrunkBotY > 10.0f ? treeTrunkBotY : H * 0.76f) + 6.0f * S;
+    } else {
+        catcher.targetX = constrain(insects[targetIdx].x - 22.0f * S, W * 0.39f, W * 0.86f);
+        catcher.baseY   = H * 0.77f;
+    }
+    catcher.state = 0;
+    catcher.exitDelay = 0.0f;
+    catcher.facingLeft = (catcher.targetX < house.x);
+    catcher.faceDir = catcher.facingLeft ? -1.0f : 1.0f;
+    catcher.timer = 45.0f;
+    house.residents.push_back(catcher);
+}
+
 bool NatureScene::summonHumanForCatDoor(bool forExit) {
     if (isFamilyAwayByCar() || santa.active || !house.residents.empty()) return false;
     if (!forExit) {
@@ -1134,6 +1335,50 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
         if (dk.dipProgress > 0.0f) {
             dk.dipProgress += dt * 0.75f;
             if (dk.dipProgress >= 1.0f) { dk.dipProgress = 0.0f; dk.dipTimer = frand(6.0f, 14.0f); }
+        } else if (feedEvent.active && feedEvent.mode == 0 && feedEvent.stage >= 1) {
+            // Pond Feeding active! Ducks eagerly swim straight to tossed floating pellets, eat them, and gather near the human!
+            int bestP = -1;
+            float bestD = 9999.0f;
+            for (int pi = 0; pi < 14; ++pi) {
+                const auto& fp = feedEvent.pellets[pi];
+                if (!fp.active || !fp.landed || !fp.inWater) continue;
+                float d2 = hypotf(fp.x - dk.x, fp.y - dk.y);
+                if (d2 < bestD) { bestD = d2; bestP = pi; }
+            }
+            if (bestP >= 0) {
+                auto& fp = feedEvent.pellets[bestP];
+                float dx = fp.x - dk.x, dy = fp.y - dk.y;
+                float dist = fmaxf(0.5f, hypotf(dx, dy));
+                dk.dir = (dx >= 0.0f) ? 1 : -1;
+                if (dist > 8.5f * S) {
+                    float spd = 25.0f * S;
+                    dk.x += (dx / dist) * spd * dt;
+                    dk.y += (dy / dist) * spd * 0.72f * dt;
+                } else {
+                    // Reached pellet -> dip head & eat it happily with a floating heart and water ripple!
+                    fp.active = false;
+                    dk.dipProgress = 0.35f;
+                    spawnPondRipple(fp.x, fp.y, 12.0f * S, 1.5f);
+                    if (loveEffects.size() < 20) {
+                        LoveEffectEnt lv;
+                        lv.x = dk.x; lv.y = dk.y - 14.0f * S;
+                        lv.age = 0.0f; lv.maxAge = 1.6f; lv.baseScale = 0.52f; lv.swayPhase = frand(0, 6.283f); lv.alive = true;
+                        loveEffects.push_back(lv);
+                    }
+                }
+            } else {
+                // No pellets floating right now -> swim fondly closer toward the right shore where the human is standing!
+                float bankX = pond.cx + pond.rx * (0.48f + (i & 1) * 0.14f);
+                float bankY = pond.cy + ((i == 0) ? -7.0f : 9.0f) * S;
+                float dx = bankX - dk.x, dy = bankY - dk.y;
+                if (fabsf(dx) > 4.0f * S) {
+                    dk.dir = (dx >= 0.0f) ? 1 : -1;
+                    dk.x += dk.dir * 16.5f * S * dt;
+                } else {
+                    dk.dir = 1; // Look warmly right toward the feeder on the shore!
+                }
+                dk.y += (bankY - dk.y) * fminf(1.0f, dt * 1.6f);
+            }
         } else {
             dk.dipTimer -= dt;
             if (dk.dipTimer <= 0.0f && !isNight && !isSevereWeather()) {
@@ -1149,13 +1394,39 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                 dk.x += dk.dir * spd * dt;
             }
         }
-        avoidCenterRock(dk.x, dk.y, dk.homeY, dt);
+        avoidCenterRock(dk.x, dk.y, (feedEvent.active && feedEvent.mode == 0 && feedEvent.stage >= 1) ? dk.y : dk.homeY, dt);
     }
 
-    // Koi fish gliding smoothly beneath translucent pond surface (steering around central boulder too!)
+    // Koi fish gliding smoothly beneath translucent pond surface (also dart eagerly toward tossed feed pellets & gather near human!)
     for (int k = 0; k < 4; ++k) {
         auto& koi = pond.kois[k];
-        koi.swimPhase += dt * 5.8f;
+        koi.swimPhase += dt * ((feedEvent.active && feedEvent.mode == 0) ? 9.5f : 5.8f);
+        if (feedEvent.active && feedEvent.mode == 0 && feedEvent.stage >= 1) {
+            int bestP = -1;
+            float bestD = 9999.0f;
+            for (int pi = 0; pi < 14; ++pi) {
+                const auto& fp = feedEvent.pellets[pi];
+                if (!fp.active || !fp.landed || !fp.inWater) continue;
+                float d2 = hypotf(fp.x - koi.x, fp.y - koi.y);
+                if (d2 < bestD) { bestD = d2; bestP = pi; }
+            }
+            float goalX = pond.cx + pond.rx * (0.42f + (k % 2) * 0.16f);
+            float goalY = pond.cy + ((k - 1.5f) * 6.5f) * S;
+            if (bestP >= 0) {
+                goalX = feedEvent.pellets[bestP].x;
+                goalY = feedEvent.pellets[bestP].y;
+            }
+            float dx = goalX - koi.x, dy = goalY - koi.y;
+            float dist = fmaxf(0.5f, hypotf(dx, dy));
+            float spd = (bestP >= 0 ? 26.0f : 18.0f) * S;
+            koi.vx += ((dx / dist) * spd - koi.vx) * fminf(1.0f, dt * 4.5f);
+            koi.vy += ((dy / dist) * spd - koi.vy) * fminf(1.0f, dt * 4.5f);
+            if (bestP >= 0 && dist < 8.0f * S) {
+                // Koi nibbles & eats floating pellet with a crisp surface ripple!
+                feedEvent.pellets[bestP].active = false;
+                spawnPondRipple(goalX, goalY, 13.0f * S, 1.5f);
+            }
+        }
         koi.x += koi.vx * dt;
         koi.y += koi.vy * dt;
         // Gently steer koi around the central pond boulder
@@ -3375,6 +3646,280 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
             }
         }
         bats.erase(std::remove_if(bats.begin(), bats.end(), [](const BatEnt& e){ return !e.alive; }), bats.end());
+    }
+
+    // 12. RARE CUTE SHY NIGHT GHOST (テレサ-style round bashful glowing ghost that covers its eyes when watched!)
+    if (!cuteGhost.active) {
+        if (isNight && !rainy && !isSevereWeather() && !ufo.active && !santa.active && !witch.active) {
+            if (frand() < 0.00055f * dt) {
+                spawnCuteGhost();
+            }
+        }
+    } else {
+        auto& g = cuteGhost;
+        g.life += dt;
+        g.bobPhase += dt * 2.6f;
+        g.gigglePhase += dt * 5.5f;
+
+        // Check if anyone outside (human or pet dog) is near & facing toward the ghost -> instant shy Boo reaction!
+        bool watchedBySomeone = false;
+        for (const auto& r : house.residents) {
+            if (!r.alive || !r.isVisible) continue;
+            float dx = g.x - r.x;
+            if (fabsf(dx) < 170.0f * S && ((dx > 0.0f && !r.facingLeft) || (dx < 0.0f && r.facingLeft))) {
+                watchedBySomeone = true;
+                break;
+            }
+        }
+        if (!watchedBySomeone && petDog.state != 0) {
+            float dx = g.x - petDog.x;
+            if (fabsf(dx) < 150.0f * S && ((dx > 0.0f && petDog.faceDir > 0.2f) || (dx < 0.0f && petDog.faceDir < -0.2f))) {
+                watchedBySomeone = true;
+            }
+        }
+
+        g.shyTimer -= dt;
+        if (watchedBySomeone) {
+            g.shyCovering = true;
+            g.shyTimer = fmaxf(g.shyTimer, 1.4f);
+        } else if (g.shyTimer <= 0.0f) {
+            g.shyCovering = !g.shyCovering;
+            g.shyTimer = g.shyCovering ? frand(2.2f, 3.6f) : frand(3.6f, 6.2f);
+        }
+        float tgtShy = g.shyCovering ? 1.0f : 0.0f;
+        g.shyBlend += (tgtShy - g.shyBlend) * fminf(1.0f, dt * 6.5f);
+
+        float spdMul = 1.0f - g.shyBlend * 0.88f; // Freezes shyly when covering its eyes!
+        g.x += g.vx * spdMul * dt;
+        g.y = g.baseY + sinf(g.bobPhase) * 11.0f * S;
+
+        float fadeIn  = constrain(g.life / 1.8f, 0.0f, 1.0f);
+        float fadeOut = constrain((g.maxLife - g.life) / 2.2f, 0.0f, 1.0f);
+        g.alpha = fminf(fadeIn, fadeOut) * (0.94f - g.shyBlend * 0.32f);
+        if (g.life >= g.maxLife || !isNight ||
+            (g.dir == 1 && g.x > W + 52.0f * S) || (g.dir == -1 && g.x < -52.0f * S)) {
+            g.active = false;
+        }
+    }
+
+    // 13. FEEDING EVENT (Pond Ducks & Koi + Meadow Pigeons & Chickens!)
+    if (feedEvent.active) {
+        if (feedEvent.throwAnim > 0.0f) feedEvent.throwAnim = fmaxf(0.0f, feedEvent.throwAnim - dt * 1.8f);
+        // Update parabolic feed pellets
+        for (int i = 0; i < 14; ++i) {
+            auto& fp = feedEvent.pellets[i];
+            if (!fp.active) continue;
+            fp.age += dt;
+            if (!fp.landed) {
+                fp.x += fp.vx * dt;
+                fp.vy += 125.0f * S * dt;
+                fp.y += fp.vy * dt;
+                if (fp.y >= fp.targetY) {
+                    fp.y = fp.targetY;
+                    fp.landed = true;
+                    if (fp.inWater) {
+                        spawnPondRipple(fp.x, fp.y, 14.0f * S, 1.8f);
+                        if (sound && frand() < 0.45f) sound->triggerSfx(SFX_BOBBER_PLOP, 0.34f);
+                    }
+                }
+            } else if (fp.inWater) {
+                fp.x += sinf(pond.ripplePhase * 1.5f + i) * 1.4f * S * dt;
+            }
+            if (fp.age >= 15.0f) fp.active = false;
+        }
+
+        ResidentEnt* feeder = nullptr;
+        for (auto& r : house.residents) {
+            if (r.alive && r.action == RES_ACT_FEEDING) { feeder = &r; break; }
+        }
+        if (!feeder) {
+            bool anyLeft = false;
+            for (int i = 0; i < 14; ++i) if (feedEvent.pellets[i].active) { anyLeft = true; break; }
+            if (!anyLeft) feedEvent.active = false;
+        } else if (feeder->state == 4) {
+            feeder->facingLeft = true;
+            feeder->timer = fmaxf(feeder->timer, 3.0f);
+            feedEvent.feederX = feeder->x;
+            feedEvent.feederY = feeder->y;
+            feedEvent.timer += dt;
+
+            if (feedEvent.stage == 0) {
+                feedEvent.stage = 1;
+                feedEvent.timer = 1.8f; // Toss first handful promptly upon arriving!
+            } else if (feedEvent.stage == 1) {
+                if (feedEvent.timer >= 2.5f) {
+                    feedEvent.timer = 0.0f;
+                    feedEvent.throwAnim = 1.0f;
+                    if (sound) sound->triggerSfx(SFX_FRISBEE_THROW, 0.42f);
+                    int nSpawn = 3 + (int)(esp_random() % 2);
+                    for (int k = 0; k < nSpawn; ++k) {
+                        for (int slot = 0; slot < 14; ++slot) {
+                            if (feedEvent.pellets[slot].active) continue;
+                            auto& fp = feedEvent.pellets[slot];
+                            fp.active = true;
+                            fp.landed = false;
+                            fp.age = 0.0f;
+                            fp.x = feeder->x - 5.0f * feeder->scale;
+                            fp.y = feeder->y - 14.0f * feeder->scale;
+                            if (feedEvent.mode == 0) {
+                                // Toss into the pond where ducks & koi swim!
+                                fp.inWater = true;
+                                float dstX = pond.cx + frand(-pond.rx * 0.25f, pond.rx * 0.62f);
+                                float dstY = pond.cy + frand(-pond.ry * 0.48f, pond.ry * 0.48f);
+                                float flightT = frand(0.55f, 0.85f);
+                                fp.targetY = dstY;
+                                fp.vx = (dstX - fp.x) / flightT;
+                                fp.vy = (dstY - fp.y - 0.5f * 125.0f * S * flightT * flightT) / flightT;
+                            } else {
+                                // Scatter golden seeds onto the dry grass in front of the feeder!
+                                fp.inWater = false;
+                                float dstX = constrain(feeder->x - frand(22.0f, 74.0f) * S, W * 0.37f, W * 0.88f);
+                                float dstY = constrain(feeder->y + frand(-8.0f, 14.0f) * S, H * 0.72f, H * 0.85f);
+                                float flightT = frand(0.45f, 0.72f);
+                                fp.targetY = dstY;
+                                fp.vx = (dstX - fp.x) / flightT;
+                                fp.vy = (dstY - fp.y - 0.5f * 125.0f * S * flightT * flightT) / flightT;
+                            }
+                            break;
+                        }
+                    }
+                    if (feedEvent.throwsLeft > 1) {
+                        feedEvent.throwsLeft--;
+                    } else {
+                        feedEvent.stage = 2;
+                        feedEvent.timer = 0.0f;
+                    }
+                }
+            } else if (feedEvent.stage == 2) {
+                // Watch fondly as ducks/koi or pigeons/chickens finish eating & gather happily around the feeder!
+                if (feedEvent.timer >= 5.2f) {
+                    feeder->timer = 0.0f; // Walk happily home!
+                }
+            }
+        }
+    }
+
+    // 14. SEASONAL BUG-CATCHING EVENT (Summer Night: Beetles/Stags on tree; Spring Day: Butterfly chase!)
+    if (!bugCatch.active) {
+        if (house.residents.empty() && !isFamilyAwayByCar() && !rainy && !isSevereWeather() &&
+            !santa.active && !carEvent.visitorInside) {
+            if (activeSeason == SEASON_SUMMER && currentHourFloat >= 18.5f && currentHourFloat <= 21.3f) {
+                bool hasTreeBug = false;
+                for (const auto& ins : insects) {
+                    if (ins.alive && (ins.type == INSECT_BEETLE || ins.type == INSECT_STAG)) { hasTreeBug = true; break; }
+                }
+                if (hasTreeBug && frand() < 0.008f * dt) triggerBugCatching(1);
+            } else if (activeSeason == SEASON_SPRING && currentHourFloat >= 9.0f && currentHourFloat <= 16.5f) {
+                bool hasButterfly = false;
+                for (const auto& ins : insects) {
+                    if (ins.alive && ins.type == INSECT_BUTTERFLY && ins.x > W * 0.36f && ins.x < W * 0.88f) { hasButterfly = true; break; }
+                }
+                if (hasButterfly && frand() < 0.006f * dt) triggerBugCatching(0);
+            }
+        }
+    } else {
+        ResidentEnt* catcher = nullptr;
+        for (auto& r : house.residents) {
+            if (r.alive && r.action == RES_ACT_BUG_CATCH) { catcher = &r; break; }
+        }
+        if (!catcher) {
+            bugCatch.active = false;
+        } else {
+            // Keep target insect alive & tracked while approaching!
+            InsectEnt* tgtBug = (bugCatch.targetInsectIdx >= 0 && bugCatch.targetInsectIdx < (int)insects.size() &&
+                                 insects[bugCatch.targetInsectIdx].alive)
+                                    ? &insects[bugCatch.targetInsectIdx] : nullptr;
+            if (tgtBug && !bugCatch.caughtSuccess) {
+                tgtBug->life = fminf(tgtBug->life, tgtBug->maxLife * 0.55f); // Don't vanish mid-approach!
+                bugCatch.bugX = tgtBug->x;
+                bugCatch.bugY = tgtBug->y;
+                if (!bugCatch.isNightTreeMode && catcher->state == 3) {
+                    // Chase live butterfly dynamically across dry meadow!
+                    catcher->targetX = constrain(tgtBug->x - (tgtBug->x >= catcher->x ? 18.0f : -18.0f) * S, W * 0.38f, W * 0.88f);
+                }
+            }
+
+            if (catcher->state == 4) {
+                catcher->timer = fmaxf(catcher->timer, 3.0f);
+                bugCatch.timer += dt;
+                if (bugCatch.stage == 0) {
+                    bugCatch.stage = 1;
+                    bugCatch.timer = 0.0f;
+                    bugCatch.swingProg = 0.0f;
+                } else if (bugCatch.stage == 1) {
+                    // Stage 1: Quietly creeping / aiming bug net toward the insect!
+                    catcher->facingLeft = (bugCatch.bugX < catcher->x);
+                    if (!bugCatch.isNightTreeMode && tgtBug) {
+                        // Spring butterfly: keep hopping closer if butterfly drifted slightly!
+                        float dx = tgtBug->x - catcher->x;
+                        if (fabsf(dx) > 26.0f * S) {
+                            catcher->x = constrain(catcher->x + (dx > 0 ? 1.0f : -1.0f) * 42.0f * S * dt, W * 0.38f, W * 0.90f);
+                        }
+                    }
+                    float aimDur = bugCatch.isNightTreeMode ? 1.85f : 1.05f;
+                    if (bugCatch.timer >= aimDur) {
+                        bugCatch.stage = 2;
+                        bugCatch.timer = 0.0f;
+                        bugCatch.swingProg = 0.0f;
+                        if (sound) sound->triggerSfx(SFX_ROPE_SWISH, 0.72f);
+                    }
+                } else if (bugCatch.stage == 2) {
+                    // Stage 2: Crisp overhead-to-forward bug-net swing "えいっ!" (0.65s)
+                    bugCatch.swingProg = constrain(bugCatch.timer / 0.65f, 0.0f, 1.0f);
+                    if (!bugCatch.isNightTreeMode) {
+                        catcher->y = catcher->baseY - sinf(bugCatch.swingProg * 3.1415926f) * 7.5f * catcher->scale;
+                    }
+                    if (bugCatch.swingProg >= 0.62f && !bugCatch.caughtSuccess) {
+                        bugCatch.caughtSuccess = true;
+                        if (tgtBug) {
+                            bugCatch.caughtType = tgtBug->type;
+                            bugCatch.caughtColorIdx = tgtBug->colorIdx;
+                            tgtBug->alive = false;
+                        }
+                        if (sound) sound->triggerSfx(SFX_TAG_POP, 0.85f);
+                        for (int h = 0; h < 2 && loveEffects.size() < 20; ++h) {
+                            LoveEffectEnt lv;
+                            lv.x = catcher->x + frand(-6.0f, 6.0f) * S;
+                            lv.y = catcher->y - 26.0f * catcher->scale;
+                            lv.age = 0.0f; lv.maxAge = 2.1f; lv.baseScale = 0.68f; lv.swayPhase = frand(0, 6.283f); lv.alive = true;
+                            loveEffects.push_back(lv);
+                        }
+                    }
+                    if (bugCatch.timer >= 0.65f) {
+                        catcher->y = catcher->baseY;
+                        bugCatch.stage = 3;
+                        bugCatch.timer = 0.0f;
+                    }
+                } else if (bugCatch.stage == 3) {
+                    // Stage 3: Joyful celebration jump! Summer beetle goes proudly into bug cage; Spring butterfly is admired & kindly set free!
+                    if (bugCatch.timer < 1.8f) {
+                        catcher->y = catcher->baseY - fabsf(sinf(bugCatch.timer * 7.8f)) * 7.2f * catcher->scale;
+                    } else {
+                        catcher->y = catcher->baseY;
+                    }
+                    if (!bugCatch.isNightTreeMode && !bugCatch.releasedButterfly && bugCatch.timer >= 2.1f) {
+                        bugCatch.releasedButterfly = true;
+                        // Kindly release the spring butterfly so it flutters happily back up into the sky!
+                        InsectEnt freeBf;
+                        freeBf.type = INSECT_BUTTERFLY;
+                        freeBf.x = catcher->x + (catcher->facingLeft ? -10.0f : 10.0f) * S;
+                        freeBf.y = catcher->y - 22.0f * catcher->scale;
+                        freeBf.baseY = freeBf.y - 28.0f * S;
+                        freeBf.vx = (catcher->facingLeft ? -34.0f : 34.0f) * S;
+                        freeBf.vy = -18.0f * S;
+                        freeBf.dir = catcher->facingLeft ? -1 : 1;
+                        freeBf.colorIdx = bugCatch.caughtColorIdx;
+                        freeBf.scale = 1.05f * S;
+                        freeBf.maxLife = 16.0f;
+                        insects.push_back(freeBf);
+                    }
+                    if (bugCatch.timer >= 3.2f) {
+                        catcher->y = catcher->baseY;
+                        catcher->timer = 0.0f; // Walk proudly home!
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -6417,5 +6962,199 @@ void NatureScene::drawBats(uint16_t* fb) {
         float e2y[3] = { by - 3.0f * s, by - 4.7f * s, by - 2.6f * s };
         fillPolygonBlend(fb, W, H, e1x, e1y, 3, bodyC, 1.0f);
         fillPolygonBlend(fb, W, H, e2x, e2y, 3, bodyC, 1.0f);
+    }
+}
+
+// =========================================================================
+// DRAWING: CUTE BOO/TERESA-STYLE SHY NIGHT GHOST ("かわいい夜のおばけ")
+// =========================================================================
+void NatureScene::drawCuteGhost(uint16_t* fb) {
+    if (!cuteGhost.active || cuteGhost.alpha <= 0.02f) return;
+    const auto& g = cuteGhost;
+    float cx = g.x, cy = g.y;
+    float gs = 1.38f * S;
+    float d  = (float)g.dir;
+    float a  = constrain(g.alpha, 0.0f, 1.0f);
+    float sb = constrain(g.shyBlend, 0.0f, 1.0f);
+
+    // 1. Soft ethereal moonlit halo aura around the cute ghost
+    fillGlowAdd(fb, W, H, cx, cy, 26.0f * gs, 185, 224, 255, 0.30f * a);
+    fillGlowAdd(fb, W, H, cx, cy, 15.0f * gs, 238, 246, 255, 0.28f * a);
+
+    // 2. Tiny trailing spirit wisps / sparkles
+    for (int k = 0; k < 3; ++k) {
+        float wOff = (14.0f + k * 7.5f) * gs;
+        float wx = cx - d * wOff + sinf(g.bobPhase * 1.4f + k * 1.9f) * 2.5f * gs;
+        float wy = cy + 2.0f * gs + cosf(g.bobPhase * 1.6f + k * 2.2f) * 3.8f * gs;
+        float wr = (2.1f - k * 0.45f) * gs;
+        fillCircleBlend(fb, W, H, wx, wy, wr, rgb565(214, 238, 255), a * (0.55f - k * 0.14f));
+    }
+
+    // 3. Plump Boo/Teresa-style round pearly-white ghost body + cute tapered floating wisp tail!
+    uint16_t bodyC  = rgb565(246, 250, 255);
+    uint16_t shadeC = rgb565(202, 218, 240);
+    uint16_t cheekC = rgb565(255, 134, 166);
+    float tailWag = sinf(g.bobPhase * 2.1f) * 2.2f * gs;
+    // Cute curved back wisp tail
+    float tx[3] = { cx - d * 5.5f * gs, cx - d * 15.2f * gs, cx - d * 4.0f * gs };
+    float ty[3] = { cy - 2.0f * gs, cy + 4.5f * gs + tailWag, cy + 8.5f * gs };
+    fillPolygonBlend(fb, W, H, tx, ty, 3, shadeC, a * 0.90f);
+    // Soft shaded lower belly rim + plump bright pearly orb
+    fillCircleBlend(fb, W, H, cx - d * 0.8f * gs, cy + 1.1f * gs, 11.4f * gs, shadeC, a * 0.92f);
+    fillCircleBlend(fb, W, H, cx, cy, 10.9f * gs, bodyC, a * 0.96f);
+    // Soft top-left moonlit sheen
+    fillEllipseRot(fb, W, H, cx - 3.2f * gs, cy - 5.2f * gs, 3.8f * gs, 2.0f * gs, -0.45f, rgb565(255, 255, 255), a * 0.65f);
+
+    // 4. Expressive Boo face (when peeking: bright oval eyes with sparkles + cute playful grin & pink tongue!)
+    float faceX = cx + d * 3.0f * gs;
+    float faceY = cy - 0.8f * gs;
+    if (sb < 0.82f) {
+        float vis = (1.0f - sb) * a;
+        // Twin expressive vertical oval dark eyes + white catchlights
+        fillEllipseRot(fb, W, H, faceX - 2.4f * gs, faceY - 2.0f * gs, 1.35f * gs, 2.25f * gs, 0.0f, rgb565(24, 28, 42), vis);
+        fillEllipseRot(fb, W, H, faceX + 2.4f * gs, faceY - 2.0f * gs, 1.35f * gs, 2.25f * gs, 0.0f, rgb565(24, 28, 42), vis);
+        fillCircleBlend(fb, W, H, faceX - 2.7f * gs, faceY - 2.8f * gs, fmaxf(0.65f, 0.68f * gs), rgb565(255, 255, 255), vis);
+        fillCircleBlend(fb, W, H, faceX + 2.1f * gs, faceY - 2.8f * gs, fmaxf(0.65f, 0.68f * gs), rgb565(255, 255, 255), vis);
+        // Cute playful open smile + tiny rosy sticking-out tongue!
+        float gig = sinf(g.gigglePhase) * 0.45f * gs;
+        fillEllipseRot(fb, W, H, faceX, faceY + 2.5f * gs, 3.4f * gs, 2.1f * gs + fabsf(gig) * 0.35f, 0.0f, rgb565(136, 46, 74), vis * 0.92f);
+        fillEllipseRot(fb, W, H, faceX + d * 0.4f * gs, faceY + 3.8f * gs + gig * 0.3f, 1.85f * gs, 1.35f * gs, 0.0f, rgb565(255, 118, 152), vis);
+    }
+    // Rosy blushing cheeks (blush EXTRA bright & warm when shyly covering eyes!)
+    float blushA = a * (0.48f + sb * 0.42f);
+    fillEllipseRot(fb, W, H, faceX - 5.0f * gs, faceY + 0.8f * gs, 2.2f * gs, 1.25f * gs, 0.0f, cheekC, blushA);
+    fillEllipseRot(fb, W, H, faceX + 4.8f * gs, faceY + 0.8f * gs, 2.2f * gs, 1.25f * gs, 0.0f, cheekC, blushA);
+
+    // 5. Cute stubby little Boo arms — playfully out to sides when peeking, raised right over eyes when shy!
+    float armWag = sinf(g.bobPhase * 1.8f) * 1.1f * gs;
+    // Left stubby hand
+    float lOpenX = cx - 9.2f * gs, lOpenY = cy + 1.4f * gs + armWag;
+    float lShyX  = faceX - 2.3f * gs, lShyY  = faceY - 1.5f * gs;
+    float lx = lOpenX + (lShyX - lOpenX) * sb;
+    float ly = lOpenY + (lShyY - lOpenY) * sb;
+    // Right stubby hand
+    float rOpenX = cx + 9.2f * gs, rOpenY = cy + 1.4f * gs - armWag;
+    float rShyX  = faceX + 2.3f * gs, rShyY  = faceY - 1.5f * gs;
+    float rx = rOpenX + (rShyX - rOpenX) * sb;
+    float ry = rOpenY + (rShyY - rOpenY) * sb;
+
+    fillEllipseRot(fb, W, H, lx, ly, 3.2f * gs, 2.3f * gs, -0.35f + sb * 0.6f, bodyC, a * 0.98f);
+    fillEllipseRot(fb, W, H, rx, ry, 3.2f * gs, 2.3f * gs,  0.35f - sb * 0.6f, bodyC, a * 0.98f);
+    // Subtle soft shading outline under raised shy hands so the "covering eyes" pose reads crystal clear!
+    if (sb > 0.35f) {
+        drawLineBlend(fb, W, H, lx - 1.5f * gs, ly + 1.6f * gs, lx + 1.5f * gs, ly + 1.2f * gs, shadeC, sb * a * 0.85f, fmaxf(1.0f, 1.2f * S));
+        drawLineBlend(fb, W, H, rx - 1.5f * gs, ry + 1.2f * gs, rx + 1.5f * gs, ry + 1.6f * gs, shadeC, sb * a * 0.85f, fmaxf(1.0f, 1.2f * S));
+    }
+}
+
+// =========================================================================
+// DRAWING: FEED PELLETS (Golden Pond Feed & Meadow Bird/Chicken Seeds!)
+// =========================================================================
+void NatureScene::drawFeedPellets(uint16_t* fb) {
+    if (!feedEvent.active) return;
+    uint16_t seedC = lerp565(rgb565(246, 204, 88), rgb565(132, 108, 52), nightBlend * 0.65f);
+    uint16_t rimC  = lerp565(rgb565(198, 146, 44), rgb565(88, 66, 28), nightBlend * 0.65f);
+    uint16_t ringC = lerp565(rgb565(214, 238, 252), rgb565(108, 134, 168), nightBlend * 0.70f);
+    for (int i = 0; i < 14; ++i) {
+        const auto& fp = feedEvent.pellets[i];
+        if (!fp.active) continue;
+        if (fp.landed && fp.inWater) {
+            // Subtle floating water ring around each floating pond feed pellet!
+            float pulse = 2.4f + sinf(pond.ripplePhase * 3.2f + i) * 0.7f;
+            float rxR = pulse * S, ryR = pulse * 0.42f * S;
+            for (int seg = 0; seg < 8; ++seg) {
+                float a0 = (float)seg * 0.785398f, a1 = (float)(seg + 1) * 0.785398f;
+                drawLineBlend(fb, W, H, fp.x + cosf(a0) * rxR, fp.y + 0.4f * S + sinf(a0) * ryR,
+                              fp.x + cosf(a1) * rxR, fp.y + 0.4f * S + sinf(a1) * ryR, ringC, 0.42f, 1.0f);
+            }
+        }
+        fillCircleBlend(fb, W, H, fp.x, fp.y, fmaxf(1.4f, 1.75f * S), rimC, 0.96f);
+        fillCircleBlend(fb, W, H, fp.x - 0.3f * S, fp.y - 0.3f * S, fmaxf(1.0f, 1.25f * S), seedC, 1.0f);
+    }
+}
+
+// =========================================================================
+// DRAWING: SEASONAL BUG-CATCHING PROPS (Bug Net, Bug Cage & Night Flashlight!)
+// =========================================================================
+void NatureScene::drawBugCatchProps(uint16_t* fb) {
+    if (!bugCatch.active) return;
+    const ResidentEnt* catcher = nullptr;
+    for (const auto& r : house.residents) {
+        if (r.alive && r.isVisible && r.action == RES_ACT_BUG_CATCH) { catcher = &r; break; }
+    }
+    if (!catcher) return;
+
+    float sc = catcher->scale;
+    float dir = (catcher->faceDir >= 0.0f) ? 1.0f : -1.0f;
+    float shX = catcher->x + dir * 1.2f * sc;
+    float shY = catcher->y - 15.2f * sc;
+
+    // 1. Summer Night Flashlight Beam (懐中電灯) illuminating the tree trunk & beetle/stag!
+    if (bugCatch.isNightTreeMode && catcher->state >= 3 && catcher->state <= 4) {
+        float flX = shX + dir * 4.2f * sc;
+        float flY = shY + 2.8f * sc;
+        float aimX = bugCatch.bugX;
+        float aimY = bugCatch.bugY;
+        // Soft layered warm golden flashlight cone!
+        for (int k = 1; k <= 5; ++k) {
+            float u = (float)k / 5.0f;
+            float bx = flX + (aimX - flX) * u;
+            float by = flY + (aimY - flY) * u;
+            float rad = (3.5f + u * 16.0f) * S;
+            fillGlowAdd(fb, W, H, bx, by, rad, 255, 236, 152, 0.20f * (1.15f - u * 0.45f));
+        }
+        // Small silver flashlight cylinder in hand
+        drawLineBlend(fb, W, H, flX - dir * 1.8f * sc, flY + 0.5f * sc, flX + dir * 2.2f * sc, flY - 0.8f * sc, rgb565(198, 206, 218), 0.98f, fmaxf(1.8f, 2.2f * sc));
+    }
+
+    // 2. Small Green-Lid Bug Cage (虫かご) carried cleanly at side (with caught beetle visible inside!)
+    float cageX = catcher->x - dir * 4.8f * sc;
+    float cageY = catcher->y - 9.2f * sc;
+    uint16_t lidC   = lerp565(rgb565(54, 178, 92), rgb565(24, 82, 46), nightBlend * 0.65f);
+    uint16_t glassC = lerp565(rgb565(212, 240, 248), rgb565(96, 126, 148), nightBlend * 0.65f);
+    fillRectBlend(fb, W, H, (int)(cageX - 3.2f * sc), (int)(cageY - 2.4f * sc), max(4, (int)(6.4f * sc)), max(4, (int)(5.2f * sc)), glassC, 195);
+    fillRectBlend(fb, W, H, (int)(cageX - 3.5f * sc), (int)(cageY - 4.0f * sc), max(5, (int)(7.0f * sc)), max(2, (int)(2.0f * sc)), lidC, 245);
+    drawLineBlend(fb, W, H, cageX - 3.2f * sc, cageY + 2.6f * sc, cageX + 3.2f * sc, cageY + 2.6f * sc, lidC, 0.95f, fmaxf(1.1f, 1.3f * sc));
+    if (bugCatch.caughtSuccess && bugCatch.isNightTreeMode) {
+        // Tiny proud beetle/stag silhouette safely inside the bug cage!
+        fillEllipseRot(fb, W, H, cageX, cageY + 0.6f * sc, 1.8f * sc, 1.2f * sc, 0.0f, rgb565(56, 30, 18), 0.96f);
+    }
+
+    // 3. Wooden-Handle Green-Mesh Bug Net (虫取り網) anchored directly to Child's hand!
+    float poleAng = -1.05f; // Resting diagonally upright while walking
+    if (catcher->state == 4) {
+        if (bugCatch.stage == 1) {
+            // Aiming / creeping carefully: raised slightly back ready to swing!
+            poleAng = -1.45f + sinf(bugCatch.timer * 3.5f) * 0.08f;
+        } else if (bugCatch.stage == 2) {
+            // Smooth brisk overhead-to-forward swing arc!
+            float ease = bugCatch.swingProg * bugCatch.swingProg * (3.0f - 2.0f * bugCatch.swingProg);
+            poleAng = -1.55f + ease * 1.65f;
+        } else if (bugCatch.stage == 3) {
+            // Victory raise!
+            poleAng = -1.25f + sinf(bugCatch.timer * 8.0f) * 0.14f;
+        }
+    }
+    float handX = shX + dir * 4.2f * sc;
+    float handY = shY + 1.8f * sc;
+    float poleLen = 22.0f * sc;
+    float tipX = handX + dir * cosf(poleAng) * poleLen;
+    float tipY = handY + sinf(poleAng) * poleLen;
+    uint16_t woodC = lerp565(rgb565(184, 134, 72), rgb565(82, 62, 36), nightBlend * 0.65f);
+    uint16_t netC  = lerp565(rgb565(146, 232, 168), rgb565(68, 124, 92), nightBlend * 0.62f);
+    uint16_t hoopC = lerp565(rgb565(66, 178, 96), rgb565(32, 92, 54), nightBlend * 0.65f);
+    // Wooden handle extending slightly behind hand
+    drawLineBlend(fb, W, H, handX - dir * cosf(poleAng) * 4.0f * sc, handY - sinf(poleAng) * 4.0f * sc,
+                  tipX, tipY, woodC, 0.98f, fmaxf(1.5f, 1.85f * sc));
+    // Translucent billowing green mesh bag + circular rim hoop!
+    float bagDx = -dir * 3.8f * sc;
+    float bagDy = 4.6f * sc;
+    float nx[3] = { tipX - 3.6f * sc, tipX + 3.6f * sc, tipX + bagDx };
+    float ny[3] = { tipY - 1.2f * sc, tipY + 1.2f * sc, tipY + bagDy };
+    fillPolygonBlend(fb, W, H, nx, ny, 3, netC, 0.56f);
+    for (int seg = 0; seg < 10; ++seg) {
+        float a0 = (float)seg * 0.6283185f, a1 = (float)(seg + 1) * 0.6283185f;
+        drawLineBlend(fb, W, H, tipX + cosf(a0) * 4.2f * sc, tipY + sinf(a0) * 2.4f * sc,
+                      tipX + cosf(a1) * 4.2f * sc, tipY + sinf(a1) * 2.4f * sc, hoopC, 0.96f, fmaxf(1.2f, 1.4f * sc));
     }
 }

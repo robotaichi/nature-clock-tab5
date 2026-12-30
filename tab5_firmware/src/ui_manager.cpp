@@ -427,11 +427,12 @@ static const DebugEventDef DBG_SKY[12] = {
     {"突風",       0x2DD4BFU}, {"虹",         0xF59E0BU}, {"雷",         0xFACC15U}, {"雲 (通常)",  0x94A3B8U}, {"雲 (ハート)",0xF472B6U}, {"ホタル",     0xA3E635U},
     {"流れ星",     0x818CF8U}, {"流星群",     0x6366F1U}, {"皆既日食",   0xFB7185U}, {"皆既月食",   0xEF4444U}, {"オーロラ",   0x34D399U}, {"12星座",     0xC084FCU}
 };
-static const DebugEventDef DBG_FAMILY[24] = {
+static const DebugEventDef DBG_FAMILY[30] = {
     {"池: パパ釣り",   0x0284C7U}, {"池: 親子釣り",   0x38BDF8U}, {"池: 石切り",     0x0EA5E9U}, {"池: カモいたずら",0x60A5FAU},{"池: 生き物観賞", 0x22D3EEU}, {"飼い猫の出入り", 0xFB923CU},
     {"犬: お散歩",     0xF59E0BU}, {"犬: フリスビー", 0xF97316U}, {"犬: 芸あそび",   0xFBBF24U}, {"車: 来客談笑",   0x4ADE80U}, {"車: 家族で遠出", 0x2DD4BFU}, {"TVリモコン",     0x38BDF8U},
     {"なわとび",       0xF472B6U}, {"おにごっこ",     0xEC4899U}, {"夫婦散歩",       0xFB7185U}, {"家族3人散歩",    0xF43F5EU}, {"ハグ＆キス",     0xE11D48U}, {"雪だるま作り",   0xBAE6FDU},
-    {"水たまり遊び",   0x7DD3FCU}, {"2F布団・洗濯",   0xFACC15U}, {"朝のラジオ体操", 0xEAB308U}, {"カーテン開閉",   0x818CF8U}, {"2Fベランダ",     0xA78BFAU}, {"室内シルエット", 0xC084FCU}
+    {"水たまり遊び",   0x7DD3FCU}, {"2F布団・洗濯",   0xFACC15U}, {"朝のラジオ体操", 0xEAB308U}, {"カーテン開閉",   0x818CF8U}, {"2Fベランダ",     0xA78BFAU}, {"室内シルエット", 0xC084FCU},
+    {"池のエサやり",   0x38BDF8U}, {"ハト・鶏エサやり",0xFBBF24U},{"夏の虫取り",     0x22C55EU}, {"春の虫取り",     0xF472B6U}, {"夜のおばけ",     0xE0F2FEU}, {"犬の自由行動",   0xF59E0BU}
 };
 static const DebugEventDef DBG_RARE[24] = {
     {"装飾: 夏の風鈴", 0x38BDF8U}, {"装飾: ハロウィン",0xFB923CU},{"装飾: クリスマス",0xEF4444U}, {"装飾: 門松",     0x22C55EU}, {"装飾: 片付け",   0x94A3B8U}, {"秋: お月見",     0xFDE047U},
@@ -1010,12 +1011,12 @@ void UiManager::drawDebugModal(M5Canvas& canvas, const SystemTelemetry& tel) {
             drawDbgTile(cx + c * (skw + 10), s4Y + 34 + r * (skh + 10), skw, skh, DBG_SKY[i].label, DBG_SKY[i].accentRgb, false, &fonts::lgfxJapanGothicP_16);
         }
     } else if (debugPage == 1) {
-        // === TAB 2: 家族・家・車・ペット (24個別ボタン!) ===
-        drawSectionTitle("家族・池・ペット・車・家のイベント (個別実行)", cx, bodyY, 0x38BDF8U);
-        int fw = (cw - 5 * 10) / 6, fh = 98;
-        for (int i = 0; i < 24; ++i) {
+        // === TAB 2: 家族・家・車・ペット (30個別ボタン!) ===
+        drawSectionTitle("家族・池・ペット・エサやり・虫取り・車 (個別実行)", cx, bodyY, 0x38BDF8U);
+        int fw = (cw - 5 * 10) / 6, fh = 84;
+        for (int i = 0; i < 30; ++i) {
             int r = i / 6, c = i % 6;
-            drawDbgTile(cx + c * (fw + 10), bodyY + 38 + r * (fh + 14), fw, fh, DBG_FAMILY[i].label, DBG_FAMILY[i].accentRgb, false, &fonts::lgfxJapanGothicP_16);
+            drawDbgTile(cx + c * (fw + 10), bodyY + 38 + r * (fh + 12), fw, fh, DBG_FAMILY[i].label, DBG_FAMILY[i].accentRgb, false, &fonts::lgfxJapanGothicP_16);
         }
     } else if (debugPage == 2) {
         // === TAB 3: 四季イベント・装飾・レア・乗物 (24個別ボタン!) ===
@@ -1851,10 +1852,10 @@ bool UiManager::handleDebugTouch(int tx, int ty) {
         }
     } else if (debugPage == 1) {
         // Tab 2: Family / Pond / Pet / Car / House (24 individual buttons!)
-        int fw = (cw - 5 * 10) / 6, fh = 98;
-        for (int i = 0; i < 24; ++i) {
+        int fw = (cw - 5 * 10) / 6, fh = 84;
+        for (int i = 0; i < 30; ++i) {
             int r = i / 6, c = i % 6;
-            if (hitRect(tx, ty, cx + c * (fw + 10) - 4, bodyY + 38 + r * (fh + 14) - 5, fw + 8, fh + 10)) {
+            if (hitRect(tx, ty, cx + c * (fw + 10) - 4, bodyY + 38 + r * (fh + 12) - 4, fw + 8, fh + 8)) {
                 switch (i) {
                     case 0:  scene->triggerPondFishing(0); showToast("パパの池釣り!"); break;
                     case 1:  scene->triggerPondFishing(1); showToast("親子で池釣り!"); break;
@@ -1885,6 +1886,29 @@ bool UiManager::handleDebugTouch(int tx, int ty) {
                     case 21: scene->toggleCurtainsDebug(); showToast("カーテンを開閉 (閉じ=人影 / 開き=室内)!"); break;
                     case 22: scene->spawnBalconyVisit(); showToast("2Fベランダに出る!"); break;
                     case 23: scene->triggerWindowSilhouette(); showToast("室内の明かり＆家族シルエット!"); break;
+                    case 24: scene->triggerFeedEvent(0); showToast("池のカモ＆コイにエサやり!"); break;
+                    case 25: scene->triggerFeedEvent(1); showToast("ハト＆にわとりにエサやり!"); break;
+                    case 26:
+                        settings->seasonOverride = SEASON_SUMMER;
+                        timeWifi->setDebugTime(20.0f, 0.0f);
+                        scene->setWeather(WEATHER_CLEAR);
+                        scene->triggerBugCatching(1);
+                        showToast("夏の夜: カブトムシ・クワガタの虫取り!");
+                        break;
+                    case 27:
+                        settings->seasonOverride = SEASON_SPRING;
+                        timeWifi->setDebugTime(11.0f, 0.0f);
+                        scene->setWeather(WEATHER_CLEAR);
+                        scene->triggerBugCatching(0);
+                        showToast("春の昼: ちょうちょの虫取り!");
+                        break;
+                    case 28:
+                        timeWifi->setDebugTime(21.0f, 0.0f);
+                        scene->setWeather(WEATHER_CLEAR);
+                        scene->spawnCuteGhost();
+                        showToast("夜レア: テレサ風のかわいいおばけ!");
+                        break;
+                    case 29: scene->triggerDogDayActivity(); showToast("犬が自由に行動開始!"); break;
                 }
                 if (!debugKeepOpen) modalMode = UI_NONE;
                 return true;
