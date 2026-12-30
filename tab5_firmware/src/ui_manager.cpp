@@ -440,12 +440,13 @@ static const DebugEventDef DBG_RARE[24] = {
     {"サンタ (0時)",   0xEF4444U}, {"クリスマス朝",   0x22C55EU}, {"花火大会",       0xF43F5EU}, {"UFO (仲良し)",   0xA3E635U}, {"UFO (誘拐未遂)", 0x84CC16U}, {"飛行船",         0x38BDF8U},
     {"ヘリ着陸(挨拶)", 0xF97316U}, {"ヘリ着陸(飛行)", 0xF59E0BU}, {"ヘリ通過",       0x60A5FAU}, {"飛行機 (昼)",    0x0EA5E9U}, {"飛行機 (夜)",    0x6366F1U}, {"飛行機 (円)",    0x2DD4BFU}
 };
-static const DebugEventDef DBG_ANIMALS[30] = {
+static const DebugEventDef DBG_ANIMALS[32] = {
     {"ねこ (野良)",  0xFB923CU}, {"たぬき",       0xA16207U}, {"きつね",       0xEA580CU}, {"いぬ (野良)",  0xF59E0BU}, {"ひつじ",       0xE2E8F0U}, {"やぎ",         0xCBD5E1U},
     {"うま",         0xB45309U}, {"にわとり親子", 0xFBBF24U}, {"うさぎ",       0xF472B6U}, {"クマ",         0x92400EU}, {"リス",         0xD97706U}, {"動物親子",     0x10B981U},
     {"仲良しペア",   0xEC4899U}, {"ハト",         0x94A3B8U}, {"スズメ (群)",  0xD97706U}, {"カラス (群)",  0x64748BU}, {"ウグイス",     0x84CC16U}, {"白鳥 (レア)",  0xE0F2FEU},
     {"フクロウ",     0x818CF8U}, {"コウモリ",     0xA855F7U}, {"カエル＆蝸牛", 0x22C55EU}, {"池の亀",       0x14B8A6U}, {"ちょうちょ",   0xFDE047U}, {"てんとう虫",   0xEF4444U},
-    {"カブトムシ",   0x92400EU}, {"クワガタ",     0x64748BU}, {"セミ",         0xD97706U}, {"バッタ",       0x84CC16U}, {"コオロギ",     0xA16207U}, {"鈴虫",         0x38BDF8U}
+    {"カブトムシ",   0x92400EU}, {"クワガタ",     0x64748BU}, {"セミ",         0xD97706U}, {"バッタ",       0x84CC16U}, {"コオロギ",     0xA16207U}, {"鈴虫",         0x38BDF8U},
+    {"トンボ (夏)",  0x38BDF8U}, {"赤とんぼ (秋)", 0xEF4444U}
 };
 static const DebugEventDef DBG_SOUNDS[30] = {
     {"ウグイス",     0x84CC16U}, {"カラス",       0x64748BU}, {"スズメ",       0xD97706U}, {"ハト",         0x94A3B8U}, {"フクロウ",     0x818CF8U}, {"白鳥",         0xE0F2FEU},
@@ -1027,12 +1028,12 @@ void UiManager::drawDebugModal(M5Canvas& canvas, const SystemTelemetry& tel) {
             drawDbgTile(cx + c * (rw + 10), bodyY + 38 + r * (rh + 14), rw, rh, DBG_RARE[i].label, DBG_RARE[i].accentRgb, false, &fonts::lgfxJapanGothicP_16);
         }
     } else if (debugPage == 3) {
-        // === TAB 4: 動物・鳥・虫 (30個別ボタン!) ===
+        // === TAB 4: 動物・鳥・虫 (32個別ボタン!) ===
         drawSectionTitle("動物・鳥・夜行性・池の生き物・季節の虫 (個別出現)", cx, bodyY, 0xFB923CU);
-        int aw = (cw - 5 * 10) / 6, ah = 84;
-        for (int i = 0; i < 30; ++i) {
+        int aw = (cw - 5 * 10) / 6, ah = 70;
+        for (int i = 0; i < 32; ++i) {
             int r = i / 6, c = i % 6;
-            drawDbgTile(cx + c * (aw + 10), bodyY + 38 + r * (ah + 12), aw, ah, DBG_ANIMALS[i].label, DBG_ANIMALS[i].accentRgb, false, &fonts::lgfxJapanGothicP_16);
+            drawDbgTile(cx + c * (aw + 10), bodyY + 34 + r * (ah + 10), aw, ah, DBG_ANIMALS[i].label, DBG_ANIMALS[i].accentRgb, false, &fonts::lgfxJapanGothicP_16);
         }
     } else {
         // === TAB 5: サウンド (30個別ボタン) + システム診断 ===
@@ -1999,11 +2000,11 @@ bool UiManager::handleDebugTouch(int tx, int ty) {
             }
         }
     } else if (debugPage == 3) {
-        // Tab 4: Animals / Birds / Nocturnal / Pond / Insects (30 individual buttons!)
-        int aw = (cw - 5 * 10) / 6, ah = 84;
-        for (int i = 0; i < 30; ++i) {
+        // Tab 4: Animals / Birds / Nocturnal / Pond / Insects (32 individual buttons!)
+        int aw = (cw - 5 * 10) / 6, ah = 70;
+        for (int i = 0; i < 32; ++i) {
             int r = i / 6, c = i % 6;
-            if (hitRect(tx, ty, cx + c * (aw + 10) - 4, bodyY + 38 + r * (ah + 12) - 4, aw + 8, ah + 8)) {
+            if (hitRect(tx, ty, cx + c * (aw + 10) - 4, bodyY + 34 + r * (ah + 10) - 4, aw + 8, ah + 8)) {
                 String msg = String("出現: ") + DBG_ANIMALS[i].label;
                 switch (i) {
                     case 0:  scene->spawnGroundAnimal(ANIMAL_CAT); break;
@@ -2041,6 +2042,8 @@ bool UiManager::handleDebugTouch(int tx, int ty) {
                     case 27: scene->spawnInsect((InsectType)5); break;
                     case 28: scene->spawnInsect((InsectType)6); break;
                     case 29: scene->spawnInsect((InsectType)7); break;
+                    case 30: scene->spawnInsect(INSECT_DRAGONFLY); break;
+                    case 31: scene->spawnInsect(INSECT_RED_DRAGONFLY); break;
                 }
                 showToast(msg);
                 if (!debugKeepOpen) modalMode = UI_NONE;

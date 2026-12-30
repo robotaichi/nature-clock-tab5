@@ -29,7 +29,9 @@ enum InsectType : uint8_t {
     INSECT_CICADA,
     INSECT_GRASSHOPPER,
     INSECT_CRICKET,
-    INSECT_SUZUMUSHI
+    INSECT_SUZUMUSHI,
+    INSECT_DRAGONFLY,      // 夏トンボ (シオカラトンボ / オニヤンマ / ギンヤンマ)
+    INSECT_RED_DRAGONFLY   // 赤とんぼ (秋のアキアカネ!)
 };
 
 enum ResidentAction : uint8_t {

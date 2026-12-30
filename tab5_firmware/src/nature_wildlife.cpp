@@ -367,7 +367,7 @@ void NatureScene::spawnInsect(int typeOverride) {
     bool isN = (currentHourFloat < 6.0f || currentHourFloat >= 18.0f);
     InsectType it;
 
-    if (typeOverride >= 0 && typeOverride <= (int)INSECT_SUZUMUSHI) {
+    if (typeOverride >= 0 && typeOverride <= (int)INSECT_RED_DRAGONFLY) {
         it = (InsectType)typeOverride;
     } else {
         // Strict authentic seasonal & time-of-day matching!
@@ -383,15 +383,26 @@ void NatureScene::spawnInsect(int typeOverride) {
                 else                it = INSECT_CRICKET;
             } else {
                 float r = frand();
-                if (r < 0.28f)      it = INSECT_BUTTERFLY;
-                else if (r < 0.44f) it = INSECT_LADYBUG;
-                else if (r < 0.68f) it = INSECT_CICADA;
-                else if (r < 0.84f) it = INSECT_GRASSHOPPER;
+                if (r < 0.28f)      it = INSECT_DRAGONFLY; // シオカラトンボ / オニヤンマ / ギンヤンマ!
+                else if (r < 0.48f) it = INSECT_BUTTERFLY;
+                else if (r < 0.60f) it = INSECT_LADYBUG;
+                else if (r < 0.78f) it = INSECT_CICADA;
+                else if (r < 0.90f) it = INSECT_GRASSHOPPER;
                 else                it = (frand() < 0.5f) ? INSECT_BEETLE : INSECT_STAG;
             }
         } else { // SEASON_AUTUMN
-            if (isN) it = (frand() < 0.55f) ? INSECT_SUZUMUSHI : INSECT_CRICKET;
-            else     it = (frand() < 0.72f) ? INSECT_GRASSHOPPER : INSECT_BUTTERFLY;
+            if (isN) {
+                // Early autumn dusk (18:00..18:30) still has a lingering sunset Red Dragonfly; deep night has Suzumushi & Crickets!
+                if (currentHourFloat <= 18.4f && frand() < 0.45f) it = INSECT_RED_DRAGONFLY;
+                else it = (frand() < 0.55f) ? INSECT_SUZUMUSHI : INSECT_CRICKET;
+            } else {
+                // Iconic Autumn Red Dragonflies (赤とんぼ), especially abundant in golden autumn afternoon & sunset!
+                float r = frand();
+                bool sunsetBoost = (currentHourFloat >= 15.0f && currentHourFloat <= 18.2f);
+                if (r < (sunsetBoost ? 0.65f : 0.48f)) it = INSECT_RED_DRAGONFLY;
+                else if (r < 0.84f)                    it = INSECT_GRASSHOPPER;
+                else                                   it = INSECT_BUTTERFLY;
+            }
         }
     }
 
@@ -412,6 +423,21 @@ void NatureScene::spawnInsect(int typeOverride) {
             ins.vx = ins.dir * frand(18.0f, 30.0f) * S;
             ins.vy = 0.0f;
             ins.state = 0;
+            break;
+        case INSECT_DRAGONFLY:
+        case INSECT_RED_DRAGONFLY:
+            // Sleek seasonal dragonfly gliding smoothly over the pond, meadow & susuki with signature midair hovering!
+            ins.x = (ins.dir == 1) ? -24.0f * S : (float)W + 24.0f * S;
+            ins.y = frand(H * 0.42f, H * 0.72f);
+            ins.baseY = ins.y;
+            ins.vx = ins.dir * frand(28.0f, 44.0f) * S;
+            ins.vy = 0.0f;
+            ins.hopTimer = frand(2.2f, 4.8f); // Time until first signature midair hover!
+            ins.maxLife = frand(20.0f, 32.0f);
+            ins.colorIdx = (uint8_t)(esp_random() % 3); // Summer: 0=シオカラトンボ, 1=オニヤンマ, 2=ギンヤンマ
+            if (it == INSECT_DRAGONFLY && ins.colorIdx == 1) ins.scale = frand(1.15f, 1.32f) * S; // Giant Oniyanma!
+            else ins.scale = frand(0.98f, 1.18f) * S;
+            ins.state = 0; // 0:gliding cruise, 1:midair hovering!
             break;
         case INSECT_LADYBUG:
             ins.x = frand(W * 0.12f, W * 0.86f);
@@ -630,6 +656,36 @@ void NatureScene::updateWildlifeAndSpecials(float dt, bool isNight) {
                 ins.y = ins.baseY + sinf(ins.phase * 0.45f) * 24.0f * S + cosf(ins.phase * 0.22f) * 12.0f * S;
                 if (ins.x < -50.0f * S || ins.x > W + 50.0f * S) ins.alive = false;
                 break;
+            case INSECT_DRAGONFLY:
+            case INSECT_RED_DRAGONFLY: {
+                // Authentic dragonfly flight: smooth darting glides interspersed with dead-steady midair hovering ("ホバリング")!
+                ins.hopTimer -= dt;
+                if (ins.state == 0) {
+                    // Sleek gliding flight with gentle altitude shift
+                    ins.x += ins.vx * dt;
+                    ins.y += (ins.baseY + sinf(ins.phase * 0.28f) * 9.0f * S - ins.y) * fminf(1.0f, dt * 2.2f);
+                    if (ins.hopTimer <= 0.0f && ins.x > W * 0.10f && ins.x < W * 0.90f) {
+                        ins.state = 1; // Pause dead-steady in midair hovering!
+                        ins.hopTimer = frand(1.3f, 2.7f);
+                    }
+                } else {
+                    // Signature steady midair hover with micro-bobbing, then dart off at a fresh height!
+                    ins.y += sinf(ins.phase * 0.9f) * 1.4f * S * dt;
+                    if (ins.hopTimer <= 0.0f) {
+                        ins.state = 0;
+                        ins.hopTimer = frand(2.2f, 4.6f);
+                        // Occasionally reverse smoothly to patrol over the pond & meadow!
+                        if ((ins.x > W * 0.84f && ins.dir == 1) || (ins.x < W * 0.16f && ins.dir == -1) ||
+                            (ins.life < ins.maxLife * 0.65f && frand() < 0.32f)) {
+                            ins.dir = -ins.dir;
+                        }
+                        ins.vx = ins.dir * frand(28.0f, 44.0f) * S;
+                        ins.baseY = constrain(ins.baseY + frand(-28.0f, 28.0f) * S, H * 0.38f, H * 0.74f);
+                    }
+                }
+                if (ins.x < -55.0f * S || ins.x > W + 55.0f * S) ins.alive = false;
+                break;
+            }
             case INSECT_LADYBUG: {
                 // Gentle natural ladybug crawl with soft pause-and-go rhythm (NEVER zooming like a racecar!)
                 float crawlPulse = 0.35f + 0.65f * fmaxf(0.0f, sinf(ins.phase * 0.32f));
@@ -1512,6 +1568,75 @@ void NatureScene::drawInsects(uint16_t* fb) {
                     float ring = fmodf(ins.phase * 0.5f, 1.0f);
                     fillGlowAdd(fb, W, H, ins.x, ins.y - 3.0f * s, (4.0f + ring * 10.0f) * s, 160, 235, 255, (1.0f - ring) * 0.28f * fade);
                 }
+                break;
+            }
+            case INSECT_DRAGONFLY:
+            case INSECT_RED_DRAGONFLY: {
+                // Authentic Japanese Dragonfly (夏: シオカラトンボ / オニヤンマ / ギンヤンマ, 秋: 赤とんぼ/アキアカネ)!
+                float d = (float)ins.dir;
+                float ds = s * 1.12f;
+                bool isRed = (ins.type == INSECT_RED_DRAGONFLY);
+                bool isOni = (!isRed && ins.colorIdx == 1);
+                bool isGin = (!isRed && ins.colorIdx == 2);
+
+                uint16_t tailCol, thoraxCol, eyeCol, stripeCol;
+                if (isRed) {
+                    // 赤とんぼ (Akiakane): vivid vermilion-crimson slender tail + warm amber-red thorax!
+                    tailCol   = lerp565(rgb565(232, 46, 36),  rgb565(104, 28, 28), nightBlend * 0.65f);
+                    thoraxCol = lerp565(rgb565(204, 62, 34),  rgb565(88, 32, 24),  nightBlend * 0.65f);
+                    eyeCol    = lerp565(rgb565(142, 28, 22),  rgb565(56, 16, 16),  nightBlend * 0.65f);
+                    stripeCol = lerp565(rgb565(92, 24, 20),   rgb565(38, 14, 14),  nightBlend * 0.65f);
+                } else if (isOni) {
+                    // オニヤンマ: iconic bold black & bright yellow banded body + vivid emerald eyes!
+                    tailCol   = lerp565(rgb565(32, 30, 28),   rgb565(18, 18, 22),  nightBlend * 0.65f);
+                    thoraxCol = lerp565(rgb565(36, 34, 30),   rgb565(20, 20, 24),  nightBlend * 0.65f);
+                    eyeCol    = lerp565(rgb565(64, 212, 86),  rgb565(28, 92, 42),  nightBlend * 0.65f);
+                    stripeCol = lerp565(rgb565(248, 212, 44), rgb565(112, 96, 26), nightBlend * 0.65f);
+                } else if (isGin) {
+                    // ギンヤンマ: vibrant emerald thorax + electric blue waist + sleek dark abdomen!
+                    tailCol   = lerp565(rgb565(56, 74, 86),   rgb565(26, 36, 48),  nightBlend * 0.65f);
+                    thoraxCol = lerp565(rgb565(74, 186, 68),  rgb565(32, 82, 36),  nightBlend * 0.65f);
+                    eyeCol    = lerp565(rgb565(88, 216, 112), rgb565(38, 96, 56),  nightBlend * 0.65f);
+                    stripeCol = lerp565(rgb565(74, 178, 248), rgb565(34, 82, 124), nightBlend * 0.65f);
+                } else {
+                    // シオカラトンボ: classic Japanese powdery sky-blue tail + dark tail tip!
+                    tailCol   = lerp565(rgb565(136, 198, 232), rgb565(62, 92, 118), nightBlend * 0.65f);
+                    thoraxCol = lerp565(rgb565(94, 148, 176),  rgb565(42, 68, 86),  nightBlend * 0.65f);
+                    eyeCol    = lerp565(rgb565(58, 152, 134),  rgb565(26, 68, 66),  nightBlend * 0.65f);
+                    stripeCol = lerp565(rgb565(38, 44, 52),    rgb565(20, 24, 30),  nightBlend * 0.65f);
+                }
+                uint16_t wingCol = lerp565(isRed ? rgb565(252, 232, 214) : rgb565(228, 244, 255), rgb565(118, 134, 154), nightBlend * 0.62f);
+
+                // High-frequency shimmering 4-wing translucent dragonfly blur (forewings + hindwings!)
+                float shimmer = sinf(ins.phase * 5.2f);
+                float wSpread1 = (3.4f + shimmer * 1.4f) * ds;
+                float wSpread2 = (3.2f - shimmer * 1.4f) * ds;
+                float tx = ins.x + d * 1.8f * ds, ty = ins.y;
+                // Back pair of wings
+                fillEllipseRot(fb, W, H, tx - d * 1.6f * ds, ty - wSpread1, 5.4f * ds, 1.45f * ds, -d * (0.42f + shimmer * 0.16f), wingCol, 0.56f * fade);
+                fillEllipseRot(fb, W, H, tx - d * 3.0f * ds, ty - wSpread2 * 0.82f, 4.8f * ds, 1.35f * ds, -d * (0.62f - shimmer * 0.16f), wingCol, 0.48f * fade);
+                // Slender elongated segmented abdomen (tail!)
+                float tailEndX = ins.x - d * 10.6f * ds;
+                float tailEndY = ins.y + (ins.state == 1 ? 1.4f : 0.4f) * ds;
+                drawLineBlend(fb, W, H, tx, ty, tailEndX, tailEndY, tailCol, fade, fmaxf(1.4f, 1.85f * ds));
+                if (isOni) {
+                    // Iconic yellow bands along Oniyanma's black abdomen!
+                    for (int seg = 1; seg <= 3; ++seg) {
+                        float u = seg * 0.25f;
+                        fillCircleBlend(fb, W, H, tx + (tailEndX - tx) * u, ty + (tailEndY - ty) * u, fmaxf(0.8f, 1.0f * ds), stripeCol, fade);
+                    }
+                } else if (isGin) {
+                    // Electric-blue waist band on Ginyanma!
+                    fillCircleBlend(fb, W, H, tx - d * 2.2f * ds, ty + 0.2f * ds, fmaxf(1.0f, 1.25f * ds), stripeCol, fade);
+                } else {
+                    // Dark subtle tail tip (Shiokara & Red Dragonfly!)
+                    drawLineBlend(fb, W, H, tx + (tailEndX - tx) * 0.78f, ty + (tailEndY - ty) * 0.78f, tailEndX, tailEndY, stripeCol, fade, fmaxf(1.3f, 1.65f * ds));
+                }
+                // Plump thorax + rounded compound-eye head!
+                fillEllipseRot(fb, W, H, tx, ty, 2.5f * ds, 1.85f * ds, 0.0f, thoraxCol, fade);
+                fillCircleBlend(fb, W, H, tx + d * 2.5f * ds, ty - 0.35f * ds, fmaxf(1.35f, 1.65f * ds), eyeCol, fade);
+                // Front shimmering translucent wing pair (slightly brighter highlight!)
+                fillEllipseRot(fb, W, H, tx - d * 0.6f * ds, ty - wSpread2 * 0.92f, 5.6f * ds, 1.45f * ds, -d * (0.28f - shimmer * 0.16f), wingCol, 0.62f * fade);
                 break;
             }
         }
