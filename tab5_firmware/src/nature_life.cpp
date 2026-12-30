@@ -220,8 +220,8 @@ void NatureScene::getCastShadowParams(float& outAlpha, float& outDxPerH, float& 
     bool sunUp = false, moonUp = false;
     getCelestialPosition(currentHourFloat, 0.7f, 0.0f, sunX, sunY, sunUp);
     getCelestialPosition(currentHourFloat, 0.7f, 12.0f, moonX, moonY, moonUp);
-    float R = fmaxf(1.0f, (float)min(W, H) * 0.70f);
-    (void)objX;
+    float Ry = fmaxf(1.0f, (float)min(W, H) * 0.70f);
+    float refObjX = (objX >= 0.0f) ? objX : (W * 0.5f);
 
     // Exact terrain-ridge occlusion check: as the Sun/Moon sinks behind the mountain/hill skyline,
     // visible disc fraction drops smoothly 1.0 -> 0.0 so cast shadows naturally soften & vanish when the sun sets!
@@ -232,25 +232,26 @@ void NatureScene::getCastShadowParams(float& outAlpha, float& outDxPerH, float& 
         return constrain((ridgeY - topY) / fmaxf(1.0f, 2.0f * discR), 0.0f, 1.0f);
     };
 
-    // True parallel-ray solar/lunar shadow physics (Sun & Moon are effectively infinitely distant!):
-    // - Rising on LEFT  (celAz < 0) -> ALL shadows (tree, house, people, animals) stretch LONG to the RIGHT (+dx)!
-    // - Overhead at Noon/Midnight (celAz == 0) -> compact shadow straight underfoot (dx == 0)!
-    // - Setting on RIGHT (celAz > 0) -> ALL shadows stretch progressively LONGER to the LEFT (-dx) as elevation drops,
-    //   then smoothly fade to 0 as the disc sinks behind the mountain ridge!
+    // True visual screen-space ray projection from the visible Sun / Moon (celX, celY) through EACH object (refObjX):
+    // - Whenever visible Sun/Moon is LEFT of the object  (celX < refObjX) -> shadow STRICTLY casts RIGHT (+dx)!
+    // - Whenever visible Sun/Moon is RIGHT of the object (celX > refObjX) -> shadow STRICTLY casts LEFT  (-dx)!
+    // - Compact near noon/midnight, stretching dramatically longer at low sunrise/sunset elevation,
+    //   and smoothly fading to 0 as the Sun/Moon sinks behind the mountain ridge!
     if (sunUp) {
         float eclipseDark = 0.0f;
         if (eclipse.active && !eclipse.isLunar) {
             float dTot = fabsf(eclipse.progress - 0.50f);
             eclipseDark = constrain(1.0f - dTot / 0.16f, 0.0f, 1.0f);
         }
-        float sunAz = constrain((sunX - W * 0.5f) / R, -1.0f, 1.0f);
-        float elev  = constrain((H * 0.80f - sunY) / R, 0.0f, 1.0f);
+        float elev = constrain((H * 0.80f - sunY) / Ry, 0.0f, 1.0f);
         float ridgeVis = getSkylineVis(sunX, sunY, 40.0f * S);
         float elevFade = constrain(elev / 0.14f, 0.0f, 1.0f);
         float visFactor = ridgeVis * elevFade;
         if (visFactor > 0.02f) {
-            float cotElev = -sunAz / fmaxf(0.24f, elev);
-            outDxPerH = constrain(cotElev * 0.78f, -1.92f, 1.92f);
+            float relX = refObjX - sunX;
+            float relY = fmaxf(H * 0.14f, H * 0.74f - sunY);
+            float elevScale = 0.40f + 1.25f * (1.0f - elev) * (1.0f - elev * 0.35f);
+            outDxPerH = constrain((relX / relY) * elevScale, -1.85f, 1.85f);
             outDyPerH = 0.08f + 0.17f * (1.0f - elev);
             outAlpha  = 0.37f * celVis * visFactor * (0.28f + 0.72f * sqrtf(elev)) * (1.0f - eclipseDark * 0.92f);
             return;
@@ -259,14 +260,15 @@ void NatureScene::getCastShadowParams(float& outAlpha, float& outDxPerH, float& 
 
     float moonIllum = (eclipse.active && eclipse.isLunar) ? 0.12f : (0.5f * (1.0f - cosf(moonPhase * 6.2831853f)));
     if (moonUp && moonIllum > 0.18f) {
-        float moonAz = constrain((moonX - W * 0.5f) / R, -1.0f, 1.0f);
-        float elev   = constrain((H * 0.80f - moonY) / R, 0.0f, 1.0f);
+        float elev = constrain((H * 0.80f - moonY) / Ry, 0.0f, 1.0f);
         float ridgeVis = getSkylineVis(moonX, moonY, 34.0f * S);
         float elevFade = constrain(elev / 0.14f, 0.0f, 1.0f);
         float visFactor = ridgeVis * elevFade;
         if (visFactor > 0.02f) {
-            float cotElev = -moonAz / fmaxf(0.26f, elev);
-            outDxPerH = constrain(cotElev * 0.76f, -1.80f, 1.80f);
+            float relX = refObjX - moonX;
+            float relY = fmaxf(H * 0.14f, H * 0.74f - moonY);
+            float elevScale = 0.40f + 1.20f * (1.0f - elev) * (1.0f - elev * 0.35f);
+            outDxPerH = constrain((relX / relY) * elevScale, -1.75f, 1.75f);
             outDyPerH = 0.08f + 0.15f * (1.0f - elev);
             outAlpha  = 0.23f * celVis * moonIllum * visFactor * (0.30f + 0.70f * sqrtf(elev));
             return;

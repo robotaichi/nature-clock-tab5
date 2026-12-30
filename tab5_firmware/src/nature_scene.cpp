@@ -420,9 +420,11 @@ void NatureScene::getCelestialPosition(float hF, float rRatio, float timeOffset,
         return;
     }
     float a = 3.14159265f * (1.0f - (aH - 6.0f) / 12.0f);
-    float R = (float)min(W, H) * rRatio;
-    ox = W * 0.5f + R * cosf(a);
-    oy = H * 0.8f - R * sinf(a);
+    // Widescreen-aware elliptical sky arc so Sun/Moon traverse the full landscape from far-left sunrise to far-right sunset (past the right-side tree!)
+    float Rx = (float)W * (rRatio * 0.695f);
+    float Ry = (float)min(W, H) * rRatio;
+    ox = W * 0.5f + Rx * cosf(a);
+    oy = H * 0.8f - Ry * sinf(a);
     vis = true;
 }
 
