@@ -729,12 +729,19 @@ struct PetDogState {
     float homeX = 0, homeY = 0;
     float x = 0, y = 0, vx = 0, targetX = 0, targetY = 0;
     float faceDir = -1.0f, walkBlend = 0.0f, animTime = 0.0f, tailPhase = 0.0f;
-    // 0:resting inside doghouse, 1:sitting/guarding by doghouse, 2:yard patrol,
+    // 0:resting inside doghouse, 1:sitting/guarding/sniffing/drinking/sunbathing, 2:yard patrol/stroll,
     // 3:barking/chasing wild intruder, 4:playing friendly with pet cat/friendly animal,
-    // 5:on leash walk with family, 6:frisbee play!
+    // 5:on leash walk with family, 6:frisbee play, 7:owner trick training!
     uint8_t state = 1;
-    uint8_t posture = 1; // 0:standing/walking, 1:sitting upright ("おすわり"), 2:lying down, 3:curled sleeping in doghouse
+    uint8_t posture = 1; // 0:standing/walking, 1:sitting ("おすわり"), 2:lying/sunbathing, 3:curled sleeping in doghouse, 4:sniffing, 5:drinking pond water, 6:play-bow!
     float stateTimer = 8.0f;
+    uint8_t dayAct = 0; // 0:guard, 1:meadow stroll, 2:sniff grass/tree, 3:drink at pond, 4:butterfly/zoomies play, 5:sunbathe, 6:short nap
+    float actPhase = 0.0f;
+    float playTimer = 0.0f;
+    float friendCooldown = 0.0f;
+    float rippleTimer = 0.0f;
+    uint8_t strollLegsLeft = 0;
+    bool playingWithPetCat = false;
     float zzzPhase = 0.0f;
     float barkTimer = 0.0f;
     float barkIconTimer = 0.0f;

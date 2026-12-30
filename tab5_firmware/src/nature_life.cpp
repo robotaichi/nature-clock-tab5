@@ -1794,14 +1794,29 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
         }
     }
 
-    // 5. FAMILY PET DOG (ZERO TELEPORTATION: smooth constant-speed walking in ALL states!)
+    // 5. FAMILY PET DOG (ZERO TELEPORTATION: rich daytime repertoire — autonomous meadow walks, sniffing, pond drinking, butterfly/zoomies play, sunbathing, & realistic animal hostility/friendship!)
     {
         auto& d = petDog;
-        d.tailPhase += dt * (d.state == 4 || d.state == 5 || d.state == 6 ? 15.0f : 6.5f);
+        d.actPhase += dt;
+        float tailRate = (d.state == 4 || d.state == 5 || d.state == 6 || d.dayAct == 4 || d.posture == 6) ? 15.5f
+                       : ((d.state == 2 || d.posture == 4) ? 9.5f : 5.8f);
+        d.tailPhase += dt * tailRate;
         if (d.barkTimer > 0.0f) d.barkTimer -= dt;
         if (d.barkIconTimer > 0.0f) d.barkIconTimer -= dt;
         if (d.heartTimer > 0.0f) d.heartTimer -= dt;
+        if (d.friendCooldown > 0.0f) d.friendCooldown = fmaxf(0.0f, d.friendCooldown - dt);
+        if (d.rippleTimer > 0.0f) d.rippleTimer = fmaxf(0.0f, d.rippleTimer - dt);
         float prevX = d.x, prevY = d.y;
+
+        auto pickDryYardSpot = [&](float minFrac, float maxFrac, float& ox, float& oy) {
+            ox = d.homeX - 24.0f * S;
+            oy = d.homeY + 8.0f * S;
+            for (int tries = 0; tries < 8; ++tries) {
+                float tx = frand(W * minFrac, W * maxFrac);
+                float ty = frand(H * 0.695f, H * 0.848f);
+                if (!isPointInPondWater(tx, ty)) { ox = tx; oy = ty; return; }
+            }
+        };
 
         auto moveDogSmooth = [&](float gx, float gy, float maxSpd, bool goingHome = false) -> bool {
             // Physically avoid parked cars, snowman, house walls & deep pond water while trotting!
@@ -1820,7 +1835,7 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
             return (dist <= step + 1.5f * S);
         };
 
-        bool dogSleepTime = (currentHourFloat >= 20.0f || currentHourFloat < 6.0f) || rainy || snowy || isSevereWeather();
+        bool dogSleepTime = (currentHourFloat >= 20.5f || currentHourFloat < 6.0f) || rainy || snowy || isSevereWeather();
         if (d.state == 5) {
             // Walking happily on leash beside family member — strictly constant clamped trot speed (NEVER teleports!)
             ResidentEnt* walker = nullptr;
@@ -2011,105 +2026,319 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                 d.dogJumpY = 0.0f;
             }
         } else {
-            // Watchful Guard Dog AI: scan nearby wild animals & react based on hostility/friendship!
+            // Active Daytime Shiba Inu AI:
+            // 1. Scan yard & surroundings for wild animals + family petCat, applying realistic hostility vs. friendship!
             int intruderIdx = -1, friendIdx = -1;
-            float bestDist = 175.0f * S;
+            float bestIntrDist = 215.0f * S;
+            float bestFrDist   = 210.0f * S;
             for (size_t i = 0; i < animals.size(); ++i) {
                 const auto& a = animals[i];
                 if (!a.alive || a.actionState == 4) continue;
-                float dist = fabsf(a.x - d.homeX);
-                if (dist < bestDist) {
-                    bool hostile = (a.type == ANIMAL_BEAR || a.type == ANIMAL_FOX ||
-                                    a.type == ANIMAL_TANUKI || a.type == ANIMAL_CAT);
-                    bool friendly = (a.type == ANIMAL_DOG || a.type == ANIMAL_RABBIT || a.type == ANIMAL_SHEEP);
-                    if (hostile) { bestDist = dist; intruderIdx = (int)i; }
-                    else if (friendly && intruderIdx < 0) { friendIdx = (int)i; }
+                if (isPointInPondWater(a.x, a.y)) continue;
+                float distDog  = hypotf(a.x - d.x, (a.y - d.y) * 1.4f);
+                float distHome = hypotf(a.x - d.homeX, (a.y - d.homeY) * 1.4f);
+                float dist = fminf(distDog, distHome);
+                bool hostile = (a.type == ANIMAL_BEAR || a.type == ANIMAL_FOX ||
+                                a.type == ANIMAL_TANUKI || a.type == ANIMAL_CAT ||
+                                a.type == ANIMAL_SQUIRREL);
+                bool friendly = (a.type == ANIMAL_DOG || a.type == ANIMAL_RABBIT ||
+                                 a.type == ANIMAL_SHEEP || a.type == ANIMAL_GOAT ||
+                                 a.type == ANIMAL_HORSE || a.type == ANIMAL_CHICKEN ||
+                                 a.type == ANIMAL_CHICK);
+                if (hostile && dist < bestIntrDist) {
+                    bestIntrDist = dist;
+                    intruderIdx = (int)i;
+                } else if (friendly && d.friendCooldown <= 0.0f && dist < bestFrDist) {
+                    bestFrDist = dist;
+                    friendIdx = (int)i;
                 }
             }
+            // Check if family's OWN pet cat is roaming outside (best friend — opposite of stray wild cats!)
+            bool canPlayPetCat = (intruderIdx < 0 && friendIdx < 0 && d.friendCooldown <= 0.0f &&
+                                  !petCat.indoors && (petCat.state == 2 || petCat.state == 3) &&
+                                  !isPointInPondWater(petCat.x, petCat.y) &&
+                                  hypotf(petCat.x - d.x, petCat.y - d.y) < 210.0f * S);
+
             if (intruderIdx >= 0) {
+                // HOSTILE / TERRITORIAL REACTION: Bear (brave cautious bark-lunge), Fox/Tanuki/Stray Cat/Squirrel (energetic chase & bark!)
                 auto& intr = animals[intruderIdx];
+                d.playingWithPetCat = false;
                 d.state = 3;
                 d.posture = 0;
-                if (fabsf(intr.x - d.x) > 28.0f * S) {
-                    moveDogSmooth(intr.x, intr.y, 76.0f * S);
+                bool isBear = (intr.type == ANIMAL_BEAR);
+                bool isSquirrel = (intr.type == ANIMAL_SQUIRREL);
+                float standOff = isBear ? (52.0f * S) : (26.0f * S);
+                float chaseSpd = isSquirrel ? (84.0f * S) : (isBear ? (64.0f * S) : (78.0f * S));
+                float dxI = intr.x - d.x;
+                if (fabsf(dxI) > standOff) {
+                    float goalX = intr.x + ((dxI > 0.0f) ? -standOff * 0.85f : standOff * 0.85f);
+                    moveDogSmooth(goalX, intr.y, chaseSpd);
+                    d.dogJumpY = 0.0f;
                 } else {
-                    d.faceDir = (intr.x >= d.x) ? 1.0f : -1.0f;
+                    d.faceDir = (dxI >= 0.0f) ? 1.0f : -1.0f;
+                    d.dogJumpY = fabsf(sinf(d.actPhase * 11.0f)) * (isBear ? 4.8f : 3.2f) * S;
                 }
                 if (d.barkTimer <= 0.0f) {
-                    d.barkTimer = isNight ? 5.0f : 1.6f;
-                    d.barkIconTimer = 0.9f;
-                    if (sound && (!isNight || frand() < 0.20f)) sound->triggerSfx(SFX_DOG_BARK, isNight ? 0.45f : 0.85f);
+                    d.barkTimer = isNight ? 5.0f : (isBear ? 1.25f : 1.55f);
+                    d.barkIconTimer = 0.95f;
+                    if (sound && (!isNight || frand() < 0.20f)) sound->triggerSfx(SFX_DOG_BARK, isNight ? 0.45f : (isSquirrel ? 0.72f : 0.86f));
+                    if (isBear) intr.tussleTimer = 0.9f;
                     intr.actionState = 4;
-                    intr.fleeTimer = frand(2.8f, 4.5f);
-                    intr.startleIconTimer = 1.3f;
+                    intr.fleeTimer = frand(3.2f, 5.0f);
+                    intr.startleIconTimer = 1.35f;
                     intr.direction = (intr.x < d.x) ? -1 : 1;
                 }
-            } else if (friendIdx >= 0 && d.state != 3) {
-                auto& fr = animals[friendIdx];
-                d.state = 4;
-                d.posture = 0;
-                if (!moveDogSmooth(fr.x + 22.0f * S, fr.y, 38.0f * S)) {
-                    // trotting smoothly over
-                } else {
-                    d.faceDir = (fr.x >= d.x) ? 1.0f : -1.0f;
-                    if (d.heartTimer <= 0.0f) d.heartTimer = 1.5f;
+            } else if ((friendIdx >= 0 || canPlayPetCat) && d.state != 3) {
+                // FRIENDLY / PLAYFUL INTERACTION: Play-bow ("あそぼうよ!"), playful hops, affectionate nuzzle & hearts!
+                if (d.state != 4) {
+                    d.state = 4;
+                    d.playTimer = frand(4.8f, 7.6f);
+                    d.playingWithPetCat = (friendIdx < 0 && canPlayPetCat);
+                }
+                d.playTimer -= dt;
+                if (d.playingWithPetCat) {
+                    if (petCat.indoors || (petCat.state != 2 && petCat.state != 3) || d.playTimer <= 0.0f) {
+                        d.playingWithPetCat = false;
+                        d.friendCooldown = frand(24.0f, 40.0f);
+                        d.state = 1; d.posture = 1; d.dogJumpY = 0.0f;
+                        d.stateTimer = 2.0f;
+                    } else {
+                        float side = (d.x >= petCat.x) ? 1.0f : -1.0f;
+                        float gx = petCat.x + side * 16.0f * S;
+                        if (!moveDogSmooth(gx, petCat.y, 44.0f * S)) {
+                            d.posture = 0;
+                            d.dogJumpY = 0.0f;
+                        } else {
+                            d.faceDir = -side;
+                            petCat.faceDir = side;
+                            petCat.state = 3;
+                            petCat.restTimer = fmaxf(petCat.restTimer, 2.2f);
+                            // Alternate adorable play-bow & gentle joyful hops!
+                            bool bowNow = (fmodf(d.actPhase, 2.8f) < 1.6f);
+                            d.posture = bowNow ? 6 : 0;
+                            d.dogJumpY = bowNow ? 0.0f : (fabsf(sinf(d.actPhase * 7.5f)) * 4.2f * S);
+                            if (d.heartTimer <= 0.0f) {
+                                d.heartTimer = 2.0f;
+                                petCat.heartTimer = 2.0f;
+                            }
+                        }
+                    }
+                } else if (friendIdx >= 0) {
+                    auto& fr = animals[friendIdx];
+                    float greetDist = (fr.type == ANIMAL_HORSE) ? (30.0f * S)
+                                    : ((fr.type == ANIMAL_RABBIT || fr.type == ANIMAL_CHICKEN || fr.type == ANIMAL_CHICK) ? (22.0f * S) : (21.0f * S));
+                    float side = (d.x >= fr.x) ? 1.0f : -1.0f;
+                    float gx = fr.x + side * greetDist;
+                    if (d.playTimer <= 0.0f) {
+                        d.friendCooldown = frand(22.0f, 38.0f);
+                        d.state = 1; d.posture = 0; d.dogJumpY = 0.0f;
+                        d.stateTimer = 1.5f;
+                    } else if (!moveDogSmooth(gx, fr.y, 46.0f * S)) {
+                        d.posture = 0;
+                        d.dogJumpY = 0.0f;
+                    } else {
+                        d.faceDir = -side;
+                        // Friendly animal notices our Shiba Inu, turns warmly to greet back & gets hearts!
+                        fr.direction = (d.x >= fr.x) ? 1 : -1;
+                        if (fr.actionState == 0) {
+                            fr.actionState = 1;
+                            fr.actionTimer = fmaxf(fr.actionTimer, 2.4f);
+                        }
+                        if (fr.type == ANIMAL_DOG) {
+                            // Best buddy neighbor dog: energetic play-bows & joyful bounces together!
+                            bool bowNow = (fmodf(d.actPhase, 2.4f) < 1.2f);
+                            d.posture = bowNow ? 6 : 0;
+                            d.dogJumpY = bowNow ? 0.0f : (fabsf(sinf(d.actPhase * 8.5f)) * 5.2f * S);
+                            if (d.heartTimer <= 0.0f) {
+                                d.heartTimer = 2.0f;
+                                fr.heartTimer = 2.0f;
+                                if (sound && !isNight && frand() < 0.35f) sound->triggerSfx(SFX_DOG_BARK, 0.45f);
+                            }
+                        } else if (fr.type == ANIMAL_RABBIT || fr.type == ANIMAL_CHICKEN || fr.type == ANIMAL_CHICK) {
+                            // Gentle curious sniffing & soft play-bow so we don't scare tiny meadow friends!
+                            d.posture = (fmodf(d.actPhase, 3.0f) < 1.8f) ? 4 : 6;
+                            d.dogJumpY = 0.0f;
+                            if (d.heartTimer <= 0.0f) {
+                                d.heartTimer = 1.9f;
+                                fr.heartTimer = 1.9f;
+                            }
+                        } else {
+                            // Sheep, Goat, Horse: friendly polite sniff & warm wagging greeting!
+                            d.posture = (fmodf(d.actPhase, 3.2f) < 1.6f) ? 4 : 1;
+                            d.dogJumpY = 0.0f;
+                            if (d.heartTimer <= 0.0f) {
+                                d.heartTimer = 2.0f;
+                                fr.heartTimer = 2.0f;
+                            }
+                        }
+                    }
                 }
             } else {
+                // AUTONOMOUS DAYTIME REPERTOIRE (actively exploring, sniffing, pond drinking, butterfly/zoomies play, sunbathing, short naps!)
+                d.playingWithPetCat = false;
                 if (d.state == 0) {
+                    // Brief daytime doghouse nap -> wake up refreshed and head out to enjoy the yard!
                     d.zzzPhase += dt * 1.8f;
                     d.stateTimer -= dt;
                     if (d.stateTimer <= 0.0f) {
-                        // Wake up refreshed & step out of doghouse to sit/guard outside!
-                        d.state = 1;
-                        d.posture = 1;
-                        d.targetX = d.homeX - 24.0f * S;
-                        d.targetY = d.homeY + 6.0f * S;
-                        d.stateTimer = frand(10.0f, 18.0f);
+                        d.state = 2;
+                        d.posture = 0;
+                        d.dayAct = 1;
+                        d.strollLegsLeft = 2;
+                        pickDryYardSpot(0.42f, 0.88f, d.targetX, d.targetY);
+                        d.stateTimer = frand(6.0f, 10.0f);
                     }
                 } else if (d.state == 3 || d.state == 4) {
                     d.state = 1;
                     d.posture = 1;
-                    d.targetX = d.homeX - frand(20.0f, 30.0f) * S;
-                    d.targetY = d.homeY + frand(4.0f, 9.0f) * S;
-                    d.stateTimer = frand(10.0f, 16.0f);
+                    d.dogJumpY = 0.0f;
+                    d.dayAct = 0;
+                    d.targetX = d.x;
+                    d.targetY = d.y;
+                    d.stateTimer = frand(2.2f, 4.2f);
                 } else if (!(d.state == 2 && d.posture == 3)) {
-                    // Never interrupt dog while walking into the doghouse to rest!
+                    // Active autonomous behavior timer
                     d.stateTimer -= dt;
+
+                    // Special continuous behavior during Butterfly Chase / Sunny Zoomies (dayAct == 4)
+                    if (d.dayAct == 4 && d.state == 2) {
+                        // Look for any fluttering butterfly over dry meadow to chase playfully!
+                        const InsectEnt* bf = nullptr;
+                        for (const auto& ins : insects) {
+                            if (ins.alive && ins.type == INSECT_BUTTERFLY && ins.x > W * 0.37f && ins.x < W * 0.93f) {
+                                bf = &ins;
+                                break;
+                            }
+                        }
+                        if (bf) {
+                            d.targetX = bf->x;
+                            d.targetY = constrain(bf->y + 18.0f * S, H * 0.70f, H * 0.84f);
+                            d.dogJumpY = fabsf(sinf(d.actPhase * 9.0f)) * 7.5f * S;
+                        } else {
+                            d.dogJumpY = fabsf(sinf(d.actPhase * 8.5f)) * 4.5f * S;
+                        }
+                    } else if (d.dayAct == 3 && d.state == 1 && d.posture == 5) {
+                        // Drinking water at the pond edge -> emit gentle lapping water ripples!
+                        d.faceDir += (-1.0f - d.faceDir) * fminf(1.0f, dt * 8.0f);
+                        d.dogJumpY = 0.0f;
+                        if (d.rippleTimer <= 0.0f) {
+                            d.rippleTimer = frand(0.65f, 1.05f);
+                            spawnPondRipple(d.x - 13.0f * S, d.y - 1.5f * S, 9.0f * S, 1.4f);
+                        }
+                    } else {
+                        d.dogJumpY = 0.0f;
+                    }
+
                     if (d.stateTimer <= 0.0f) {
-                        float rAct = frand();
-                        if (rAct < 0.54f) {
-                            // Resting / napping: ALWAYS walk cleanly INTO the doghouse to curl up inside!
-                            d.state = 2;
-                            d.posture = 3; // Entering doghouse!
-                            d.targetX = d.homeX;
-                            d.targetY = d.homeY;
-                            d.stateTimer = frand(22.0f, 40.0f);
-                        } else if (rAct < 0.80f) {
-                            // Casual yard patrol
+                        d.dogJumpY = 0.0f;
+                        if (d.dayAct == 1 && d.strollLegsLeft > 0) {
+                            // Continue multi-waypoint autonomous meadow walk!
+                            d.strollLegsLeft--;
                             d.state = 2;
                             d.posture = 0;
-                            d.targetX = d.homeX + frand(-56.0f, 18.0f) * S;
-                            d.targetY = d.homeY + frand(3.0f, 18.0f) * S;
-                            d.stateTimer = frand(6.0f, 11.0f);
+                            pickDryYardSpot(0.37f, 0.91f, d.targetX, d.targetY);
+                            d.stateTimer = frand(6.5f, 11.5f);
                         } else {
-                            // Sit alertly ("おすわり") guarding in front of doghouse
-                            d.state = 1;
-                            d.posture = 1;
-                            d.targetX = d.homeX - frand(20.0f, 30.0f) * S;
-                            d.targetY = d.homeY + frand(4.0f, 9.0f) * S;
-                            d.stateTimer = frand(10.0f, 18.0f);
+                            // Pick next varied daytime activity (88% active/outdoors, ONLY ~12% short daytime nap!)
+                            float rAct = frand();
+                            if (rAct < 0.28f) {
+                                // 1. Autonomous Meadow Stroll (2-3 scenic waypoints across the whole yard!)
+                                d.dayAct = 1;
+                                d.strollLegsLeft = (uint8_t)(1 + (esp_random() % 2));
+                                d.state = 2;
+                                d.posture = 0;
+                                pickDryYardSpot(0.37f, 0.91f, d.targetX, d.targetY);
+                                d.stateTimer = frand(7.0f, 12.0f);
+                            } else if (rAct < 0.46f) {
+                                // 2. Curious Tree-Base / Grass Sniffing!
+                                d.dayAct = 2;
+                                d.state = 2;
+                                d.posture = 0;
+                                if (frand() < 0.48f && treeTrunkX > 10.0f) {
+                                    d.targetX = constrain(treeTrunkX + frand(-26.0f, 26.0f) * S, W * 0.37f, W * 0.91f);
+                                    d.targetY = constrain(treeTrunkBotY + frand(4.0f, 14.0f) * S, H * 0.695f, H * 0.84f);
+                                } else {
+                                    pickDryYardSpot(0.39f, 0.90f, d.targetX, d.targetY);
+                                }
+                                d.stateTimer = frand(7.5f, 12.0f);
+                            } else if (rAct < 0.58f) {
+                                // 3. Walk over to the Pond Bank & Drink Water!
+                                d.dayAct = 3;
+                                d.state = 2;
+                                d.posture = 0;
+                                d.targetX = pond.cx + pond.rx + 8.5f * S;
+                                d.targetY = constrain(pond.cy + frand(-3.0f, 9.0f) * S, H * 0.72f, H * 0.83f);
+                                d.stateTimer = frand(9.5f, 14.0f);
+                            } else if (rAct < 0.72f) {
+                                // 4. Playful Butterfly Chase / Joyful Shiba Zoomies!
+                                d.dayAct = 4;
+                                d.state = 2;
+                                d.posture = 0;
+                                pickDryYardSpot(0.40f, 0.88f, d.targetX, d.targetY);
+                                d.stateTimer = frand(5.0f, 8.5f);
+                            } else if (rAct < 0.88f) {
+                                // 5. Alert Sitting Guard ("おすわり") OR Warm Sunny Lawn Sunbathing!
+                                d.dayAct = 5;
+                                d.state = 2;
+                                d.posture = 0;
+                                bool niceSun = (weather == WEATHER_CLEAR && getEffectiveTempC() >= 10.0f && currentHourFloat >= 9.0f && currentHourFloat <= 16.0f);
+                                if (niceSun && frand() < 0.55f) {
+                                    pickDryYardSpot(0.48f, 0.86f, d.targetX, d.targetY);
+                                } else {
+                                    d.targetX = d.homeX - frand(18.0f, 34.0f) * S;
+                                    d.targetY = d.homeY + frand(4.0f, 11.0f) * S;
+                                }
+                                d.stateTimer = frand(9.0f, 15.0f);
+                            } else {
+                                // 6. Brief Cozy Afternoon Catnap in Doghouse (~12% chance, short 10-16s!)
+                                d.dayAct = 6;
+                                d.state = 2;
+                                d.posture = 3; // Heading cleanly inside doghouse!
+                                d.targetX = d.homeX;
+                                d.targetY = d.homeY;
+                                d.stateTimer = frand(10.0f, 16.0f);
+                            }
                         }
                     }
                 }
                 if (d.state != 0) {
-                    if (moveDogSmooth(d.targetX, d.targetY, 32.0f * S)) {
-                        if (d.state == 2 && d.posture == 3) {
+                    float spd = (d.dayAct == 4) ? (62.0f * S)
+                              : ((d.dayAct == 1 || d.dayAct == 2 || d.dayAct == 3) ? (38.0f * S) : (32.0f * S));
+                    bool goingIntoHouse = (d.state == 2 && d.posture == 3);
+                    if (moveDogSmooth(d.targetX, d.targetY, spd, goingIntoHouse)) {
+                        if (goingIntoHouse) {
                             // Arrived cleanly inside the doghouse doorway -> curl up & sleep inside!
                             d.x = d.homeX;
                             d.y = d.homeY;
                             d.state = 0;
                             d.dogJumpY = 0.0f;
-                        } else if (d.state == 1) {
+                        } else if (d.dayAct == 2 && d.state == 2) {
+                            // Reached tree/grass patch -> lower nose & sniff curiously!
+                            d.state = 1;
+                            d.posture = 4;
+                            d.stateTimer = frand(4.2f, 6.8f);
+                        } else if (d.dayAct == 3 && d.state == 2) {
+                            // Reached pond shore -> face water & lap refreshingly!
+                            d.state = 1;
+                            d.posture = 5;
+                            d.faceDir = -1.0f;
+                            d.rippleTimer = 0.25f;
+                            d.stateTimer = frand(4.5f, 6.5f);
+                        } else if (d.dayAct == 4 && d.state == 2) {
+                            // Zoomies waypoint reached -> immediately pick another playful spot while timer remains!
+                            pickDryYardSpot(0.40f, 0.88f, d.targetX, d.targetY);
+                        } else if (d.dayAct == 5 && d.state == 2) {
+                            // Reached guard / sunbathe spot -> sit alertly or stretch out in sunshine!
+                            d.state = 1;
+                            bool niceSun = (weather == WEATHER_CLEAR && getEffectiveTempC() >= 10.0f && currentHourFloat >= 9.0f && currentHourFloat <= 16.0f);
+                            d.posture = (niceSun && fabsf(d.x - d.homeX) > 36.0f * S) ? 2 : 1;
+                            d.stateTimer = frand(6.5f, 11.5f);
+                        } else if (d.dayAct == 1 && d.state == 2) {
+                            // Reached scenic stroll waypoint -> pause briefly looking around before next leg!
+                            d.state = 1;
+                            d.posture = (frand() < 0.45f) ? 4 : 0;
+                            d.stateTimer = frand(2.0f, 3.8f);
+                        } else if (d.state == 1 && d.posture == 1) {
                             d.faceDir += (-1.0f - d.faceDir) * fminf(1.0f, dt * 6.0f);
                         }
                     }
@@ -4502,8 +4731,11 @@ void NatureScene::drawPetDogOnly(uint16_t* fb) {
     uint16_t colrC  = lerp565(rgb565(232, 42, 48), rgb565(112, 24, 28), nightBlend * 0.65f);
 
     float by = d.y - d.dogJumpY;
-    bool isSitting = ((d.state == 1 || d.state == 7) && d.posture == 1 && d.walkBlend < 0.2f && !isSpinning);
-    bool isLying   = (d.state == 1 && d.posture == 2 && d.walkBlend < 0.2f && !isSpinning);
+    bool isSitting  = ((d.state == 1 || d.state == 4 || d.state == 7) && d.posture == 1 && d.walkBlend < 0.2f && !isSpinning);
+    bool isLying    = (d.state == 1 && d.posture == 2 && d.walkBlend < 0.2f && !isSpinning);
+    bool isSniffing = ((d.state == 1 || d.state == 4) && d.posture == 4 && d.walkBlend < 0.2f && !isSpinning);
+    bool isDrinking = (d.state == 1 && d.posture == 5 && d.walkBlend < 0.2f && !isSpinning);
+    bool isPlayBow  = (d.state == 4 && d.posture == 6 && d.walkBlend < 0.2f && !isSpinning);
     float wag = sinf(d.tailPhase) * 2.4f * ds;
 
     // Sun/Moon directional ground cast shadow (vanishes completely when overcast/rainy!)
@@ -4551,7 +4783,7 @@ void NatureScene::drawPetDogOnly(uint16_t* fb) {
         headY = by - 14.2f * ds;
         drawDogHead(headX, headY, false);
     } else if (isLying) {
-        // Relaxed lying-down / sphinx nap posture
+        // Relaxed lying-down / sphinx sunbathing posture
         drawLineBlend(fb, W, H, d.x - dir * 7.5f * ds, by - 3.6f * ds, d.x - dir * 10.8f * ds + wag * 0.5f, by - 7.2f * ds, furC, 1.0f, fmaxf(1.7f, 2.3f * ds));
         fillEllipseRot(fb, W, H, d.x, by - 4.0f * ds, (4.8f + 4.2f * absD) * ds, 4.0f * ds, 0.0f, furC, 1.0f);
         fillEllipseRot(fb, W, H, d.x + dir * 1.2f * ds, by - 2.6f * ds, (3.0f + 2.2f * absD) * ds, 1.8f * ds, 0.0f, creamC, 0.90f);
@@ -4559,6 +4791,38 @@ void NatureScene::drawPetDogOnly(uint16_t* fb) {
         drawLineBlend(fb, W, H, d.x + dir * 4.6f * ds, by - 6.8f * ds, d.x + dir * 7.4f * ds, by - 3.8f * ds, colrC, 1.0f, fmaxf(1.7f, 2.2f * ds));
         headX = d.x + dir * 8.2f * ds;
         headY = by - 7.6f * ds;
+        drawDogHead(headX, headY, false);
+    } else if (isSniffing || isDrinking) {
+        // Curious ground/tree sniffing OR pond-edge water drinking posture (head & nose dipped low with rhythmic bob!)
+        float bob = sinf(d.actPhase * (isDrinking ? 9.5f : 7.5f)) * 1.15f * ds;
+        float legOff = (2.1f + 2.7f * absD) * ds;
+        drawLineBlend(fb, W, H, d.x - dir * 6.8f * ds, by - 9.0f * ds, d.x - dir * 10.2f * ds + wag, by - 14.8f * ds, furC, 1.0f, fmaxf(1.7f, 2.4f * ds));
+        drawLineBlend(fb, W, H, d.x - legOff, by - 5.8f * ds, d.x - legOff, by, shadeC, 1.0f, fmaxf(1.6f, 2.2f * ds));
+        drawLineBlend(fb, W, H, d.x + legOff, by - 5.4f * ds, d.x + legOff + dir * 1.2f * ds, by, furC, 1.0f, fmaxf(1.6f, 2.2f * ds));
+        fillEllipseRot(fb, W, H, d.x, by - 8.2f * ds, (4.8f + 3.8f * absD) * ds, 4.4f * ds, dir * 0.22f, furC, 1.0f);
+        fillEllipseRot(fb, W, H, d.x + dir * 1.5f * ds, by - 6.6f * ds, (2.6f + 2.2f * absD) * ds, 2.2f * ds, dir * 0.20f, creamC, 0.90f);
+        // Sloped neck reaching down toward grass / pond water + red collar
+        headX = d.x + dir * (isDrinking ? 10.2f : 9.4f) * ds;
+        headY = by - (isDrinking ? 4.4f : 5.6f) * ds + bob;
+        drawLineBlend(fb, W, H, d.x + dir * 5.2f * ds, by - 8.2f * ds, headX - dir * 2.0f * ds, headY - 0.8f * ds, furC, 1.0f, fmaxf(2.6f, 3.8f * ds));
+        drawLineBlend(fb, W, H, d.x + dir * 5.8f * ds, by - 8.8f * ds, d.x + dir * 7.6f * ds, by - 5.6f * ds, colrC, 1.0f, fmaxf(1.7f, 2.2f * ds));
+        drawDogHead(headX, headY, false);
+    } else if (isPlayBow) {
+        // Joyful classic canine Play-Bow ("あそぼうよ!"): front elbows flat on grass, rump & curly wagging tail high up!
+        float bowBob = sinf(d.actPhase * 8.5f) * 0.7f * ds;
+        // High energetic wagging tail
+        drawLineBlend(fb, W, H, d.x - dir * 6.0f * ds, by - 11.2f * ds, d.x - dir * 9.8f * ds + wag * 1.35f, by - 17.5f * ds, furC, 1.0f, fmaxf(1.8f, 2.5f * ds));
+        // Tall hind legs & raised rump
+        drawLineBlend(fb, W, H, d.x - dir * 5.0f * ds, by - 8.6f * ds, d.x - dir * 5.6f * ds, by, shadeC, 1.0f, fmaxf(1.6f, 2.2f * ds));
+        drawLineBlend(fb, W, H, d.x - dir * 3.2f * ds, by - 8.4f * ds, d.x - dir * 3.6f * ds, by, furC,   1.0f, fmaxf(1.6f, 2.2f * ds));
+        // Front paws stretched flat forward on grass
+        drawLineBlend(fb, W, H, d.x + dir * 2.4f * ds, by - 4.2f * ds, d.x + dir * 9.6f * ds, by - 0.6f * ds, furC, 1.0f, fmaxf(1.6f, 2.2f * ds));
+        // Playfully angled torso (rump high, chest dipped low!)
+        fillEllipseRot(fb, W, H, d.x - dir * 0.4f * ds, by - 7.6f * ds + bowBob * 0.4f, 8.2f * ds, 4.3f * ds, dir * 0.42f, furC, 1.0f);
+        fillEllipseRot(fb, W, H, d.x + dir * 2.2f * ds, by - 5.4f * ds + bowBob * 0.4f, 4.2f * ds, 2.2f * ds, dir * 0.35f, creamC, 0.92f);
+        drawLineBlend(fb, W, H, d.x + dir * 3.6f * ds, by - 8.2f * ds, d.x + dir * 6.4f * ds, by - 5.2f * ds, colrC, 1.0f, fmaxf(1.7f, 2.2f * ds));
+        headX = d.x + dir * 8.4f * ds;
+        headY = by - 8.4f * ds + bowBob;
         drawDogHead(headX, headY, false);
     } else {
         // Standing / walking / running / 360-degree spinning Shiba Inu with smooth 3D foreshortening!
