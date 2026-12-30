@@ -127,9 +127,11 @@ void NatureScene::spawnGroundAnimal(int typeOverride) {
     a.scale = a.baseScale * (0.78f + 0.38f * depthFrac) * S;
     a.isShy = (at == ANIMAL_FOX || at == ANIMAL_TANUKI || at == ANIMAL_SQUIRREL || at == ANIMAL_BEAR ||
                at == ANIMAL_CHICKEN || at == ANIMAL_CHICK || at == ANIMAL_RABBIT || (at == ANIMAL_CAT && frand() < 0.35f));
-    a.baseSpeed = ((at == ANIMAL_HORSE) ? frand(52.0f, 74.0f)
-                 : ((at == ANIMAL_SQUIRREL || at == ANIMAL_RABBIT) ? frand(44.0f, 64.0f)
-                 : ((at == ANIMAL_BEAR) ? frand(24.0f, 36.0f) : frand(30.0f, 50.0f)))) * S;
+    a.baseSpeed = ((at == ANIMAL_HORSE) ? frand(44.0f, 62.0f)
+                 : ((at == ANIMAL_SQUIRREL) ? frand(28.0f, 38.0f)
+                 : ((at == ANIMAL_RABBIT) ? frand(22.0f, 30.0f)
+                 : ((at == ANIMAL_CHICKEN || at == ANIMAL_CHICK) ? frand(16.0f, 24.0f)
+                 : ((at == ANIMAL_BEAR) ? frand(22.0f, 32.0f) : frand(26.0f, 40.0f)))))) * S;
     a.animTime = frand(0, 6.28f);
     a.walkBlend = 1.0f;
     a.tailPhase = frand(0, 6.28f);
@@ -178,7 +180,10 @@ void NatureScene::spawnAnimalFamily(int typeOverride) {
     float startX = (dir == 1) ? -55.0f * S : (float)W + 55.0f * S;
     float baseY = (dir == 1) ? frand(house.y + 25.0f * S, house.y + 33.5f * S) : frand(H * 0.682f, H * 0.845f);
     uint8_t var = (uint8_t)(esp_random() % 6);
-    float spd = ((at == ANIMAL_HORSE) ? 54.0f : (at == ANIMAL_BEAR ? 28.0f : 36.0f)) * S;
+    float spd = ((at == ANIMAL_HORSE) ? 46.0f
+               : ((at == ANIMAL_CHICKEN || at == ANIMAL_CHICK) ? 20.0f
+               : ((at == ANIMAL_RABBIT || at == ANIMAL_SQUIRREL) ? 26.0f
+               : ((at == ANIMAL_BEAR) ? 26.0f : 32.0f)))) * S;
 
     // Leader / Mother
     GroundAnimalEnt parent;
@@ -268,7 +273,8 @@ void NatureScene::spawnAnimalPair(int typeOverride) {
 
     int8_t dir = (frand() < 0.5f) ? 1 : -1;
     float y = (dir == 1) ? frand(house.y + 25.0f * S, house.y + 34.0f * S) : frand(H * 0.74f, H * 0.85f);
-    float spd = ((at == ANIMAL_HORSE) ? 48.0f : 36.0f) * S;
+    float spd = ((at == ANIMAL_HORSE) ? 44.0f
+               : ((at == ANIMAL_RABBIT || at == ANIMAL_SQUIRREL) ? 26.0f : 32.0f)) * S;
 
     GroundAnimalEnt m;
     m.entityId = nextAnimalId++;
@@ -403,7 +409,7 @@ void NatureScene::spawnInsect(int typeOverride) {
             ins.x = (ins.dir == 1) ? -20.0f * S : (float)W + 20.0f * S;
             ins.y = frand(H * 0.52f, H * 0.82f);
             ins.baseY = ins.y;
-            ins.vx = ins.dir * frand(28.0f, 48.0f) * S;
+            ins.vx = ins.dir * frand(18.0f, 30.0f) * S;
             ins.vy = 0.0f;
             ins.state = 0;
             break;
@@ -411,7 +417,7 @@ void NatureScene::spawnInsect(int typeOverride) {
             ins.x = frand(W * 0.12f, W * 0.86f);
             ins.y = frand(H * 0.82f, H * 0.92f);
             ins.baseY = ins.y;
-            ins.vx = ins.dir * frand(12.0f, 22.0f) * S;
+            ins.vx = ins.dir * frand(4.5f, 8.0f) * S;
             ins.state = 0;
             break;
         case INSECT_BEETLE:
@@ -624,11 +630,14 @@ void NatureScene::updateWildlifeAndSpecials(float dt, bool isNight) {
                 ins.y = ins.baseY + sinf(ins.phase * 0.45f) * 24.0f * S + cosf(ins.phase * 0.22f) * 12.0f * S;
                 if (ins.x < -50.0f * S || ins.x > W + 50.0f * S) ins.alive = false;
                 break;
-            case INSECT_LADYBUG:
-                ins.x += ins.vx * dt;
-                ins.y = ins.baseY + sinf(ins.phase * 0.5f) * 3.5f * S;
+            case INSECT_LADYBUG: {
+                // Gentle natural ladybug crawl with soft pause-and-go rhythm (NEVER zooming like a racecar!)
+                float crawlPulse = 0.35f + 0.65f * fmaxf(0.0f, sinf(ins.phase * 0.32f));
+                ins.x += ins.vx * crawlPulse * dt;
+                ins.y = ins.baseY + sinf(ins.phase * 0.35f) * 2.2f * S;
                 if (ins.x < W * 0.05f || ins.x > W * 0.94f) { ins.dir = -ins.dir; ins.vx = -ins.vx; }
                 break;
+            }
             case INSECT_BEETLE:
             case INSECT_STAG:
                 // Slowly crawl up and down the enlarged tree trunk!
@@ -639,8 +648,8 @@ void NatureScene::updateWildlifeAndSpecials(float dt, bool isNight) {
                 // Vibrates on tree trunk; sometimes buzzes away near end of life!
                 if (ins.life > ins.maxLife - 2.5f) {
                     ins.state = 0;
-                    ins.x -= 130.0f * S * dt;
-                    ins.y -= 42.0f * S * dt;
+                    ins.x -= 58.0f * S * dt;
+                    ins.y -= 24.0f * S * dt;
                 }
                 break;
             case INSECT_GRASSHOPPER:
@@ -651,13 +660,13 @@ void NatureScene::updateWildlifeAndSpecials(float dt, bool isNight) {
                         if (ins.x < W * 0.14f) ins.dir = 1;
                         else if (ins.x > W * 0.86f) ins.dir = -1;
                         else if (frand() < 0.35f) ins.dir = -ins.dir;
-                        ins.vx = ins.dir * frand(65.0f, 105.0f) * S;
-                        ins.vy = -frand(85.0f, 130.0f) * S;
+                        ins.vx = ins.dir * frand(30.0f, 48.0f) * S;
+                        ins.vy = -frand(52.0f, 76.0f) * S;
                     }
                 } else {
                     ins.x += ins.vx * dt;
                     ins.y += ins.vy * dt;
-                    ins.vy += 290.0f * S * dt;
+                    ins.vy += 210.0f * S * dt;
                     if (ins.y >= ins.baseY) {
                         ins.y = ins.baseY;
                         ins.state = 1;

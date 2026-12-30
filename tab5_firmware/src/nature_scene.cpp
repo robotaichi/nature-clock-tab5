@@ -4328,18 +4328,20 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
         }
         a.tailPhase += dt * ((a.actionState == 3 || a.actionState == 5) ? 9.0f : (walking ? 5.5f : 2.6f));
         if (walking && a.walkBlend > 0.02f) {
-            float spdMul = fleeing ? 2.25f : 1.0f;
+            bool isSmallCritter = (a.type == ANIMAL_RABBIT || a.type == ANIMAL_SQUIRREL ||
+                                   a.type == ANIMAL_CHICKEN || a.type == ANIMAL_CHICK);
+            float spdMul = fleeing ? (isSmallCritter ? 1.50f : 1.65f) : 1.0f;
             if (a.type == ANIMAL_RABBIT) {
-                // Realistic discrete rabbit hops: forward motion happens ONLY during the airborne leap arc (u < 0.44), pausing calmly on all fours between hops!
-                a.animTime += dt * (fleeing ? 7.8f : 3.6f) * a.walkBlend;
+                // Realistic discrete rabbit hops: calm rhythmic hops (NEVER a 300px/s supersonic furball!)
+                a.animTime += dt * (fleeing ? 5.6f : 3.2f) * a.walkBlend;
                 float rabU = fmodf(a.animTime * 0.42f, 1.0f);
                 if (rabU < 0.44f) {
                     float leapEnv = sinf((rabU / 0.44f) * 3.1415926f);
-                    float hopMove = (0.35f + 1.85f * leapEnv);
+                    float hopMove = (0.25f + 1.15f * leapEnv);
                     a.x += a.baseSpeed * spdMul * hopMove * a.walkBlend * a.direction * dt;
                     float dy = a.targetY - a.y;
                     if (fabsf(dy) > 1.0f * S) {
-                        float yStep = constrain(dy, -16.0f * S, 16.0f * S) * dt * (fleeing ? 1.8f : 0.95f) * hopMove;
+                        float yStep = constrain(dy, -14.0f * S, 14.0f * S) * dt * (fleeing ? 1.35f : 0.85f) * hopMove;
                         a.y = constrain(a.y + yStep, H * 0.68f, H * 0.88f);
                     }
                 }
@@ -4348,10 +4350,10 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
                 // Smooth diagonal 2.5D depth walk!
                 float dy = a.targetY - a.y;
                 if (fabsf(dy) > 1.0f * S) {
-                    float yStep = constrain(dy, -16.0f * S, 16.0f * S) * dt * (fleeing ? 1.8f : 0.85f);
+                    float yStep = constrain(dy, -14.0f * S, 14.0f * S) * dt * (fleeing ? 1.40f : 0.85f);
                     a.y = constrain(a.y + yStep, H * 0.68f, H * 0.88f);
                 }
-                a.animTime += dt * (fleeing ? 16.5f : 9.0f) * a.walkBlend;
+                a.animTime += dt * (fleeing ? 13.5f : 8.5f) * a.walkBlend;
             }
         }
         // Perspective depth scaling: farther animals look naturally smaller, closer animals slightly larger!
