@@ -834,33 +834,44 @@ bool NatureScene::summonHumanForCatDoor(bool forExit) {
         return false;
     }
 
-    // Match exitDelay to actual indoor walking distance from current room -> hallway so there is ZERO teleportation!
+    // Match exitDelay strictly to actual indoor walking distance from current room -> hallway so the door NEVER opens
+    // before the person finishes visibly walking out of their room!
     const auto& im = house.indoor[(int)chosen % 3];
-    float delay = 0.60f;
-    if (im.curRoom == 1 || im.curRoom == 2) {
-        float edge = (im.curRoom == 1) ? 1.05f : -0.05f;
-        delay = fmaxf(1.15f, fabsf(edge - im.roomX) / 0.58f + 0.55f);
-    } else if (im.curRoom == 3 || im.curRoom == 4) {
-        float edge = (im.curRoom == 3) ? 1.05f : -0.05f;
-        delay = fmaxf(2.20f, fabsf(edge - im.roomX) / 0.58f + 1.85f);
+    int8_t srcRoom = im.curRoom;
+    float delay = 0.55f;
+    if (srcRoom == 1 || srcRoom == 2) {
+        float edge = (srcRoom == 1) ? 1.05f : -0.05f;
+        delay = fmaxf(0.85f, fabsf(edge - im.roomX) / 0.58f + 0.45f);
+    } else if (srcRoom == 3 || srcRoom == 4) {
+        float edge = (srcRoom == 3) ? 1.05f : -0.05f;
+        delay = fmaxf(2.10f, fabsf(edge - im.roomX) / 0.58f + 1.80f);
     }
-    if (forExit) delay = fminf(delay, 0.85f);
+    bool fromLeftRoom = (srcRoom == 1 || srcRoom == 3);
 
     ResidentEnt r;
     r.style = chosen;
     r.isChild = false;
     r.action = RES_ACT_CAT_DOOR;
+    r.originRoom = srcRoom;
     r.scale = (chosen == STYLE_MOM) ? (1.62f * S) : (1.78f * S);
-    r.doorStepX = house.x - 1.5f * S;
-    r.insideX = house.x + 8.0f * house.scale;
+    // Emerge from the EXACT side of the doorway matching the room they walked from (Left room -> Left side, Right room -> Right side!)
+    if (fromLeftRoom) {
+        r.insideX   = house.x - 5.2f * house.scale;
+        r.doorStepX = house.x - 0.5f * house.scale;
+        r.facingLeft = false;
+        r.faceDir = 1.0f;
+    } else {
+        r.insideX   = house.x + 5.8f * house.scale;
+        r.doorStepX = house.x - 1.5f * house.scale;
+        r.facingLeft = true;
+        r.faceDir = -1.0f;
+    }
     r.x = r.insideX;
     r.baseY = house.y;
     r.y = house.y;
     r.targetX = house.x - 3.5f * S;
     r.state = 0;
     r.exitDelay = delay;
-    r.facingLeft = true;
-    r.faceDir = -1.0f;
     r.wantsToWave = false;
     r.timer = 8.5f;
     r.loveTimer = 0.30f;

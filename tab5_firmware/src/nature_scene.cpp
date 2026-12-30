@@ -1491,8 +1491,19 @@ static ResidentEnt makeResident(const HouseState& h, ResidentStyle style, Reside
     r.partnerIdx = -1;
     // Natural human height proportioned accurately to the tall 2-story front door (Dad ~64% of door height!)
     r.scale = (style == STYLE_CHILD ? 1.28f : (style == STYLE_MOM ? 1.66f : 1.78f)) * s;
-    r.doorStepX = h.x - 4.0f * h.scale;
-    r.insideX = h.x + 6.0f * h.scale;
+    r.originRoom = h.indoor[(int)style % 3].curRoom;
+    bool fromLeftRoom = (r.originRoom == 1 || r.originRoom == 3);
+    if (fromLeftRoom) {
+        r.insideX   = h.x - 5.2f * h.scale;
+        r.doorStepX = h.x - 0.5f * h.scale;
+        r.facingLeft = false;
+        r.faceDir = 1.0f;
+    } else {
+        r.insideX   = h.x + 5.8f * h.scale;
+        r.doorStepX = h.x - 2.0f * h.scale;
+        r.facingLeft = true;
+        r.faceDir = -1.0f;
+    }
     r.x = r.insideX;
     r.baseY = h.y;
     r.y = r.baseY;
@@ -1500,8 +1511,6 @@ static ResidentEnt makeResident(const HouseState& h, ResidentStyle style, Reside
     r.exitDelay = exitDelaySec;
     r.isVisible = false;
     r.walkBlend = 0.0f;
-    r.facingLeft = true;
-    r.faceDir = -1.0f;
     r.handHoldingDist = 19.0f * s;
     r.umbPhase = 0;
     r.umbOpenAmt = 0.0f; // Smoothly pops open right after stepping out the door in wet weather!
@@ -2706,16 +2715,27 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                 }
                 break;
 
-            case 1: // Step out through doorway smoothly (and pop umbrella open right outside in rain!)
+            case 1: // Step out through doorway smoothly from the EXACT room side (Left room -> step right out of left doorway; Right room -> step left!)
                 r.isVisible = true;
-                r.facingLeft = true;
-                r.x -= 28.0f * S * dt;
                 if (wetNow) r.umbOpenAmt = fminf(1.0f, r.umbOpenAmt + dt * 2.4f);
-                if (r.x <= r.doorStepX) {
-                    r.x = r.doorStepX;
-                    r.umbOpenAmt = 1.0f;
-                    r.umbPhase = 0;
-                    r.state = 3;
+                if (r.insideX < r.doorStepX) {
+                    r.facingLeft = false;
+                    r.x += 26.0f * S * dt;
+                    if (r.x >= r.doorStepX) {
+                        r.x = r.doorStepX;
+                        r.umbOpenAmt = 1.0f;
+                        r.umbPhase = 0;
+                        r.state = 3;
+                    }
+                } else {
+                    r.facingLeft = true;
+                    r.x -= 28.0f * S * dt;
+                    if (r.x <= r.doorStepX) {
+                        r.x = r.doorStepX;
+                        r.umbOpenAmt = 1.0f;
+                        r.umbPhase = 0;
+                        r.state = 3;
+                    }
                 }
                 break;
 
@@ -3340,26 +3360,30 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                 break;
 
             case 6: // Wait briefly for door to swing open
-                r.facingLeft = false;
+                r.facingLeft = (r.insideX < r.doorStepX);
                 if (house.doorOpen >= 0.85f) r.state = 7;
                 break;
 
-            case 7: // Step smoothly back inside -> take realistic hallway/stair time before smoothly walking into room!
-                r.facingLeft = false;
-                r.x += 24.0f * S * dt;
-                if (r.x >= r.insideX) {
-                    r.isVisible = false;
-                    r.alive = false;
-                    int rm = (int)r.style % 3;
-                    house.indoor[rm].curRoom = 0;
-                    // Realistic walking time from entrance hall (2.2-3.0s for 1F, 4.0-5.0s if heading up stairs to 2F!)
-                    bool destUpstairs = (rm == STYLE_DAD && (house.upstairsSilType == 2 || house.upstairsSilType == 3)) ||
-                                        (rm == STYLE_CHILD && (house.upstairsSilType == 1 || house.upstairsSilType == 3));
-                    house.indoor[rm].travelTimer = destUpstairs ? frand(4.0f, 5.2f) : frand(2.2f, 3.2f);
-                    if (currentHourFloat >= 5.5f && currentHourFloat < 22.0f) {
-                        house.silhouetteTimer = fmaxf(house.silhouetteTimer, 24.0f);
-                        house.silhouetteType = 3;
-                        house.upstairsSilTimer = fmaxf(house.upstairsSilTimer, 24.0f);
+            case 7: // Step smoothly back inside toward their EXACT origin room side -> realistic hallway/stair walk!
+                {
+                    bool goLeftInside = (r.insideX < r.doorStepX);
+                    r.facingLeft = goLeftInside;
+                    r.x += (goLeftInside ? -24.0f : 24.0f) * S * dt;
+                    bool reachedInside = goLeftInside ? (r.x <= r.insideX) : (r.x >= r.insideX);
+                    if (reachedInside) {
+                        r.isVisible = false;
+                        r.alive = false;
+                        int rm = (int)r.style % 3;
+                        house.indoor[rm].curRoom = 0;
+                        // Realistic walking time from entrance hall (2.2-3.0s for 1F, 4.0-5.0s if heading up stairs to 2F!)
+                        bool destUpstairs = (rm == STYLE_DAD && (house.upstairsSilType == 2 || house.upstairsSilType == 3)) ||
+                                            (rm == STYLE_CHILD && (house.upstairsSilType == 1 || house.upstairsSilType == 3));
+                        house.indoor[rm].travelTimer = destUpstairs ? frand(4.0f, 5.2f) : frand(2.2f, 3.2f);
+                        if (currentHourFloat >= 5.5f && currentHourFloat < 22.0f) {
+                            house.silhouetteTimer = fmaxf(house.silhouetteTimer, 24.0f);
+                            if (r.action != RES_ACT_CAT_DOOR) house.silhouetteType = 3;
+                            house.upstairsSilTimer = fmaxf(house.upstairsSilTimer, 24.0f);
+                        }
                     }
                 }
                 break;
@@ -5360,7 +5384,7 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
                         if (memberRoom[STYLE_DAD] == 1)   drawRoomMember(wx, ww, fy, STYLE_DAD,   0.84f, false,  1.0f, 2, windOffset,        0.94f);
                         if (memberRoom[STYLE_CHILD] == 1) drawRoomMember(wx, ww, fy, STYLE_CHILD, 0.84f, false,  0.0f, 2, windOffset + 1.6f, 0.94f);
                         if (memberRoom[STYLE_MOM] == 1)   drawRoomMember(wx, ww, fy, STYLE_MOM,   0.84f, false, -1.0f, 2, windOffset + 3.1f, 0.94f);
-                    } else if (showSil || house.silhouetteTimer > 0.0f || rainyOrSnow) {
+                    } else {
                         if (memberRoom[STYLE_MOM] == 1)   drawRoomMember(wx, ww, fy, STYLE_MOM,   0.90f, false,  1.0f, house.sil1FActivityL == 0 ? 1 : 2, windOffset, 0.92f);
                         if (memberRoom[STYLE_CHILD] == 1) drawRoomMember(wx, ww, fy, STYLE_CHILD, 0.88f, false, -1.0f, 1, windOffset + 1.1f, 0.92f);
                     }
@@ -5376,15 +5400,15 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
                     fillRectBlend(fb, W, H, sx, (int)(fy - sh), max(2, (int)(2.2f * s)), sh, sofaShade, 245); // Backrest
                     fillRectBlend(fb, W, H, sx, (int)(fy - max(2, (int)(2.8f * s))), sw, max(2, (int)(2.8f * s)), sofaCol, 248); // Seat cushion
 
-                    // 2. Family member seated relaxed on sofa (aiming TV remote when turning ON/OFF/changing channel!)
+                    // 2. Family member seated relaxed on sofa (smoothly walks to left hallway edge when leaving Room 2!)
                     uint8_t tvPose = (house.tvRemoteState != 0) ? 7 : 5;
                     float tvPoseT  = (house.tvRemoteState != 0) ? house.tvRemoteTimer : windOffset;
                     if (memberRoom[STYLE_DAD] == 2) {
-                        drawIndoorPerson(wx + ww * 0.23f, fy - 0.5f * s, STYLE_DAD, 0.86f, false, 1.0f, tvPose, tvPoseT, 0.95f);
+                        drawRoomMember(wx, ww, fy - 0.5f * s, STYLE_DAD, 0.86f, false, 1.0f, tvPose, tvPoseT, 0.95f);
                     } else if (memberRoom[STYLE_MOM] == 2) {
-                        drawIndoorPerson(wx + ww * 0.23f, fy - 0.5f * s, STYLE_MOM, 0.86f, false, 1.0f, tvPose, tvPoseT, 0.95f);
+                        drawRoomMember(wx, ww, fy - 0.5f * s, STYLE_MOM, 0.86f, false, 1.0f, tvPose, tvPoseT, 0.95f);
                     } else if (memberRoom[STYLE_CHILD] == 2) {
-                        drawIndoorPerson(wx + ww * 0.23f, fy - 0.4f * s, STYLE_CHILD, 0.86f, false, 1.0f, tvPose, tvPoseT, 0.95f);
+                        drawRoomMember(wx, ww, fy - 0.4f * s, STYLE_CHILD, 0.86f, false, 1.0f, tvPose, tvPoseT, 0.95f);
                     }
 
                     // 3. Wide low wooden TV console cabinet + thin pedestal + wide 16:9 Flat-Panel TV (NEVER looks like a person!)

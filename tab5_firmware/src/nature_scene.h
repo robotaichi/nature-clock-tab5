@@ -335,6 +335,7 @@ struct ResidentEnt {
     float scale;
     float x, y, baseY;
     float doorStepX, insideX, targetX;
+    int8_t originRoom = 0;   // 1:1F L, 2:1F R, 3:2F L, 4:2F R (ensures doorway entry/exit matches exact indoor room side!)
     uint8_t state = 0;       // 0:wait/door, 1:exit door, 3:walk out, 4:act/pause, 5:walk home, 10:wave, 6:door open, 7:enter door
     float exitDelay = 0.0f;  // Staggered doorway exit so people never pop out stacked!
     float timer = 0;
