@@ -2092,7 +2092,7 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
     } else if (activeSeason == SEASON_AUTUMN && isNight && !rainy && !isFamilyAwayByCar() &&
                house.residents.empty() && !santa.active &&
                currentHourFloat >= 19.0f && currentHourFloat <= 21.5f &&
-               fabsf(moonPhase - 0.5f) < 0.08f) {
+               isRealFullMoon()) {
         if (frand() < 0.0025f * dt) {
             triggerOtsukimi();
             otsukimi.debugForce = false;

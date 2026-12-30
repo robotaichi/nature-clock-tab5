@@ -1075,7 +1075,9 @@ private:
 
     // World & weather/season state
     float currentHourFloat = 12.0f;
+    int curYear = 2026;
     int curMonth = 12, curDay = 23;
+    bool isSouthernHem = false;
     SeasonType activeSeason = SEASON_WINTER;
     bool weatherLockedByRealApi = false;
 
@@ -1113,6 +1115,14 @@ private:
 
     float moonRadius = 18.0f;
     float moonPhase = 0.25f;
+    time_t lastMoonEpoch = 0;
+    bool loggedMoonPhase = false;
+    int lastRealEclipseDay = -1;
+    static float computeRealMoonPhase(time_t utcEp);
+    bool isRealFullMoon() const;
+    bool isRealNewMoon() const;
+    bool isRealJapanLunarEclipseDate() const;
+    bool isRealJapanSolarEclipseDate() const;
     SoundEngine* sound = nullptr;
 
     // Entities

@@ -114,13 +114,12 @@ void NatureScene::init(int w, int h) {
     }
 
     moonRadius = 36.0f * S;
-    // Real astronomical lunar phase from current UTC epoch (synodic month = 29.53058867 days since 2000-01-06 18:14 UTC)
+    // High-accuracy real-world lunar phase ephemeris (Jean Meeus Ch. 47) from live UTC epoch
+    lastMoonEpoch = 0;
+    loggedMoonPhase = false;
     time_t nowEp = time(nullptr);
     if (nowEp > 1700000000L) {
-        double daysSinceRef = (double)(nowEp - 947182440L) / 86400.0;
-        double cyc = fmod(daysSinceRef / 29.53058867, 1.0);
-        if (cyc < 0.0) cyc += 1.0;
-        moonPhase = (float)cyc;
+        moonPhase = computeRealMoonPhase(nowEp);
     } else {
         moonPhase = 0.25f;
     }
@@ -1909,11 +1908,22 @@ void NatureScene::checkRandomEvents() {
         if (!isWetWeather() && activeSeason != SEASON_WINTER && frand() < 0.035f) {
             spawnInsect();
         }
-        // MYTHIC ULTRA-RARE Total Lunar Eclipse (Blood Moon) on clear full-moon nights (~once per weeks!)
-        if (!eclipse.active && eclipseCooldown <= 0.0f && weather == WEATHER_CLEAR &&
-            fabsf(moonPhase - 0.5f) < 0.08f && (hF >= 20.0f || hF <= 4.0f) && frand() < 0.000008f) {
-            spawnLunarEclipse();
-            eclipseCooldown = 259200.0f; // 3 full days minimum cooldown
+        // REAL-WORLD TOTAL LUNAR ECLIPSE (皆既月食 / Blood Moon):
+        // Strictly requires an authentic real-world Full Moon (満月) on a clear night!
+        // Automatically syncs on actual Japan-visible Total Lunar Eclipse dates (2025-2035),
+        // and remains ultra-rare on other real Full Moon nights (never fires outside Full Moon!).
+        if (!eclipse.active && weather == WEATHER_CLEAR &&
+            isRealFullMoon() && (hF >= 20.0f || hF <= 4.0f)) {
+            int dateKey = curYear * 10000 + curMonth * 100 + curDay;
+            bool realEcDate = isRealJapanLunarEclipseDate() && (lastRealEclipseDay != dateKey);
+            if (realEcDate && frand() < 0.08f) {
+                spawnLunarEclipse();
+                lastRealEclipseDay = dateKey;
+                eclipseCooldown = 86400.0f;
+            } else if (!realEcDate && eclipseCooldown <= 0.0f && frand() < 0.000008f) {
+                spawnLunarEclipse();
+                eclipseCooldown = 259200.0f; // 3 full days minimum cooldown
+            }
         }
         // MYTHIC ULTRA-RARE UFO Event on calm clear/partly-cloudy nights!
         if (!ufo.active && !santa.active && ufoCooldown <= 0.0f && !isWetWeather() && weather <= WEATHER_PARTLY_CLOUDY &&
@@ -1962,11 +1972,22 @@ void NatureScene::checkRandomEvents() {
         if (!rainbow.active && canFormRealRainbow(false) && frand() < 0.00018f) {
             spawnRainbow();
         }
-        // MYTHIC ULTRA-RARE Total Solar Eclipse + Diamond Ring on clear midday skies!
-        if (!eclipse.active && eclipseCooldown <= 0.0f && weather == WEATHER_CLEAR &&
-            hF >= 9.0f && hF <= 15.2f && frand() < 0.000004f) {
-            spawnSolarEclipse();
-            eclipseCooldown = 259200.0f; // 3 full days minimum cooldown
+        // REAL-WORLD TOTAL SOLAR ECLIPSE + DIAMOND RING (皆既日食):
+        // Strictly requires an authentic real-world New Moon (新月) on clear midday skies!
+        // Automatically syncs on actual Japan-visible Solar Eclipse dates (2030-06-01, 2035-09-02),
+        // and remains mythic ultra-rare on other real New Moon days (never fires outside New Moon!).
+        if (!eclipse.active && weather == WEATHER_CLEAR &&
+            isRealNewMoon() && hF >= 9.0f && hF <= 15.3f) {
+            int dateKey = curYear * 10000 + curMonth * 100 + curDay;
+            bool realEcDate = isRealJapanSolarEclipseDate() && (lastRealEclipseDay != dateKey);
+            if (realEcDate && frand() < 0.08f) {
+                spawnSolarEclipse();
+                lastRealEclipseDay = dateKey;
+                eclipseCooldown = 86400.0f;
+            } else if (!realEcDate && eclipseCooldown <= 0.0f && frand() < 0.000006f) {
+                spawnSolarEclipse();
+                eclipseCooldown = 259200.0f; // 3 full days minimum cooldown
+            }
         }
         // Rainy weather: ZERO spontaneous ground animals (animals shelter from rain!)
         if (!rainy) {
@@ -3411,14 +3432,94 @@ void NatureScene::updateHouse(float dt, bool isNight) {
     }
 }
 
+float NatureScene::computeRealMoonPhase(time_t utcEp) {
+    // Jean Meeus (Astronomical Algorithms, Ch. 47) high-accuracy lunar elongation ephemeris (~±15 min accuracy!)
+    // Returns 0.0 = New Moon (新月), 0.25 = First Quarter (上弦), 0.5 = Full Moon (満月), 0.75 = Last Quarter (下弦)
+    double jd = (double)utcEp / 86400.0 + 2440587.5;
+    double T = (jd - 2451545.0) / 36525.0;
+    auto deg2rad = [](double deg) {
+        double r = fmod(deg, 360.0);
+        if (r < 0.0) r += 360.0;
+        return r * 0.017453292519943295;
+    };
+    double Ddeg = 297.8501921 + 445267.1114034 * T - 0.0018819 * T * T;
+    double D  = deg2rad(Ddeg);
+    double Ms = deg2rad(357.5291092 +  35999.0502909 * T - 0.0001536 * T * T);
+    double Mm = deg2rad(134.9633964 + 477198.8675055 * T + 0.0087414 * T * T);
+    double dTrue = fmod(Ddeg
+                        + 6.289 * sin(Mm) - 2.100 * sin(Ms)
+                        + 1.274 * sin(2.0 * D - Mm) + 0.658 * sin(2.0 * D)
+                        - 0.214 * sin(2.0 * Mm) - 0.110 * sin(D), 360.0);
+    if (dTrue < 0.0) dTrue += 360.0;
+    return (float)(dTrue / 360.0);
+}
+
+bool NatureScene::isRealFullMoon() const {
+    // Within ±24 hours of true astronomical Full Moon (illumination >= 98.8%)
+    return fabsf(moonPhase - 0.5f) <= 0.035f;
+}
+
+bool NatureScene::isRealNewMoon() const {
+    // Within ±24 hours of true astronomical New Moon (illumination <= 1.2%)
+    return (moonPhase <= 0.035f || moonPhase >= 0.965f);
+}
+
+bool NatureScene::isRealJapanLunarEclipseDate() const {
+    // Actual Japan-visible Total Lunar Eclipse dates (2025-2035, local calendar dates)
+    int y = curYear, m = curMonth, d = curDay;
+    return (y == 2025 && m == 9  && d == 8)  ||
+           (y == 2026 && m == 3  && d == 3)  ||
+           (y == 2028 && m == 12 && d == 31) ||
+           (y == 2029 && m == 1  && d == 1)  ||
+           (y == 2029 && m == 6  && d == 26) ||
+           (y == 2029 && m == 12 && d == 21) ||
+           (y == 2032 && m == 10 && d == 18) ||
+           (y == 2033 && m == 4  && d == 14) ||
+           (y == 2033 && m == 10 && d == 8);
+}
+
+bool NatureScene::isRealJapanSolarEclipseDate() const {
+    // Actual Japan-visible Solar Eclipse dates (2025-2035: Hokkaido 2030 annular, Honshu/Tokyo 2035 total!)
+    int y = curYear, m = curMonth, d = curDay;
+    return (y == 2030 && m == 6 && d == 1) ||
+           (y == 2035 && m == 9 && d == 2);
+}
+
 void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMonth,
                          SeasonType seasonSetting, bool southernHemisphere) {
     currentHourFloat = hourFloat;
     curMonth = month1Based;
     curDay = dayOfMonth;
+    isSouthernHem = southernHemisphere;
     activeSeason = (seasonSetting == SEASON_AUTO)
                        ? computeSeasonFromDate(month1Based, southernHemisphere)
                        : seasonSetting;
+
+    // Continuously keep real-world lunar phase & calendar year synced from live RTC/NTP clock (day & night!)
+    time_t nowEp = time(nullptr);
+    if (nowEp > 1700000000L && nowEp != lastMoonEpoch) {
+        lastMoonEpoch = nowEp;
+        moonPhase = computeRealMoonPhase(nowEp);
+        struct tm tmNow;
+        if (localtime_r(&nowEp, &tmNow)) {
+            curYear = tmNow.tm_year + 1900;
+        }
+        if (!loggedMoonPhase) {
+            loggedMoonPhase = true;
+            float ageDays = moonPhase * 29.53058867f;
+            float illumPct = 50.0f * (1.0f - cosf(moonPhase * 6.2831853f));
+            const char* phaseName = isRealNewMoon() ? "New Moon"
+                                  : isRealFullMoon() ? "Full Moon"
+                                  : (moonPhase < 0.215f) ? "Waxing Crescent"
+                                  : (moonPhase < 0.285f) ? "First Quarter"
+                                  : (moonPhase < 0.465f) ? "Waxing Gibbous"
+                                  : (moonPhase < 0.715f) ? "Waning Gibbous"
+                                  : (moonPhase < 0.785f) ? "Last Quarter"
+                                  : "Waning Crescent";
+            Serial.printf("[Moon] Live Real Ephemeris: %04d-%02d-%02d | Phase=%.4f | Age=%.2fd | Illum=%.1f%% (%s)\n",
+                          curYear, curMonth, curDay, moonPhase, ageDays, illumPct, phaseName);
+        }
+    }
 
     bool isN = (hourFloat < 6.0f || hourFloat >= 18.0f);
 
@@ -4750,15 +4851,7 @@ void NatureScene::drawMoon(uint16_t* fb, float hF, float visAlpha) {
     getCelestialPosition(hF, 0.7f, 12.0f, mx, my, vis);
     if (!vis) return;
 
-    // Refresh real lunar phase cleanly from current calendar date
-    time_t nowEp = time(nullptr);
-    if (nowEp > 1700000000L) {
-        double daysSinceRef = (double)(nowEp - 947182440L) / 86400.0;
-        double cyc = fmod(daysSinceRef / 29.53058867, 1.0);
-        if (cyc < 0.0) cyc += 1.0;
-        moonPhase = (float)cyc;
-    }
-
+    // Real astronomical lunar phase is continuously synced via Jean Meeus Ch. 47 in NatureScene::update()!
     // ULTRA-RARE TOTAL LUNAR ECLIPSE (皆既月食 / COPPER-RED BLOOD MOON)!
     bool isLunarEc = (eclipse.active && eclipse.isLunar);
     float effPhase = isLunarEc ? 0.5f : moonPhase;
@@ -4768,7 +4861,8 @@ void NatureScene::drawMoon(uint16_t* fb, float hF, float visAlpha) {
     if (illum < 0.015f) return; // True New Moon is virtually invisible!
 
     float r = moonRadius;
-    bool waxing = (effPhase < 0.5f);
+    // Northern Hemisphere: waxing moon is lit on RIGHT, waning on LEFT; Southern Hemisphere is mirrored!
+    bool litRight = isSouthernHem ? (effPhase >= 0.5f) : (effPhase < 0.5f);
 
     // Earth's curved umbra shadow sweeping across the Full Moon during Total Lunar Eclipse!
     float umbraX = mx + (0.50f - eclipse.progress) * (r * 4.4f);
@@ -4808,7 +4902,7 @@ void NatureScene::drawMoon(uint16_t* fb, float hF, float visAlpha) {
         float discDx = inDiscRow ? sqrtf(remDisc) : 0.0f;
         float litLeftF = 0.0f, litRightF = -1.0f;
         if (inDiscRow) {
-            if (waxing) {
+            if (litRight) {
                 litLeftF  = mx + discDx * cosPhase;
                 litRightF = mx + discDx;
             } else {
@@ -4833,8 +4927,8 @@ void NatureScene::drawMoon(uint16_t* fb, float hF, float visAlpha) {
                 if (!inDiscRow || litRightF <= litLeftF) continue;
                 if (fx < litLeftF - 0.5f || fx > litRightF + 0.5f) continue;
 
-                float outerDist = waxing ? (litRightF - fx) : (fx - litLeftF);
-                float termDist  = waxing ? (fx - litLeftF) : (litRightF - fx);
+                float outerDist = litRight ? (litRightF - fx) : (fx - litLeftF);
+                float termDist  = litRight ? (fx - litLeftF) : (litRightF - fx);
                 float outerAA   = constrain(outerDist + 0.55f, 0.0f, 1.0f);
                 // Smoothly dissolves to 0.0 right at the terminator line so zero dark disc or harsh edge ever shows!
                 float termFade  = constrain(termDist / fmaxf(2.0f, discDx * 0.16f), 0.0f, 1.0f);
@@ -4863,7 +4957,7 @@ void NatureScene::drawMoon(uint16_t* fb, float hF, float visAlpha) {
                 // Soft outer moonlight glow ONLY radiating off the illuminated limb (2x2 fast block, zero sqrtf!)
                 float radial = 1.0f - (d2 - r2) / fmaxf(1.0f, rGlow2 - r2);
                 if (radial <= 0.0f) continue;
-                float litSideCos = (waxing ? dx : -dx) * invR * 0.72f;
+                float litSideCos = (litRight ? dx : -dx) * invR * 0.72f;
                 float sideMask = constrain((litSideCos - cosPhase * 0.85f) / fmaxf(0.35f, 1.0f - cosPhase * 0.85f), 0.0f, 1.0f);
                 float g = radial * radial * sideMask * (0.14f + 0.24f * illum) * visAlpha * (1.0f - bloodTotality * 0.45f);
                 if (g <= 0.008f) continue;
@@ -8553,6 +8647,8 @@ uint32_t NatureScene::getBackgroundStateHash() const {
     mix((uint32_t)(snowSkyBlend * 80.0f));
     mix((uint32_t)(stormSkyBlend * 80.0f));
     mix((uint32_t)(snowLevel * 80.0f));
+    mix((uint32_t)(moonPhase * 400.0f));
+    mix((uint32_t)isSouthernHem);
     return h;
 }
 
