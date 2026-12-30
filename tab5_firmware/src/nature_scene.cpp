@@ -1788,10 +1788,10 @@ void NatureScene::spawnRandomResidents() {
         spawnPuddleSplash();
         return;
     }
-    // Snowman: max ONCE per snowy day (realistic frequency!)
-    if (snowLevel >= 0.35f && !snowman.active && house.lastSnowmanDay != curDay && frand() < 0.14f) {
+    // Snowman: ONLY when real snow has actually fallen & accumulated deep enough on the meadow ground (max 1x/day)!
+    if (snowLevel >= 0.68f && !snowman.active && house.lastSnowmanDay != curDay && frand() < 0.18f) {
         house.lastSnowmanDay = curDay;
-        spawnFamilySnowman();
+        spawnFamilySnowman(false);
         return;
     }
     // NOTE: Morning Radio Taiso is triggered strictly ONCE per day at ~6:30 AM in updateHouse() (never repeated randomly!)
@@ -3508,13 +3508,16 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
     if (weather == WEATHER_THUNDERSTORM && frand() < 0.45f * dt) spawnLightning();
     else if (weather == WEATHER_TYPHOON && frand() < 0.25f * dt) spawnLightning();
 
-    // Snow accumulation / winter mountain frost baseline / melting
-    float minSnow = (activeSeason == SEASON_WINTER) ? 0.35f : 0.0f;
+    // Local ground/roof/tree snow accumulation: ONLY accumulates when real snow (WEATHER_SNOW) actually falls!
+    // (Distant alpine mountain peaks keep their own seasonal snowcap in drawTerrain without faking local ground snow.)
     if (weather == WEATHER_SNOW) {
-        if (snowLevel < 1.0f) snowLevel += dt * 0.025f;
-    } else {
-        if (snowLevel > minSnow) snowLevel = fmaxf(minSnow, snowLevel - dt * 0.002f);
-        else if (snowLevel < minSnow) snowLevel = fminf(minSnow, snowLevel + dt * 0.04f);
+        if (snowLevel < 1.0f) snowLevel += dt * 0.020f;
+    } else if (snowLevel > 0.0f) {
+        float tempC = getEffectiveTempC();
+        float meltRate = (isRainyWeather() && tempC > 1.0f) ? 0.008f
+                       : ((weather == WEATHER_CLEAR && currentHourFloat >= 8.0f && currentHourFloat <= 16.0f && tempC > 1.0f) ? 0.0035f
+                       : ((tempC <= 0.0f) ? 0.00025f : 0.0014f));
+        snowLevel = fmaxf(0.0f, snowLevel - dt * meltRate);
     }
     snowLevel = constrain(snowLevel, 0.0f, 1.0f);
 
@@ -4832,8 +4835,11 @@ void NatureScene::drawTerrain(uint16_t* fb) {
         hillFrontCol = lerp565(hillFrontCol, snowSun,   constrain(hillSnow * 0.62f, 0.0f, 0.62f));
     }
 
-    float capF    = constrain(snowLevel * 1.12f, 0.0f, 0.96f);
-    float frostF  = constrain((snowLevel - 0.12f) * 0.58f, 0.0f, 0.52f);
+    // Distant alpine peaks naturally keep winter snowcaps even on clear sunny winter days,
+    // while local ground/meadow/roof/tree snow strictly reflects real fallen snowLevel!
+    float mtnSnow = fmaxf(snowLevel, (activeSeason == SEASON_WINTER) ? 0.38f : 0.0f);
+    float capF    = constrain(mtnSnow * 1.12f, 0.0f, 0.96f);
+    float frostF  = constrain((mtnSnow - 0.12f) * 0.58f, 0.0f, 0.52f);
 
     uint16_t palette[12] = {
         hillBackCol,                                         // 0

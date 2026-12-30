@@ -533,9 +533,17 @@ void NatureScene::spawnUfoEvent(bool abductionScare) {
 // =========================================================================
 // PARENT & CHILD SNOWMAN BUILDING + GRADUAL MELTING
 // =========================================================================
-void NatureScene::spawnFamilySnowman() {
-    // Ensure a snowy vibe if triggered in debug
-    if (snowLevel < 0.30f) snowLevel = 0.45f;
+void NatureScene::spawnFamilySnowman(bool forceDebugSnow) {
+    if (forceDebugSnow) {
+        // Debug menu preview: blanket the meadow & roofs with genuine accumulated snow first!
+        if (snowLevel < 0.75f) {
+            snowLevel = 0.80f;
+            resetSnowZones(0.55f);
+        }
+    } else if (snowLevel < 0.68f) {
+        // Real-world guard: NEVER build a snowman when snow hasn't genuinely fallen & accumulated on the ground!
+        return;
+    }
 
     house.residents.clear();
     house.ropeActive = false;

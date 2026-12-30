@@ -939,7 +939,7 @@ public:
     void spawnOwl(int modeOverride = -1); // -1:random, 0:perched on tree, 1:flying
     void spawnInsect(int typeOverride = -1);
     void spawnUfoEvent(bool abductionScare = false);
-    void spawnFamilySnowman();
+    void spawnFamilySnowman(bool forceDebugSnow = false);
     void spawnHouseGroup(const char* type);
     void spawnCoupleKiss();
     void spawnFamilyJumpRope();

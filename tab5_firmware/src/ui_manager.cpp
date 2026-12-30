@@ -1873,7 +1873,7 @@ bool UiManager::handleDebugTouch(int tx, int ty) {
                     case 14: scene->spawnHouseGroup("couple_walk"); showToast("夫婦でお散歩!"); break;
                     case 15: scene->spawnHouseGroup("family_3"); showToast("家族3人でお散歩!"); break;
                     case 16: scene->spawnCoupleKiss(); showToast("仲良しハグ＆キス!"); break;
-                    case 17: scene->spawnFamilySnowman(); showToast("雪だるま作り!"); break;
+                    case 17: scene->spawnFamilySnowman(true); showToast("雪だるま作り!"); break;
                     case 18: scene->setWeather(WEATHER_DRIZZLE); scene->spawnPuddleSplash(); showToast("雨の長靴で水たまりチャポン!"); break;
                     case 19:
                         scene->setWeather(WEATHER_CLEAR);
