@@ -135,6 +135,15 @@ struct BirdEnt {
     float callTimer = 0.0f;
     float startleIconTimer = 0.0f;
     float friendlyHeartTimer = 0.0f;
+    // Per-bird independent kinematics & ground personality (ZERO synchronized clone movement!)
+    float indivPhase = 0.0f;
+    float indivWaveFreq = 0.0052f;
+    float indivWaveAmp = 24.0f;
+    float glidePeriod = 1.05f;
+    float groundActTimer = 1.5f;
+    float hopSpeedMul = 1.0f;
+    float groundVy = 0.0f;
+    uint8_t groundAct = 0; // 0:hopping/strolling, 1:paused looking around, 2:pecking grass seeds!
     bool alive = true;
 };
 

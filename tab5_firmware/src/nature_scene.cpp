@@ -1002,12 +1002,20 @@ void NatureScene::spawnBirdSpecies(uint8_t species, int countOverride) {
             b.y = baseY + frand(-14.0f, 14.0f) * S;
             b.cruiseY = b.y;
             b.vy = 0.0f;
-            b.speed = frand(64.0f, 82.0f) * S * dir;
-            b.delay = i * 0.25f;
+            b.speed = frand(60.0f, 86.0f) * S * dir;
+            b.delay = i * frand(0.18f, 0.55f);
             b.wingPhase = frand(0.0f, 6.283f);
-            b.flapFreq = frand(15.5f, 18.0f); // Quick lively warbler wingbeats!
-            b.glideTimer = -1.6f;
+            b.flapFreq = frand(15.0f, 18.8f); // Quick lively warbler wingbeats!
+            b.glideTimer = -frand(0.2f, 1.8f);
+            b.glidePeriod = frand(0.75f, 1.45f);
             b.glideBlend = 0.0f;
+            b.indivPhase = frand(0.0f, 6.283f);
+            b.indivWaveFreq = frand(0.0036f, 0.0072f);
+            b.indivWaveAmp = frand(18.0f, 34.0f);
+            b.drinkPhase = frand(0.0f, 6.283f);
+            b.hopSpeedMul = frand(0.72f, 1.32f);
+            b.groundAct = (uint8_t)(esp_random() % 3);
+            b.groundActTimer = frand(0.8f, 2.4f);
             b.scale = frand(0.82f, 0.96f) * S;
             b.species = BIRD_UGUISU;
             b.isNight = isN;
@@ -1042,17 +1050,19 @@ void NatureScene::spawnBirdSpecies(uint8_t species, int countOverride) {
     }
 
     for (int i = 0; i < cnt; ++i) {
-        float depthScale = isCrow ? frand(1.06f, 1.26f) : (isPigeon ? frand(0.98f, 1.14f) : frand(0.76f, 0.96f));
+        float depthScale = isCrow ? frand(1.06f, 1.26f) : (isPigeon ? frand(0.98f, 1.14f) : frand(0.74f, 0.98f));
         BirdEnt b;
-        b.x = sX - dir * frand(0.0f, 52.0f) * S;
-        b.y = constrain(baseY + frand(-24.0f, 24.0f) * S, H * 0.09f, H * 0.46f);
+        b.x = sX - dir * frand(0.0f, 92.0f) * S;
+        b.y = constrain(baseY + frand(-34.0f, 34.0f) * S, H * 0.08f, H * 0.48f);
         b.cruiseY = b.y;
-        b.speed = baseSpeed * (0.88f + frand(0.0f, 0.22f)) * dir;
-        b.delay = (i == 0) ? 0.0f : frand(0.08f, 0.55f);
+        b.speed = baseSpeed * frand(0.78f, 1.24f) * dir;
+        b.delay = (i == 0) ? 0.0f : frand(0.15f, 1.15f);
         b.visible = false;
         b.isForaging = false;
 
-        if (wantDescendAndLand) {
+        // Individual birds decide independently whether to descend or cruise through!
+        bool birdLands = wantDescendAndLand && (i == 0 || frand() < (isPigeon ? 0.85f : 0.72f));
+        if (birdLands) {
             b.flightState = 1; // Fly in from sky -> land on meadow, center pond rock, OR pond shore to drink water!
             if (i == 0 && frand() < 0.36f) {
                 b.landMode = 1; // Perch cleanly atop the large central pond boulder!
@@ -1065,29 +1075,38 @@ void NatureScene::spawnBirdSpecies(uint8_t species, int countOverride) {
                 b.landY = pond.cy + frand(-pond.ry * 0.30f, pond.ry * 0.35f);
                 b.forageTimer = frand(9.0f, 16.0f);
             } else {
-                b.landMode = 0; // Meadow foraging — strictly on open dry grass (NEVER inside parked cars or pond water!)
-                b.landX = constrain(clusterLandX + (i - cnt * 0.5f) * 20.0f * S + frand(-8.0f, 8.0f) * S, W * 0.36f, W * 0.68f);
-                b.landY = constrain(clusterLandY + frand(-10.0f, 12.0f) * S, H * 0.74f, H * 0.86f);
+                b.landMode = 0; // Meadow foraging — well spread out so each bird explores its own patch!
+                b.landX = constrain(clusterLandX + (i - cnt * 0.5f) * 26.0f * S + frand(-18.0f, 18.0f) * S, W * 0.34f, W * 0.72f);
+                b.landY = constrain(clusterLandY + frand(-16.0f, 18.0f) * S, H * 0.73f, H * 0.86f);
                 // Nudge away from parked family car & visitor car footprint so birds never land inside car bodies!
                 float famX = W * 0.568f, famY = house.y + 20.0f * S;
                 if (fabsf(b.landX - famX) < 54.0f * S && fabsf(b.landY - famY) < 12.0f * S) b.landY = famY + 14.0f * S;
                 if (carEvent.mode >= 1 && carEvent.mode <= 3 && fabsf(b.landX - carEvent.carX) < 54.0f * S && fabsf(b.landY - carEvent.carY) < 12.0f * S) b.landY = carEvent.carY + 13.0f * S;
-                b.forageTimer = isPigeon ? frand(12.0f, 22.0f) : frand(8.0f, 16.0f);
+                b.forageTimer = isPigeon ? frand(12.0f, 24.0f) : frand(7.5f, 19.0f);
             }
         } else {
-            b.flightState = 0; // Cruise across sky
+            b.flightState = 0; // Cruise across sky independently
             b.landMode = 0;
         }
 
         b.vy = 0.0f;
         b.wingPhase = frand(0.0f, 6.283f);
-        b.flapFreq = isCrow ? frand(9.2f, 11.2f) : (isPigeon ? frand(11.8f, 14.0f) : frand(16.5f, 20.0f));
-        b.glideTimer = -2.4f;
+        b.flapFreq = isCrow ? frand(8.8f, 11.6f) : (isPigeon ? frand(11.2f, 14.6f) : frand(15.2f, 21.5f));
+        b.glidePeriod = frand(0.72f, 1.48f);
+        b.glideTimer = -frand(0.15f, b.glidePeriod * 1.4f); // Unique bounding phase per bird!
         b.glideBlend = 0.0f;
+        b.indivPhase = frand(0.0f, 6.283f);
+        b.indivWaveFreq = frand(0.0034f, 0.0074f);
+        b.indivWaveAmp = frand(16.0f, 34.0f);
+        b.drinkPhase = frand(0.0f, 6.283f);
+        b.hopSpeedMul = frand(0.68f, 1.38f);
+        b.groundAct = (uint8_t)(esp_random() % 3);
+        b.groundActTimer = frand(0.7f, 2.4f);
+        b.groundVy = frand(-3.5f, 3.5f) * S;
         b.scale = depthScale * S;
         b.species = isPigeon ? BIRD_PIGEON : (isCrow ? BIRD_CROW : BIRD_SPARROW);
         b.isNight = isN;
-        b.callTimer = (i == 0) ? frand(3.0f, 6.5f) : 99.0f;
+        b.callTimer = (i == 0) ? frand(3.0f, 6.5f) : frand(7.5f, 15.0f);
         b.alive = true;
         birds.push_back(b);
     }
@@ -3620,7 +3639,11 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
                     // Pond shore drinking: face left toward the water!
                     b.speed = -8.0f * S;
                 } else {
-                    b.speed = ((b.speed >= 0.0f) ? 1.0f : -1.0f) * (b.species == BIRD_PIGEON ? 14.0f : 18.0f) * S;
+                    float dirRnd = (frand() < 0.5f) ? 1.0f : -1.0f;
+                    b.speed = dirRnd * (b.species == BIRD_PIGEON ? frand(11.0f, 17.0f) : frand(13.0f, 23.0f)) * b.hopSpeedMul * S;
+                    b.groundAct = (uint8_t)(esp_random() % 3);
+                    b.groundActTimer = frand(0.7f, 2.2f);
+                    b.groundVy = frand(-4.0f, 4.0f) * S;
                 }
             }
             continue;
@@ -3630,10 +3653,10 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
             // Landed: meadow foraging, perched on central pond rock, drinking water at shore, OR Swan swimming on pond!
             b.isForaging = true;
             b.forageTimer -= dt;
-            b.wingPhase += dt * (b.species == BIRD_PIGEON ? 6.2f : 4.8f);
+            b.wingPhase += dt * ((b.species == BIRD_PIGEON ? 5.8f : 4.6f) * (0.78f + 0.44f * b.hopSpeedMul));
             if (b.landMode == 2 || b.landMode == 3) {
                 float prevDip = sinf(b.drinkPhase);
-                b.drinkPhase += dt * (b.landMode == 2 ? 3.2f : 1.6f);
+                b.drinkPhase += dt * ((b.landMode == 2 ? 2.8f : 1.5f) * (0.80f + 0.40f * b.hopSpeedMul));
                 float curDip = sinf(b.drinkPhase);
                 if (prevDip < 0.85f && curDip >= 0.85f) {
                     float rx = b.x + ((b.speed >= 0.0f) ? 8.0f : -8.0f) * b.scale;
@@ -3685,12 +3708,12 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
                 b.landMode = 0;
                 b.startled = humanNear;
                 b.startleIconTimer = humanNear ? 0.95f : 0.0f;
-                float outDir = humanNear ? scareDir : ((b.speed >= 0.0f) ? 1.0f : -1.0f);
-                b.speed = outDir * (humanNear ? 30.0f : 22.0f) * S;
-                b.vy = (humanNear ? -62.0f : -46.0f) * S;
-                b.cruiseY = frand(H * 0.14f, H * 0.34f);
+                float outDir = humanNear ? scareDir : ((frand() < 0.55f) ? ((b.speed >= 0.0f) ? 1.0f : -1.0f) : ((b.speed >= 0.0f) ? -1.0f : 1.0f));
+                b.speed = outDir * (humanNear ? frand(24.0f, 40.0f) : frand(17.0f, 30.0f)) * S;
+                b.vy = (humanNear ? -frand(50.0f, 72.0f) : -frand(38.0f, 56.0f)) * S;
+                b.cruiseY = frand(H * 0.10f, H * 0.38f);
                 if (humanNear) {
-                    b.flapFreq *= 1.14f;
+                    b.flapFreq *= frand(1.08f, 1.22f);
                     if (sound) sound->triggerSfx(SFX_ANIMAL_STARTLE, 0.65f);
                 }
                 continue;
@@ -3711,11 +3734,32 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
                 // Perched cleanly on central pond rock OR sipping water at the pond bank (stays put!)
                 if (b.landMode == 2) b.speed = -8.0f * S;
             } else {
-                // Peaceful lawn pecking / head-bobbing stroll
-                float movePulse = (b.species == BIRD_PIGEON) ? 0.75f : (0.45f + 0.55f * fmaxf(0.0f, sinf(b.wingPhase)));
-                b.x += b.speed * dt * movePulse;
-                if (b.x < W * 0.34f && b.speed < 0.0f) b.speed = -b.speed;
-                if (b.x > W * 0.72f && b.speed > 0.0f) b.speed = -b.speed;
+                // Independent per-bird meadow foraging state machine (0:hopping/strolling, 1:paused alert, 2:pecking seeds!)
+                b.groundActTimer -= dt;
+                if (b.groundActTimer <= 0.0f) {
+                    float roll = frand();
+                    if (roll < 0.48f) {
+                        b.groundAct = 0; // Hop / stroll in an independent direction & speed!
+                        b.groundActTimer = frand(1.1f, 2.8f);
+                        float nd = (frand() < 0.55f) ? ((b.speed >= 0.0f) ? 1.0f : -1.0f) : ((b.speed >= 0.0f) ? -1.0f : 1.0f);
+                        b.speed = nd * (b.species == BIRD_PIGEON ? frand(10.0f, 16.0f) : frand(12.0f, 23.0f)) * b.hopSpeedMul * S;
+                        b.groundVy = frand(-4.5f, 4.5f) * S;
+                    } else if (roll < 0.76f) {
+                        b.groundAct = 1; // Pause & look around attentively
+                        b.groundActTimer = frand(0.8f, 2.2f);
+                        if (frand() < 0.45f) b.speed = -b.speed; // Quick curious glance the other way!
+                    } else {
+                        b.groundAct = 2; // Eagerly peck grass seeds on the spot!
+                        b.groundActTimer = frand(0.9f, 2.0f);
+                    }
+                }
+                if (b.groundAct == 0) {
+                    float movePulse = (b.species == BIRD_PIGEON) ? 0.78f : (0.30f + 0.70f * fmaxf(0.0f, sinf(b.wingPhase)));
+                    b.x += b.speed * dt * movePulse;
+                    b.y = constrain(b.y + b.groundVy * dt * movePulse, H * 0.72f, H * 0.86f);
+                    if (b.x < W * 0.34f && b.speed < 0.0f) b.speed = -b.speed;
+                    if (b.x > W * 0.72f && b.speed > 0.0f) b.speed = -b.speed;
+                }
             }
             continue;
         }
@@ -3723,7 +3767,8 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
         // flightState == 0 (organic curving cruise) or flightState == 3 (natural curving exponential climb!)
         if (b.flightState == 3) {
             float dirSign = (b.speed >= 0.0f) ? 1.0f : -1.0f;
-            float targetCruiseSpd = dirSign * ((b.species == BIRD_CROW ? 64.0f : (b.species == BIRD_PIGEON ? 62.0f : 74.0f)) * S);
+            float baseCruise = (b.species == BIRD_CROW ? 64.0f : (b.species == BIRD_PIGEON ? 62.0f : 74.0f)) * (0.82f + 0.34f * b.hopSpeedMul);
+            float targetCruiseSpd = dirSign * baseCruise * S;
             // Smooth curved acceleration: accelerates faster as climb flattens out!
             float climbFrac = constrain((b.y - b.cruiseY) / fmaxf(40.0f * S, H * 0.42f), 0.0f, 1.0f);
             float accelRate = 0.85f + (1.0f - climbFrac) * 1.45f;
@@ -3734,10 +3779,10 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
         }
         b.x += b.speed * dt;
 
-        // Authentic continuous wingbeat kinematics (natural bounding wave for small birds, steady beats for crows/swans!)
+        // Authentic continuous wingbeat kinematics (each sparrow bounds on its OWN independent glidePeriod!)
         if (b.species == BIRD_SPARROW || b.species == BIRD_UGUISU) {
             b.glideTimer -= dt;
-            if (b.glideTimer <= -1.05f) b.glideTimer = 0.22f;
+            if (b.glideTimer <= -b.glidePeriod) b.glideTimer = frand(0.16f, 0.30f);
             float targetTuck = (b.glideTimer > 0.0f && !b.startled && b.flightState == 0) ? 0.52f : 0.0f;
             b.glideBlend += (targetTuck - b.glideBlend) * fminf(1.0f, dt * 13.0f);
         } else {
@@ -3746,9 +3791,9 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
 
         b.wingPhase += dt * b.flapFreq * (1.0f - b.glideBlend * 0.48f);
 
-        // Organic curved aerodynamic trajectory (curved climb arc + meandering sky swoops + bounding wingbeat undulation!)
-        float swoopWave = sinf(b.x * 0.0052f + b.flapFreq * 0.9f) * 26.0f * S
-                        + cosf(b.x * 0.0023f + b.cruiseY * 0.03f) * 14.0f * S;
+        // Unique per-bird meandering aerodynamic trajectory (each bird has its OWN frequency, amplitude & phase!)
+        float swoopWave = sinf(b.x * b.indivWaveFreq + b.indivPhase) * b.indivWaveAmp * S
+                        + cosf(b.x * (b.indivWaveFreq * 0.46f) + b.indivPhase * 1.7f) * (b.indivWaveAmp * 0.55f) * S;
         float dynamicTargetY = constrain(b.cruiseY + swoopWave, H * 0.08f, H * 0.48f);
         float altRestore;
         if (b.flightState == 3) {
@@ -7997,12 +8042,15 @@ void NatureScene::drawBird(uint16_t* fb, const BirdEnt& b) {
         return;
     }
 
-    // 2. Cute perched/walking/drinking pose when landed on meadow, center pond rock, OR drinking at pond edge!
+    // 2. Cute perched/walking/pecking/drinking pose when landed on meadow, center pond rock, OR drinking at pond edge!
     if (b.isForaging) {
-        float hop = (b.species == BIRD_PIGEON || b.landMode == 1 || b.landMode == 2) ? 0.0f : (fmaxf(0.0f, sinf(b.wingPhase)) * 2.8f * s);
-        float headBob = (b.species == BIRD_PIGEON && b.landMode == 0) ? (sinf(b.wingPhase) * 1.4f * s * dir) : 0.0f;
-        float drinkDip = (b.landMode == 2) ? (fmaxf(0.0f, sinf(b.drinkPhase)) * 4.4f * s) : 0.0f;
-        float legWalk = (b.species == BIRD_PIGEON && b.landMode == 0) ? (sinf(b.wingPhase) * 1.4f * s) : 0.0f;
+        bool hoppingOnGround = (b.landMode == 0 && b.groundAct == 0);
+        bool peckingOnGround = (b.landMode == 0 && b.groundAct == 2);
+        float hop = (!hoppingOnGround || b.species == BIRD_PIGEON) ? 0.0f : (fmaxf(0.0f, sinf(b.wingPhase)) * 2.8f * s);
+        float headBob = (b.species == BIRD_PIGEON && hoppingOnGround) ? (sinf(b.wingPhase) * 1.4f * s * dir) : 0.0f;
+        float drinkDip = (b.landMode == 2) ? (fmaxf(0.0f, sinf(b.drinkPhase)) * 4.4f * s)
+                       : (peckingOnGround ? (fmaxf(0.0f, sinf(b.wingPhase * 2.1f)) * 3.8f * s) : 0.0f);
+        float legWalk = (b.species == BIRD_PIGEON && hoppingOnGround) ? (sinf(b.wingPhase) * 1.4f * s) : 0.0f;
         float bx = b.x, by = b.y - 3.8f * s - hop;
         drawLineBlend(fb, W, H, bx - 1.2f * s, by + 2.0f * s, bx - 1.6f * s + legWalk, b.y, beakCol, 1.0f, fmaxf(1.0f, 1.15f * s));
         drawLineBlend(fb, W, H, bx + 1.2f * s, by + 2.0f * s, bx + 1.4f * s - legWalk, b.y, beakCol, 1.0f, fmaxf(1.0f, 1.15f * s));
