@@ -5466,7 +5466,8 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
                     float pcx = wx + ww * 0.24f, pcy = fy - 1.2f * s;
                     fillEllipseRot(fb, W, H, pcx, pcy, 2.8f * s, 1.6f * s, 0.0f, rgb565(246, 194, 118), 0.94f);
                     fillCircleBlend(fb, W, H, pcx + 1.8f * s, pcy - 1.2f * s, 1.3f * s, rgb565(246, 194, 118), 0.96f);
-                    fillCircleBlend(fb, W, H, pcx + 1.4f * s, pcy - 0.2f * s, 0.65f * s, rgb565(46, 152, 242), 0.96f);
+                    drawLineBlend(fb, W, H, pcx + 0.7f * s, pcy - 0.9f * s, pcx + 2.0f * s, pcy - 0.1f * s, rgb565(34, 158, 254), 1.0f, fmaxf(1.2f, 1.1f * s));
+                    fillCircleBlend(fb, W, H, pcx + 2.0f * s, pcy + 0.1f * s, fmaxf(0.55f, 0.55f * s), rgb565(255, 226, 68), 1.0f);
                 }
             } else if (glowOn && house.christmasPresentsPlaced && isLeftWin) {
                 int gs = max(3, (int)(4.4f * s));

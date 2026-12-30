@@ -5232,12 +5232,13 @@ void NatureScene::drawDoghouseOnly(uint16_t* fb) {
         uint16_t matC   = lerp565(rgb565(156, 86, 62),  rgb565(52, 30, 26),  nightBlend * 0.78f);
         uint16_t furC   = lerp565(rgb565(228, 162, 74), rgb565(92, 66, 38),  nightBlend * 0.74f);
         uint16_t creamC = lerp565(rgb565(250, 236, 208), rgb565(110, 102, 92), nightBlend * 0.74f);
-        uint16_t colrC  = lerp565(rgb565(236, 44, 50),  rgb565(108, 24, 28), nightBlend * 0.70f);
+        uint16_t colrC  = lerp565(rgb565(248, 42, 50),  rgb565(168, 34, 40), nightBlend * 0.50f);
+        uint16_t tagC   = lerp565(rgb565(255, 224, 72), rgb565(192, 164, 52), nightBlend * 0.45f);
         // Cozy cushion mat right on the interior floor
         fillEllipseRot(fb, W, H, hx, hy - 1.2f * ds, 5.8f * ds, 1.6f * ds, 0.0f, matC, 0.96f);
         // Curled sleeping body framed cleanly inside the arched entrance
         fillEllipseRot(fb, W, H, hx + 0.8f * ds, hy - 3.4f * ds, 5.2f * ds, 3.2f * ds + breath * 0.5f, 0.0f, furC, 0.99f);
-        // Resting head on paws + pointed Shiba ear + closed sleepy eye + red collar
+        // Resting head on paws + pointed Shiba ear + closed sleepy eye + clearly visible red collar & golden tag on top!
         fillCircleBlend(fb, W, H, hx - 2.0f * ds, hy - 4.2f * ds, 2.9f * ds, furC, 0.99f);
         float earX[3] = { hx - 3.3f * ds, hx - 2.4f * ds, hx - 0.7f * ds };
         float earY[3] = { hy - 6.0f * ds, hy - 9.0f * ds, hy - 6.2f * ds };
@@ -5245,7 +5246,9 @@ void NatureScene::drawDoghouseOnly(uint16_t* fb) {
         fillCircleBlend(fb, W, H, hx - 3.3f * ds, hy - 3.5f * ds, 1.4f * ds, creamC, 0.96f);
         fillCircleBlend(fb, W, H, hx - 4.2f * ds, hy - 3.7f * ds, fmaxf(0.8f, 0.9f * ds), rgb565(24, 20, 20), 0.99f);
         drawLineBlend(fb, W, H, hx - 2.8f * ds, hy - 4.6f * ds, hx - 1.3f * ds, hy - 4.6f * ds, rgb565(28, 22, 20), 0.98f, 1.2f);
-        drawLineBlend(fb, W, H, hx - 0.1f * ds, hy - 5.8f * ds, hx + 0.8f * ds, hy - 2.4f * ds, colrC, 0.98f, fmaxf(1.4f, 1.7f * ds));
+        drawLineBlend(fb, W, H, hx - 0.2f * ds, hy - 6.0f * ds, hx + 0.9f * ds, hy - 2.0f * ds, rgb565(92, 16, 20), 0.95f, fmaxf(2.4f, 2.8f * ds));
+        drawLineBlend(fb, W, H, hx - 0.2f * ds, hy - 6.0f * ds, hx + 0.9f * ds, hy - 2.0f * ds, colrC, 1.0f, fmaxf(1.8f, 2.2f * ds));
+        fillCircleBlend(fb, W, H, hx + 0.8f * ds, hy - 1.9f * ds, fmaxf(1.1f, 1.35f * ds), tagC, 1.0f);
         // Gentle rising sleeping "z" breath indicator above roof!
         float zc = fmodf(petDog.zzzPhase * 0.45f, 1.0f);
         float za = sinf(zc * 3.1415926f) * 0.86f;
@@ -5273,7 +5276,19 @@ void NatureScene::drawPetDogOnly(uint16_t* fb) {
     uint16_t furC   = lerp565(rgb565(224, 158, 72), rgb565(94, 68, 38), nightBlend * 0.70f);
     uint16_t shadeC = lerp565(rgb565(188, 126, 52), rgb565(72, 50, 28), nightBlend * 0.70f);
     uint16_t creamC = lerp565(rgb565(248, 234, 206), rgb565(112, 104, 94), nightBlend * 0.70f);
-    uint16_t colrC  = lerp565(rgb565(232, 42, 48), rgb565(112, 24, 28), nightBlend * 0.65f);
+    uint16_t colrC  = lerp565(rgb565(248, 42, 50), rgb565(168, 34, 40), nightBlend * 0.48f);
+    uint16_t colrRim = lerp565(rgb565(126, 18, 22), rgb565(64, 12, 16), nightBlend * 0.55f);
+    uint16_t tagC   = lerp565(rgb565(255, 224, 68), rgb565(198, 168, 52), nightBlend * 0.45f);
+
+    // Draw unmistakable red collar + shining golden tag ALWAYS on top of neck/head seam so it NEVER vanishes in any action!
+    auto drawDogCollar = [&](float x0, float y0, float x1, float y1, float tagX, float tagY, bool showTag = true) {
+        drawLineBlend(fb, W, H, x0, y0, x1, y1, colrRim, 0.96f, fmaxf(2.9f, 3.4f * ds));
+        drawLineBlend(fb, W, H, x0, y0, x1, y1, colrC,   1.00f, fmaxf(2.1f, 2.5f * ds));
+        if (showTag) {
+            fillCircleBlend(fb, W, H, tagX, tagY, fmaxf(1.55f, 1.85f * ds), colrRim, 0.95f);
+            fillCircleBlend(fb, W, H, tagX, tagY, fmaxf(1.15f, 1.40f * ds), tagC,    1.00f);
+        }
+    };
 
     float by = d.y - d.dogJumpY;
     bool isSitting  = ((d.state == 1 || d.state == 4 || d.state == 7) && d.posture == 1 && d.walkBlend < 0.2f && !isSpinning);
@@ -5323,20 +5338,20 @@ void NatureScene::drawPetDogOnly(uint16_t* fb) {
         fillEllipseRot(fb, W, H, d.x + dir * 2.8f * ds, by - 7.8f * ds, 2.4f * ds, 4.2f * ds, -dir * 0.25f, creamC, 0.92f);
         drawLineBlend(fb, W, H, d.x + dir * 3.0f * ds, by - 7.2f * ds, d.x + dir * 3.8f * ds, by, furC, 1.0f, fmaxf(1.6f, 2.2f * ds));
         drawLineBlend(fb, W, H, d.x + dir * 1.4f * ds, by - 6.6f * ds, d.x + dir * 2.2f * ds, by, furC, 1.0f, fmaxf(1.5f, 2.0f * ds));
-        drawLineBlend(fb, W, H, d.x + dir * 1.2f * ds, by - 11.4f * ds, d.x + dir * 5.2f * ds, by - 10.0f * ds, colrC, 1.0f, fmaxf(1.7f, 2.3f * ds));
         headX = d.x + dir * 4.0f * ds;
         headY = by - 14.2f * ds;
         drawDogHead(headX, headY, false);
+        drawDogCollar(d.x + dir * 0.6f * ds, by - 11.4f * ds, d.x + dir * 5.2f * ds, by - 9.8f * ds, d.x + dir * 5.3f * ds, by - 8.7f * ds);
     } else if (isLying) {
         // Relaxed lying-down / sphinx sunbathing posture
         drawLineBlend(fb, W, H, d.x - dir * 7.5f * ds, by - 3.6f * ds, d.x - dir * 10.8f * ds + wag * 0.5f, by - 7.2f * ds, furC, 1.0f, fmaxf(1.7f, 2.3f * ds));
         fillEllipseRot(fb, W, H, d.x, by - 4.0f * ds, (4.8f + 4.2f * absD) * ds, 4.0f * ds, 0.0f, furC, 1.0f);
         fillEllipseRot(fb, W, H, d.x + dir * 1.2f * ds, by - 2.6f * ds, (3.0f + 2.2f * absD) * ds, 1.8f * ds, 0.0f, creamC, 0.90f);
         drawLineBlend(fb, W, H, d.x + dir * 5.2f * ds, by - 2.2f * ds, d.x + dir * 11.2f * ds, by - 0.6f * ds, furC, 1.0f, fmaxf(1.6f, 2.1f * ds));
-        drawLineBlend(fb, W, H, d.x + dir * 4.6f * ds, by - 6.8f * ds, d.x + dir * 7.4f * ds, by - 3.8f * ds, colrC, 1.0f, fmaxf(1.7f, 2.2f * ds));
         headX = d.x + dir * 8.2f * ds;
         headY = by - 7.6f * ds;
         drawDogHead(headX, headY, false);
+        drawDogCollar(d.x + dir * 4.2f * ds, by - 7.0f * ds, d.x + dir * 7.5f * ds, by - 3.5f * ds, d.x + dir * 7.8f * ds, by - 2.5f * ds);
     } else if (isSniffing || isDrinking) {
         // Curious ground/tree sniffing OR pond-edge water drinking posture (head & nose dipped low with rhythmic bob!)
         float bob = sinf(d.actPhase * (isDrinking ? 9.5f : 7.5f)) * 1.15f * ds;
@@ -5346,12 +5361,14 @@ void NatureScene::drawPetDogOnly(uint16_t* fb) {
         drawLineBlend(fb, W, H, d.x + legOff, by - 5.4f * ds, d.x + legOff + dir * 1.2f * ds, by, furC, 1.0f, fmaxf(1.6f, 2.2f * ds));
         fillEllipseRot(fb, W, H, d.x, by - 8.2f * ds, (4.8f + 3.8f * absD) * ds, 4.4f * ds, dir * 0.22f, furC, 1.0f);
         fillEllipseRot(fb, W, H, d.x + dir * 1.5f * ds, by - 6.6f * ds, (2.6f + 2.2f * absD) * ds, 2.2f * ds, dir * 0.20f, creamC, 0.90f);
-        // Sloped neck reaching down toward grass / pond water + red collar
+        // Sloped neck reaching down toward grass / pond water + head + red collar drawn ON TOP!
         headX = d.x + dir * (isDrinking ? 10.2f : 9.4f) * ds;
         headY = by - (isDrinking ? 4.4f : 5.6f) * ds + bob;
         drawLineBlend(fb, W, H, d.x + dir * 5.2f * ds, by - 8.2f * ds, headX - dir * 2.0f * ds, headY - 0.8f * ds, furC, 1.0f, fmaxf(2.6f, 3.8f * ds));
-        drawLineBlend(fb, W, H, d.x + dir * 5.8f * ds, by - 8.8f * ds, d.x + dir * 7.6f * ds, by - 5.6f * ds, colrC, 1.0f, fmaxf(1.7f, 2.2f * ds));
         drawDogHead(headX, headY, false);
+        float cx0 = d.x + dir * 5.2f * ds, cy0 = by - 9.4f * ds + bob * 0.35f;
+        float cx1 = d.x + dir * 7.6f * ds, cy1 = by - 5.2f * ds + bob * 0.65f;
+        drawDogCollar(cx0, cy0, cx1, cy1, cx1 + dir * 0.4f * ds, cy1 + 1.0f * ds);
     } else if (isPlayBow) {
         // Joyful classic canine Play-Bow ("あそぼうよ!"): front elbows flat on grass, rump & curly wagging tail high up!
         float bowBob = sinf(d.actPhase * 8.5f) * 0.7f * ds;
@@ -5365,10 +5382,12 @@ void NatureScene::drawPetDogOnly(uint16_t* fb) {
         // Playfully angled torso (rump high, chest dipped low!)
         fillEllipseRot(fb, W, H, d.x - dir * 0.4f * ds, by - 7.6f * ds + bowBob * 0.4f, 8.2f * ds, 4.3f * ds, dir * 0.42f, furC, 1.0f);
         fillEllipseRot(fb, W, H, d.x + dir * 2.2f * ds, by - 5.4f * ds + bowBob * 0.4f, 4.2f * ds, 2.2f * ds, dir * 0.35f, creamC, 0.92f);
-        drawLineBlend(fb, W, H, d.x + dir * 3.6f * ds, by - 8.2f * ds, d.x + dir * 6.4f * ds, by - 5.2f * ds, colrC, 1.0f, fmaxf(1.7f, 2.2f * ds));
         headX = d.x + dir * 8.4f * ds;
         headY = by - 8.4f * ds + bowBob;
         drawDogHead(headX, headY, false);
+        drawDogCollar(d.x + dir * 3.4f * ds, by - 8.8f * ds + bowBob * 0.5f,
+                      d.x + dir * 6.5f * ds, by - 4.8f * ds + bowBob * 0.5f,
+                      d.x + dir * 6.8f * ds, by - 3.7f * ds + bowBob * 0.5f);
     } else {
         // Standing / walking / running / 360-degree spinning Shiba Inu with smooth 3D foreshortening!
         float stride = sinf(d.animTime * 4.5f) * 3.2f * ds * (isSpinning ? 1.0f : d.walkBlend);
@@ -5380,24 +5399,31 @@ void NatureScene::drawPetDogOnly(uint16_t* fb) {
         float tailTipX  = d.x - dir * 10.2f * ds + wag;
 
         if (facingBack) {
-            // Back half of 360° spin: head drawn behind shoulders, curled wagging tail prominently in front of rump!
+            // Back half of 360° spin: head drawn behind shoulders, red collar visible cleanly across back of neck!
             drawDogHead(headX, headY, true);
             drawLineBlend(fb, W, H, d.x - legOff, by - 5.5f * ds, d.x - legOff - stride * absD, by, shadeC, 1.0f, fmaxf(1.6f, 2.2f * ds));
             drawLineBlend(fb, W, H, d.x + legOff, by - 5.5f * ds, d.x + legOff + stride * absD, by, furC,   1.0f, fmaxf(1.6f, 2.2f * ds));
             fillEllipseRot(fb, W, H, d.x, by - 8.5f * ds, bodyRx, 4.6f * ds, 0.0f, furC, 1.0f);
-            drawLineBlend(fb, W, H, d.x + dir * 4.2f * ds, by - 11.8f * ds, d.x + dir * 6.8f * ds, by - 8.8f * ds, colrC, 1.0f, fmaxf(1.6f, 2.1f * ds));
+            drawDogCollar(d.x + dir * 4.0f * ds - (1.0f - absD) * 2.8f * ds, by - 11.4f * ds,
+                          d.x + dir * 6.8f * ds + (1.0f - absD) * 2.8f * ds, by - 9.0f * ds,
+                          d.x + dir * 5.4f * ds, by - 9.6f * ds, false);
             drawLineBlend(fb, W, H, tailBaseX, by - 8.5f * ds, tailTipX, by - 14.5f * ds, furC, 1.0f, fmaxf(1.9f, 2.6f * ds));
             fillCircleBlend(fb, W, H, tailTipX, by - 14.5f * ds, 1.8f * ds, creamC, 0.92f);
         } else {
-            // Front / side half: tail behind, torso + cream chest + vivid red collar, head in front!
+            // Front / side half: tail behind, torso + cream chest, head, then VIVID RED COLLAR + GOLDEN TAG on top!
             drawLineBlend(fb, W, H, tailBaseX, by - 8.5f * ds, tailTipX, by - 14.5f * ds, furC, 1.0f, fmaxf(1.7f, 2.4f * ds));
             drawLineBlend(fb, W, H, d.x - legOff, by - 5.5f * ds, d.x - legOff - stride * absD, by, shadeC, 1.0f, fmaxf(1.6f, 2.2f * ds));
             drawLineBlend(fb, W, H, d.x + legOff, by - 5.5f * ds, d.x + legOff + stride * absD, by, furC,   1.0f, fmaxf(1.6f, 2.2f * ds));
             fillEllipseRot(fb, W, H, d.x, by - 8.5f * ds, bodyRx, 4.6f * ds, 0.0f, furC, 1.0f);
             fillEllipseRot(fb, W, H, d.x + dir * 1.2f * ds, by - 6.8f * ds, (2.8f + 2.4f * absD) * ds, 2.4f * ds, 0.0f, creamC, 0.92f);
-            drawLineBlend(fb, W, H, d.x + dir * 4.5f * ds - (1.0f - absD) * 2.2f * ds, by - 11.6f * ds,
-                          d.x + dir * 7.2f * ds + (1.0f - absD) * 2.2f * ds, by - 8.8f * ds, colrC, 1.0f, fmaxf(1.7f, 2.2f * ds));
             drawDogHead(headX, headY, false);
+            float cx0 = d.x + dir * 4.2f * ds - (1.0f - absD) * 3.0f * ds;
+            float cy0 = by - (11.5f - (1.0f - absD) * 1.4f) * ds;
+            float cx1 = d.x + dir * 7.2f * ds + (1.0f - absD) * 3.0f * ds;
+            float cy1 = by - (8.4f + (1.0f - absD) * 1.7f) * ds;
+            float tx  = (absD < 0.45f) ? (d.x + dir * 5.6f * ds) : (cx1 + dir * 0.2f * ds);
+            float ty  = (absD < 0.45f) ? (by - 8.4f * ds)        : (cy1 + 0.9f * ds);
+            drawDogCollar(cx0, cy0, cx1, cy1, tx, ty);
         }
     }
 
@@ -5442,8 +5468,9 @@ void NatureScene::drawPetCatOnly(uint16_t* fb) {
         uint16_t shadeC = lerp565(rgb565(214, 158, 86),  rgb565(82, 64, 42),  nightBlend * 0.70f);
         uint16_t creamC = lerp565(rgb565(254, 238, 212), rgb565(118, 106, 92), nightBlend * 0.70f);
         uint16_t strpC  = lerp565(rgb565(192, 118, 48),  rgb565(76, 48, 26),  nightBlend * 0.70f);
-        uint16_t colrC  = rgb565(46, 152, 242); // Bright blue pet collar!
-        uint16_t bellC  = rgb565(255, 224, 68); // Tiny golden bell!
+        uint16_t colrC   = lerp565(rgb565(34, 158, 254), rgb565(30, 114, 198), nightBlend * 0.45f); // Vivid bright blue pet collar!
+        uint16_t colrRim = lerp565(rgb565(14, 68, 134),  rgb565(12, 42, 86),   nightBlend * 0.55f);
+        uint16_t bellC   = lerp565(rgb565(255, 226, 68), rgb565(202, 174, 54), nightBlend * 0.42f); // Shining golden bell!
         float hopLift = (c.hopPhase > 0.0f) ? (sinf(c.hopPhase * 3.1415926f) * 9.0f * cs) : 0.0f;
         bool inShallowWater = (hopLift < 0.5f && isPointInPondWater(c.x, c.y));
         float sinkY = inShallowWater ? (3.2f * cs) : 0.0f;
@@ -5456,6 +5483,7 @@ void NatureScene::drawPetCatOnly(uint16_t* fb) {
         }
 
         float headX, headY;
+        float colX0, colY0, colX1, colY1, bellX, bellY;
         if (isSitting) {
             // Cozy solid sitting cat posture ("おすわり") with wrapped tail!
             drawLineBlend(fb, W, H, c.x - dir * 4.5f * cs, cy - 2.0f * cs, c.x - dir * 8.2f * cs + tw * 0.6f, cy - 7.5f * cs, furC, 1.0f, fmaxf(1.6f, 2.2f * cs));
@@ -5463,10 +5491,11 @@ void NatureScene::drawPetCatOnly(uint16_t* fb) {
             fillEllipseRot(fb, W, H, c.x + dir * 0.8f * cs, cy - 6.8f * cs, 4.0f * cs, 5.2f * cs, -dir * 0.28f, furC, 1.0f);
             fillEllipseRot(fb, W, H, c.x + dir * 2.6f * cs, cy - 6.4f * cs, 2.0f * cs, 3.4f * cs, -dir * 0.20f, creamC, 1.0f);
             drawLineBlend(fb, W, H, c.x + dir * 2.2f * cs, cy - 5.2f * cs, c.x + dir * 2.8f * cs, cy, furC, 1.0f, fmaxf(1.5f, 2.0f * cs));
-            drawLineBlend(fb, W, H, c.x + dir * 0.6f * cs, cy - 10.2f * cs, c.x + dir * 4.4f * cs, cy - 9.0f * cs, colrC, 1.0f, fmaxf(1.5f, 2.0f * cs));
-            fillCircleBlend(fb, W, H, c.x + dir * 4.5f * cs, cy - 8.4f * cs, fmaxf(1.1f, 1.4f * cs), bellC, 1.0f);
             headX = c.x + dir * 3.0f * cs;
             headY = cy - 12.6f * cs;
+            colX0 = c.x + dir * 0.2f * cs; colY0 = cy - 10.2f * cs;
+            colX1 = c.x + dir * 4.8f * cs; colY1 = cy - 8.7f * cs;
+            bellX = c.x + dir * 4.9f * cs; bellY = cy - 7.8f * cs;
         } else {
             // Solid walking / roaming cat with 4 legs + filled neck/chest (ZERO gaps!)
             float stride = sinf(c.animTime * 4.8f) * 2.6f * cs * c.walkBlend;
@@ -5480,10 +5509,11 @@ void NatureScene::drawPetCatOnly(uint16_t* fb) {
             fillEllipseRot(fb, W, H, c.x + dir * 0.8f * cs, cy - 5.2f * cs, 4.4f * cs, 1.8f * cs, 0.0f, creamC, 1.0f);
             drawLineBlend(fb, W, H, c.x - 2.0f * cs, cy - 10.4f * cs, c.x - 2.0f * cs, cy - 7.0f * cs, strpC, 1.0f, fmaxf(1.2f, 1.5f * cs));
             drawLineBlend(fb, W, H, c.x + 0.8f * cs, cy - 10.4f * cs, c.x + 0.8f * cs, cy - 7.0f * cs, strpC, 1.0f, fmaxf(1.2f, 1.5f * cs));
-            drawLineBlend(fb, W, H, c.x + dir * 3.4f * cs, cy - 10.2f * cs, c.x + dir * 6.4f * cs, cy - 7.4f * cs, colrC, 1.0f, fmaxf(1.5f, 2.0f * cs));
-            fillCircleBlend(fb, W, H, c.x + dir * 6.5f * cs, cy - 6.8f * cs, fmaxf(1.1f, 1.4f * cs), bellC, 1.0f);
             headX = c.x + dir * 6.4f * cs;
             headY = cy - 11.4f * cs;
+            colX0 = c.x + dir * 3.1f * cs; colY0 = cy - 10.4f * cs;
+            colX1 = c.x + dir * 6.8f * cs; colY1 = cy - 7.0f * cs;
+            bellX = c.x + dir * 7.0f * cs; bellY = cy - 6.1f * cs;
         }
         bool isMeowingAtDoor = (c.state == 8 && c.meowFxTimer > 0.0f);
         if (isMeowingAtDoor) {
@@ -5499,6 +5529,11 @@ void NatureScene::drawPetCatOnly(uint16_t* fb) {
         fillPolygonBlend(fb, W, H, ear2x, ear2y, 3, shadeC, 1.0f);
         fillCircleBlend(fb, W, H, headX + dir * 1.6f * cs, headY - 0.5f * cs, fmaxf(0.75f, 0.9f * cs), rgb565(32, 46, 32), 1.0f);
         fillCircleBlend(fb, W, H, headX + dir * 3.4f * cs, headY + 0.4f * cs, fmaxf(0.65f, 0.75f * cs), rgb565(242, 132, 146), 1.0f);
+        // Draw vivid BLUE collar + shining GOLDEN BELL strictly ON TOP of head/neck seam so it NEVER disappears in any action!
+        drawLineBlend(fb, W, H, colX0, colY0, colX1, colY1, colrRim, 0.96f, fmaxf(2.6f, 3.2f * cs));
+        drawLineBlend(fb, W, H, colX0, colY0, colX1, colY1, colrC,   1.00f, fmaxf(1.9f, 2.4f * cs));
+        fillCircleBlend(fb, W, H, bellX, bellY, fmaxf(1.55f, 1.85f * cs), colrRim, 0.96f);
+        fillCircleBlend(fb, W, H, bellX, bellY, fmaxf(1.20f, 1.45f * cs), bellC,   1.00f);
         if (isMeowingAtDoor) {
             // Cute tiny open pink meow mouth + delicate expanding voice-ripple lines radiating toward the door!
             float mProg = 1.0f - constrain(c.meowFxTimer / 1.35f, 0.0f, 1.0f);
