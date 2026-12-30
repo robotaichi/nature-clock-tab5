@@ -6150,8 +6150,9 @@ void NatureScene::drawTree(uint16_t* fb) {
                 if (rawMinX[srcR] > rawMaxX[srcR]) continue;
 
                 float rFrac = constrain((float)r * invMaxR, 0.0f, 1.0f);
-                // Natural optical penumbra: crisp near trunk base (~1.8px), softly diffusing wider out at the crown (~10px)!
-                float penumbra = (1.8f + rFrac * 8.8f) * S;
+                // Natural optical penumbra: crisp near trunk base, diffusing wider out at the crown AND softer at low sunset/sunrise sun!
+                float lowSunSoft = 1.0f + constrain(fabsf(dxH) * 0.28f, 0.0f, 0.52f);
+                float penumbra = (1.8f + rFrac * 9.2f) * lowSunSoft * S;
                 float edgePad  = penumbra * 0.65f;
                 float leftEdge  = smMinX[srcR] - edgePad;
                 float rightEdge = smMaxX[srcR] + edgePad;
@@ -6243,10 +6244,15 @@ void NatureScene::drawTree(uint16_t* fb) {
         lerp565(leafDay[2], leafNight[2], nightBlend)
     };
 
-    // Per-bough physical snow load colors + directional sun-side highlight / shadow-side depth!
+    // Per-bough physical snow load colors + directional sun-side highlight (warm golden-amber at sunset/sunrise!) / shadow-side depth!
+    float goldenRim = 0.0f;
+    if (currentHourFloat >= 5.2f && currentHourFloat <= 7.4f)      goldenRim = 1.0f - fabsf(currentHourFloat - 6.2f) / 1.2f;
+    else if (currentHourFloat >= 15.8f && currentHourFloat <= 18.2f) goldenRim = 1.0f - fabsf(currentHourFloat - 17.0f) / 1.2f;
+    goldenRim = constrain(goldenRim, 0.0f, 1.0f);
     uint16_t snowTopCol = lerp565(rgb565(248, 252, 255), rgb565(170, 192, 218), nightBlend * 0.74f);
     uint16_t snowLipCol = lerp565(rgb565(192, 210, 230), rgb565( 96, 118, 150), nightBlend * 0.76f);
-    uint16_t sunRimTint = lerp565(rgb565(255, 242, 196), rgb565(156, 184, 224), nightBlend);
+    uint16_t dayRimCol  = lerp565(rgb565(255, 242, 196), rgb565(255, 168, 86), goldenRim * 0.80f);
+    uint16_t sunRimTint = lerp565(dayRimCol, rgb565(156, 184, 224), nightBlend);
     uint16_t shdTint    = lerp565(rgb565(16, 36, 28), rgb565(6, 12, 22), nightBlend);
 
     uint16_t snowBoughCol[4][3][3]; // [boughIdx][shade][snowZone]
