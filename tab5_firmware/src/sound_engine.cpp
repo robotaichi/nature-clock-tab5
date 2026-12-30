@@ -741,23 +741,11 @@ float SoundEngine::renderVoiceSample(SynthVoice& v, float dt, float wNoise) {
             break;
         }
         case SFX_TAG_POP: {
-            // Warm, gentle acoustic wooden-marimba double tap (replaces harsh 8-bit gameboy beep!)
-            float s = 0.0f;
-            if (t < 0.14f) {
-                float atk = fminf(1.0f, t / 0.006f);
-                float e1 = atk * expf(-t * 24.0f);
-                v.phase1 += TWO_PI_F * 523.25f * dt;
-                v.phase2 += TWO_PI_F * (523.25f * 3.92f) * dt;
-                s += (fastSinA(v.phase1) * 0.82f + fastSinA(v.phase2) * expf(-t * 65.0f) * 0.18f) * e1 * 0.26f;
-            }
-            if (t >= 0.085f) {
-                float lt = t - 0.085f;
-                float atk = fminf(1.0f, lt / 0.006f);
-                float e2 = atk * expf(-lt * 20.0f);
-                v.phase3 += TWO_PI_F * 659.25f * dt;
-                s += fastSinA(v.phase3) * e2 * 0.28f;
-            }
-            out = s;
+            // Cheerful soft playful pop/giggle chime when tagged in おにごっこ!
+            float env = sinf(constrain(p, 0.0f, 1.0f) * 3.14159f);
+            float f0 = (t < 0.13f) ? 660.0f : 880.0f;
+            v.phase1 += TWO_PI_F * f0 * dt;
+            out = sinf(v.phase1) * env * 0.24f;
             break;
         }
         case SFX_UFO_BEAM: {
