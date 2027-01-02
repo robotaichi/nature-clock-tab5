@@ -356,6 +356,24 @@ static void applySoftwareUltraDim(uint16_t* buf, int count, uint8_t curBri) {
     }
 }
 
+static float getLocalUtcOffsetHours(time_t ep) {
+    if (ep < 1700000000L) ep = 1735776000L;
+    struct tm lt = {}, gt = {};
+    if (!localtime_r(&ep, &lt) || !gmtime_r(&ep, &gt)) return 9.0f;
+    auto civilDays = [](int y, int m, int d) -> int32_t {
+        y -= (m <= 2) ? 1 : 0;
+        int32_t era = (y >= 0 ? y : y - 399) / 400;
+        uint32_t yoe = (uint32_t)(y - era * 400);
+        uint32_t doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+        uint32_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        return era * 146097 + (int32_t)doe - 719468;
+    };
+    int32_t dDiff = civilDays(lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday)
+                  - civilDays(gt.tm_year + 1900, gt.tm_mon + 1, gt.tm_mday);
+    int diffMin = dDiff * 1440 + (lt.tm_hour - gt.tm_hour) * 60 + (lt.tm_min - gt.tm_min);
+    return (float)diffMin / 60.0f;
+}
+
 static uint8_t computeTargetBrightness(float hourFloat, bool& outIsDimmed) {
     outIsDimmed = false;
     float baseF = (float)g_settings.brightness;
@@ -367,15 +385,21 @@ static uint8_t computeTargetBrightness(float hourFloat, bool& outIsDimmed) {
         float t = constrain(log10f(g_tel.ambientLux + 1.0f) / 3.0f, 0.0f, 1.0f);
         baseF = minNightF + (baseF - minNightF) * (t * t * 0.4f + t * 0.6f);
     } else if (g_settings.nightAutoDim) {
-        // 2. Smooth 24h solar twilight dimming curve (dusk 17:30-22:00, deep night 22:00-05:30, dawn 05:30-08:00)
+        // 2. Smooth 24h solar twilight dimming curve synced to today's real-world sunrise & sunset!
+        float sr = g_scene.getSunriseHour();
+        float ss = g_scene.getSunsetHour();
+        float duskStart = constrain(ss - 0.25f, 15.0f, 20.5f);
+        float duskEnd   = fmaxf(21.5f, duskStart + 2.5f);
+        float dawnStart = constrain(sr - 0.60f, 3.5f, 7.5f);
+        float dawnEnd   = dawnStart + 2.4f;
         float nightWeight = 0.0f;
-        if (hourFloat >= 22.0f || hourFloat < 5.5f) {
+        if (hourFloat >= duskEnd || hourFloat < dawnStart) {
             nightWeight = 1.0f;
-        } else if (hourFloat >= 17.5f && hourFloat < 22.0f) {
-            float u = (hourFloat - 17.5f) / 4.5f;
+        } else if (hourFloat >= duskStart && hourFloat < duskEnd) {
+            float u = (hourFloat - duskStart) / fmaxf(0.5f, duskEnd - duskStart);
             nightWeight = 0.5f - 0.5f * cosf(u * 3.14159265f);
-        } else if (hourFloat >= 5.5f && hourFloat < 8.0f) {
-            float u = (hourFloat - 5.5f) / 2.5f;
+        } else if (hourFloat >= dawnStart && hourFloat < dawnEnd) {
+            float u = (hourFloat - dawnStart) / fmaxf(0.5f, dawnEnd - dawnStart);
             nightWeight = 0.5f + 0.5f * cosf(u * 3.14159265f);
         }
         baseF = baseF + (minNightF - baseF) * nightWeight;
@@ -580,20 +604,25 @@ void loop() {
     g_timeWifi.serviceMainThreadHooks();
     g_timeWifi.update(dt);
     RealWeatherData rw;
-    if (g_timeWifi.consumeWeatherUpdated(rw) && rw.valid && g_settings.realWeatherEnabled) {
-        g_scene.setWeather(rw.weather, true);
-        g_scene.setRealWindSpeedKmh(rw.windSpeedKmh);
-        g_scene.setRealTemperatureC(rw.temperatureC);
-        bool changed = !g_settings.hasSavedWeather ||
-                       g_settings.savedWeather != (uint8_t)rw.weather ||
-                       fabsf(g_settings.savedTempC - rw.temperatureC) >= 1.0f ||
-                       fabsf(g_settings.savedWindKmh - rw.windSpeedKmh) >= 3.0f;
-        if (changed) {
-            g_settings.hasSavedWeather = true;
-            g_settings.savedWeather = (uint8_t)rw.weather;
-            g_settings.savedTempC = rw.temperatureC;
-            g_settings.savedWindKmh = rw.windSpeedKmh;
-            g_settings.save();
+    if (g_timeWifi.consumeWeatherUpdated(rw) && rw.valid) {
+        if (rw.hasSolarTimes) {
+            g_scene.setRealSolarTimes(rw.sunriseHour, rw.sunsetHour, rw.solarMonth, rw.solarDay);
+        }
+        if (g_settings.realWeatherEnabled) {
+            g_scene.setWeather(rw.weather, true);
+            g_scene.setRealWindSpeedKmh(rw.windSpeedKmh);
+            g_scene.setRealTemperatureC(rw.temperatureC);
+            bool changed = !g_settings.hasSavedWeather ||
+                           g_settings.savedWeather != (uint8_t)rw.weather ||
+                           fabsf(g_settings.savedTempC - rw.temperatureC) >= 1.0f ||
+                           fabsf(g_settings.savedWindKmh - rw.windSpeedKmh) >= 3.0f;
+            if (changed) {
+                g_settings.hasSavedWeather = true;
+                g_settings.savedWeather = (uint8_t)rw.weather;
+                g_settings.savedTempC = rw.temperatureC;
+                g_settings.savedWindKmh = rw.windSpeedKmh;
+                g_settings.save();
+            }
         }
     }
     // Also remember active weather if changed manually / before next reboot (writes ONLY on actual change!)
@@ -609,9 +638,11 @@ void loop() {
 
     float hourFloat = g_timeWifi.getHourFloat();
     int tzIdx = constrain((int)g_settings.timezoneIdx, 0, TIMEZONE_COUNT - 1);
-    bool isSouthern = g_settings.useAutoLocation
-                          ? (g_settings.cachedLat < 0.0f)
-                          : TIMEZONES[tzIdx].southernHemisphere;
+    float obsLat = g_settings.useAutoLocation ? g_settings.cachedLat : TIMEZONES[tzIdx].lat;
+    float obsLon = g_settings.useAutoLocation ? g_settings.cachedLon : TIMEZONES[tzIdx].lon;
+    bool isSouthern = (obsLat < 0.0f);
+    // Keep daily real-world Sunrise & Sunset synchronized with live observer location & timezone!
+    g_scene.setObserverLocation(obsLat, obsLon, getLocalUtcOffsetHours(time(nullptr)));
     g_scene.update(dt, hourFloat, g_timeWifi.getMonth1Based(), g_timeWifi.getDayOfMonth(),
                    (SeasonType)g_settings.seasonOverride, isSouthern);
     AmbientAudioState audioState;

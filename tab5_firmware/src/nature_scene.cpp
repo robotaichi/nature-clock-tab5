@@ -5,43 +5,170 @@
 
 using namespace gfx;
 
-struct ZodiacDef {
+// =========================================================================
+// REAL-WORLD J2000 ASTRONOMICAL CONSTELLATION CATALOG (14 Iconic Constellations)
+// Exact J2000 Right Ascension (hours), Declination (deg), visual magnitude & spectral class!
+// Spectral class: 0=O/B icy blue-white, 1=A/F pure white, 2=G golden, 3=K warm orange, 4=M fiery red-orange
+// =========================================================================
+struct RealStarDef {
+    float raH;
+    float decDeg;
+    float mag;
+    uint8_t spec;
+};
+
+struct RealConstellationDef {
     const char* name;
-    int starCount;
-    int8_t stars[8][2];
-    int lineCount;
-    int8_t lines[6][2];
+    uint8_t starCount;
+    RealStarDef stars[8];
+    uint8_t lineCount;
+    uint8_t lines[8][2];
 };
 
-static const ZodiacDef ZODIAC_DATA[12] = {
-    { "Aries",       4, {{0,0},{20,-5},{40,5},{50,15}},                             3, {{0,1},{1,2},{2,3}} },
-    { "Taurus",      5, {{0,0},{10,10},{20,5},{40,20},{40,-10}},                    4, {{0,1},{1,2},{2,3},{2,4}} },
-    { "Gemini",      5, {{0,0},{10,0},{0,40},{10,40},{5,20}},                       4, {{0,2},{1,3},{0,1},{2,3}} },
-    { "Cancer",      5, {{0,0},{10,10},{10,-10},{20,0},{30,0}},                     4, {{0,3},{1,3},{2,3},{3,4}} },
-    { "Leo",         6, {{0,0},{10,-10},{20,-10},{30,0},{25,15},{50,20}},           5, {{0,1},{1,2},{2,3},{3,4},{3,5}} },
-    { "Virgo",       6, {{0,0},{10,10},{20,0},{30,10},{40,0},{30,20}},              5, {{0,1},{1,2},{2,3},{3,4},{2,5}} },
-    { "Libra",       4, {{0,0},{20,-10},{40,0},{20,10}},                            4, {{0,1},{1,2},{1,3},{3,0}} },
-    { "Scorpio",     6, {{0,0},{10,-5},{20,0},{20,20},{10,30},{30,30}},             5, {{0,1},{1,2},{2,3},{3,4},{4,5}} },
-    { "Sagittarius", 6, {{0,0},{10,0},{20,-10},{20,10},{30,0},{40,0}},              5, {{0,1},{1,2},{1,3},{1,4},{4,5}} },
-    { "Capricorn",   4, {{0,0},{20,-10},{40,0},{20,10}},                            4, {{0,1},{1,2},{2,3},{3,0}} },
-    { "Aquarius",    8, {{0,0},{10,5},{20,0},{30,5},{40,0},{10,15},{20,10},{30,15}},6, {{0,1},{1,2},{2,3},{3,4},{5,6},{6,7}} },
-    { "Pisces",      5, {{0,0},{10,10},{20,0},{30,10},{15,5}},                      2, {{0,4},{4,3}} }
-};
+static constexpr int REAL_CONST_COUNT = 14;
+static const RealConstellationDef REAL_CONSTELLATIONS[REAL_CONST_COUNT] = {
+    // 0: Orion (オリオン座 — Winter iconic hourglass + 3-star belt!)
+    { "Orion", 7, {
+        { 5.9195f,  7.407f, 0.50f, 4 }, // 0: Betelgeuse (red-orange supergiant!)
+        { 5.4189f,  6.350f, 1.64f, 0 }, // 1: Bellatrix
+        { 5.2423f, -8.202f, 0.13f, 0 }, // 2: Rigel (blazing blue-white!)
+        { 5.7959f, -9.670f, 2.09f, 0 }, // 3: Saiph
+        { 5.6793f, -1.943f, 1.77f, 0 }, // 4: Alnitak (belt L)
+        { 5.6036f, -1.202f, 1.69f, 0 }, // 5: Alnilam (belt C)
+        { 5.5334f, -0.299f, 2.23f, 0 }  // 6: Mintaka (belt R)
+    }, 8, {{0,1},{0,4},{1,6},{4,5},{5,6},{4,3},{6,2},{2,3}} },
 
-static int getZodiacIndex(int m, int d) {
-    if ((m==3 && d>=21) || (m==4 && d<=19)) return 0;
-    if ((m==4 && d>=20) || (m==5 && d<=20)) return 1;
-    if ((m==5 && d>=21) || (m==6 && d<=21)) return 2;
-    if ((m==6 && d>=22) || (m==7 && d<=22)) return 3;
-    if ((m==7 && d>=23) || (m==8 && d<=22)) return 4;
-    if ((m==8 && d>=23) || (m==9 && d<=22)) return 5;
-    if ((m==9 && d>=23) || (m==10 && d<=23)) return 6;
-    if ((m==10 && d>=24) || (m==11 && d<=22)) return 7;
-    if ((m==11 && d>=23) || (m==12 && d<=21)) return 8;
-    if ((m==12 && d>=22) || (m==1 && d<=19)) return 9;
-    if ((m==1 && d>=20) || (m==2 && d<=18)) return 10;
-    return 11;
-}
+    // 1: Canis Major (おおいぬ座 — Sirius, brightest star in Earth's sky!)
+    { "Canis Major", 6, {
+        { 6.7525f, -16.716f, -1.46f, 0 }, // 0: Sirius (icy blue-white beacon!)
+        { 6.3783f, -17.956f,  1.98f, 0 }, // 1: Mirzam
+        { 7.1399f, -26.393f,  1.83f, 1 }, // 2: Wezen
+        { 6.9771f, -28.972f,  1.50f, 0 }, // 3: Adhara
+        { 7.4016f, -29.303f,  2.45f, 0 }, // 4: Aludra
+        { 7.0626f, -15.633f,  4.11f, 0 }  // 5: Muliphein
+    }, 5, {{1,0},{0,5},{0,2},{2,3},{2,4}} },
+
+    // 2: Taurus (おうし座 — fiery Aldebaran + Hyades V + Pleiades Subaru!)
+    { "Taurus", 7, {
+        { 4.5987f, 16.509f, 0.85f, 3 }, // 0: Aldebaran (orange giant!)
+        { 5.4382f, 28.607f, 1.65f, 0 }, // 1: Elnath (horn tip N)
+        { 5.6274f, 21.143f, 3.00f, 0 }, // 2: Zeta Tau (horn tip S)
+        { 4.4769f, 19.180f, 3.53f, 3 }, // 3: Ain
+        { 4.3299f, 15.628f, 3.65f, 3 }, // 4: Hyadum I (V apex)
+        { 4.4777f, 15.871f, 3.40f, 1 }, // 5: Theta2 Tau
+        { 3.7914f, 24.105f, 2.87f, 0 }  // 6: Alcyone / Pleiades (すばる!)
+    }, 6, {{1,3},{3,4},{4,5},{5,0},{0,2},{3,6}} },
+
+    // 3: Gemini (ふたご座 — Castor & warm golden Pollux!)
+    { "Gemini", 6, {
+        { 7.5767f, 31.888f, 1.58f, 1 }, // 0: Castor
+        { 7.7553f, 28.026f, 1.14f, 3 }, // 1: Pollux (golden orange!)
+        { 6.6285f, 16.399f, 1.93f, 1 }, // 2: Alhena
+        { 7.3355f, 21.982f, 3.53f, 1 }, // 3: Wasat
+        { 6.3827f, 22.514f, 2.88f, 4 }, // 4: Tejat
+        { 6.7322f, 25.131f, 2.98f, 2 }  // 5: Mebsuta
+    }, 5, {{0,1},{0,5},{5,4},{1,3},{3,2}} },
+
+    // 4: Auriga (ぎょしゃ座 — golden Capella pentagon!)
+    { "Auriga", 5, {
+        { 5.2782f, 45.998f, 0.08f, 2 }, // 0: Capella (warm gold!)
+        { 5.9921f, 44.947f, 1.90f, 1 }, // 1: Menkalinan
+        { 5.9953f, 37.213f, 2.62f, 1 }, // 2: Mahasim
+        { 4.9499f, 33.166f, 2.69f, 3 }, // 3: Hassaleh
+        { 5.4382f, 28.607f, 1.65f, 0 }  // 4: Elnath (shared horn)
+    }, 5, {{0,1},{1,2},{2,4},{4,3},{3,0}} },
+
+    // 5: Leo (しし座 — Spring Sickle "?" + Regulus & Denebola!)
+    { "Leo", 7, {
+        { 10.1395f, 11.967f, 1.35f, 0 }, // 0: Regulus
+        { 10.3329f, 19.841f, 2.08f, 3 }, // 1: Algieba
+        { 10.2782f, 23.417f, 3.44f, 1 }, // 2: Adhafera
+        {  9.8794f, 26.007f, 3.88f, 3 }, // 3: Rasalas
+        { 11.8177f, 14.572f, 2.14f, 1 }, // 4: Denebola
+        { 11.2351f, 20.524f, 2.56f, 1 }, // 5: Zosma
+        { 11.2373f, 15.430f, 3.33f, 1 }  // 6: Chertan
+    }, 7, {{0,1},{1,2},{2,3},{1,5},{5,4},{4,6},{6,0}} },
+
+    // 6: Ursa Major / Big Dipper (おおぐま座・北斗七星 — iconic ladle!)
+    { "Ursa Major", 7, {
+        { 11.0621f, 61.751f, 1.79f, 3 }, // 0: Dubhe
+        { 11.0307f, 56.382f, 2.37f, 1 }, // 1: Merak
+        { 11.8972f, 53.695f, 2.44f, 1 }, // 2: Phecda
+        { 12.2570f, 57.033f, 3.31f, 1 }, // 3: Megrez
+        { 12.9005f, 55.960f, 1.77f, 1 }, // 4: Alioth
+        { 13.3988f, 54.925f, 2.27f, 1 }, // 5: Mizar
+        { 13.7923f, 49.313f, 1.86f, 0 }  // 6: Alkaid
+    }, 7, {{0,1},{1,2},{2,3},{3,0},{3,4},{4,5},{5,6}} },
+
+    // 7: Bootes (うしかい座 — bright orange Arcturus kite!)
+    { "Bootes", 6, {
+        { 14.2610f, 19.182f, -0.05f, 3 }, // 0: Arcturus (brilliant orange!)
+        { 14.7498f, 27.074f,  2.37f, 3 }, // 1: Izar
+        { 14.5345f, 38.308f,  3.03f, 1 }, // 2: Seginus
+        { 15.0323f, 40.391f,  3.50f, 2 }, // 3: Nekkar
+        { 13.9114f, 18.398f,  2.68f, 2 }, // 4: Muphrid
+        { 14.5309f, 30.371f,  3.58f, 3 }  // 5: Rho Boo
+    }, 6, {{4,0},{0,1},{1,3},{3,2},{2,5},{5,0}} },
+
+    // 8: Virgo (おとめ座 — icy blue-white Spica!)
+    { "Virgo", 6, {
+        { 13.4199f, -11.161f, 0.97f, 0 }, // 0: Spica
+        { 12.6943f,  -1.449f, 2.74f, 1 }, // 1: Porrima
+        { 13.0363f,  10.959f, 2.83f, 2 }, // 2: Vindemiatrix
+        { 12.9267f,   3.397f, 3.38f, 4 }, // 3: Auva
+        { 13.5782f,  -0.596f, 3.37f, 1 }, // 4: Heze
+        { 11.8448f,   1.765f, 3.61f, 1 }  // 5: Zavijava
+    }, 5, {{5,1},{1,3},{3,2},{3,4},{4,0}} },
+
+    // 9: Scorpius (さそり座 — Summer fiery red Antares + iconic S-hook!)
+    { "Scorpius", 7, {
+        { 16.4901f, -26.432f, 0.96f, 4 }, // 0: Antares (fiery red heart!)
+        { 16.0906f, -19.805f, 2.62f, 0 }, // 1: Acrab
+        { 16.0056f, -22.622f, 2.32f, 0 }, // 2: Dschubba
+        { 16.8364f, -34.293f, 2.29f, 3 }, // 3: Wei (Epsilon Sco)
+        { 17.6220f, -42.998f, 1.87f, 1 }, // 4: Sargas
+        { 17.5601f, -37.104f, 1.63f, 0 }, // 5: Shaula (stinger!)
+        { 17.5127f, -37.296f, 2.69f, 0 }  // 6: Lesath
+    }, 6, {{1,2},{2,0},{0,3},{3,4},{4,5},{5,6}} },
+
+    // 10: Cygnus + Summer Triangle (はくちょう座・こと座ベガ・わし座アルタイル!)
+    { "Cygnus & Summer Triangle", 7, {
+        { 20.6905f, 45.280f, 1.25f, 1 }, // 0: Deneb
+        { 20.3705f, 40.257f, 2.20f, 2 }, // 1: Sadr (cross center)
+        { 20.7702f, 33.970f, 2.46f, 3 }, // 2: Gienah
+        { 19.7496f, 45.131f, 2.87f, 0 }, // 3: Fawaris
+        { 19.5120f, 27.960f, 3.08f, 2 }, // 4: Albireo
+        { 18.6156f, 38.784f, 0.03f, 0 }, // 5: Vega (Lyra!)
+        { 19.8464f,  8.868f, 0.76f, 1 }  // 6: Altair (Aquila!)
+    }, 5, {{0,1},{1,4},{3,1},{1,2},{5,0}} },
+
+    // 11: Pegasus (ペガスス座・秋の四辺形 — Great Square of Autumn!)
+    { "Pegasus", 6, {
+        { 23.0793f, 15.205f, 2.49f, 0 }, // 0: Markab
+        { 23.0629f, 28.083f, 2.42f, 4 }, // 1: Scheat (warm red!)
+        {  0.2206f, 15.184f, 2.83f, 0 }, // 2: Algenib
+        {  0.1398f, 29.091f, 2.06f, 0 }, // 3: Alpheratz
+        { 21.7364f,  9.875f, 2.39f, 3 }, // 4: Enif
+        { 22.6912f, 10.831f, 3.40f, 0 }  // 5: Homam
+    }, 6, {{0,1},{1,3},{3,2},{2,0},{0,5},{5,4}} },
+
+    // 12: Cassiopeia (カシオペヤ座 — classic W / M!)
+    { "Cassiopeia", 5, {
+        { 0.1529f, 59.150f, 2.27f, 1 }, // 0: Caph
+        { 0.6751f, 56.537f, 2.23f, 3 }, // 1: Schedar
+        { 0.9451f, 60.717f, 2.47f, 0 }, // 2: Gamma Cas
+        { 1.4303f, 60.235f, 2.68f, 1 }, // 3: Ruchbah
+        { 1.9066f, 63.670f, 3.38f, 0 }  // 4: Segin
+    }, 4, {{0,1},{1,2},{2,3},{3,4}} },
+
+    // 13: Crux / Southern Cross (みなみじゅうじ座 — Southern Hemisphere jewel!)
+    { "Crux", 4, {
+        { 12.4433f, -63.099f, 0.77f, 0 }, // 0: Acrux
+        { 12.7953f, -59.689f, 1.25f, 0 }, // 1: Mimosa
+        { 12.5194f, -57.113f, 1.63f, 4 }, // 2: Gacrux (warm red!)
+        { 12.2524f, -58.749f, 2.80f, 0 }  // 3: Imai
+    }, 2, {{0,2},{1,3}} }
+};
 
 SeasonType NatureScene::computeSeasonFromDate(int m, bool southern) {
     SeasonType s;
@@ -412,13 +539,232 @@ void NatureScene::resetSnowZones(float baseLoad) {
     }
 }
 
-void NatureScene::getCelestialPosition(float hF, float rRatio, float timeOffset, float& ox, float& oy, bool& vis) const {
-    float aH = fmodf(hF + timeOffset, 24.0f);
-    if (aH < 6.0f || aH > 18.0f) {
-        ox = -100.0f; oy = H + 200.0f; vis = false;
-        return;
+void NatureScene::setObserverLocation(float lat, float lon, float tzOffsetHours) {
+    if (fabsf(lat - obsLat) > 0.01f || fabsf(lon - obsLon) > 0.01f || fabsf(tzOffsetHours - obsTzOffset) > 0.05f) {
+        obsLat = constrain(lat, -66.0f, 66.0f);
+        obsLon = constrain(lon, -180.0f, 180.0f);
+        obsTzOffset = constrain(tzOffsetHours, -12.0f, 14.0f);
+        lastSolarDayKey = -1; // Force immediate recalculation for new coordinates/timezone!
+        refreshDailySolarTimes();
     }
-    float a = 3.14159265f * (1.0f - (aH - 6.0f) / 12.0f);
+}
+
+void NatureScene::setRealSolarTimes(float sunriseH, float sunsetH, int month1Based, int dayOfMonth) {
+    if (sunriseH >= 2.5f && sunriseH <= 10.5f && sunsetH >= 13.5f && sunsetH <= 22.5f && sunsetH > sunriseH + 2.0f) {
+        hasApiSolar = true;
+        apiSunriseHour = sunriseH;
+        apiSunsetHour = sunsetH;
+        apiSolarDayKey = month1Based * 100 + dayOfMonth;
+        if (apiSolarDayKey == curMonth * 100 + curDay) {
+            sunriseHour = sunriseH;
+            sunsetHour = sunsetH;
+            lastSolarDayKey = curYear * 10000 + apiSolarDayKey;
+        }
+    }
+}
+
+void NatureScene::computeRealSolarTimes(int year, int month1Based, int dayOfMonth,
+                                        float latDeg, float lonDeg, float tzOffsetHours,
+                                        float& outSunriseH, float& outSunsetH) {
+    // High-accuracy NOAA / Jean Meeus solar ephemeris (~±1 min accuracy worldwide, every day of the year!)
+    int y = (year >= 2000 && year <= 2100) ? year : 2026;
+    int m = constrain(month1Based, 1, 12);
+    int d = constrain(dayOfMonth, 1, 31);
+    bool leap = ((y % 4 == 0) && (y % 100 != 0)) || (y % 400 == 0);
+    static const int MDAYS[12] = { 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334 };
+    int doy = MDAYS[m - 1] + d + ((leap && m > 2) ? 1 : 0);
+    double daysInYear = leap ? 366.0 : 365.0;
+    const double TWO_PI_D = 6.28318530717958647692;
+    const double DEG2RAD  = 0.01745329251994329577;
+    const double RAD2DEG  = 57.2957795130823208768;
+
+    double gamma = (TWO_PI_D / daysInYear) * ((double)doy - 1.0);
+    // Equation of Time (minutes) & Solar Declination (radians)
+    double eqtime = 229.18 * (0.000075
+                    + 0.001868 * cos(gamma) - 0.032077 * sin(gamma)
+                    - 0.014615 * cos(2.0 * gamma) - 0.040849 * sin(2.0 * gamma));
+    double decl = 0.006918
+                  - 0.399912 * cos(gamma) + 0.070257 * sin(gamma)
+                  - 0.006758 * cos(2.0 * gamma) + 0.000907 * sin(2.0 * gamma)
+                  - 0.002697 * cos(3.0 * gamma) + 0.001480 * sin(3.0 * gamma);
+
+    // Official Sunrise/Sunset zenith = 90.833 deg (includes solar disc radius + atmospheric refraction!)
+    double latRad = (double)constrain(latDeg, -66.0f, 66.0f) * DEG2RAD;
+    double cosHA = (cos(90.833 * DEG2RAD) / (cos(latRad) * cos(decl))) - tan(latRad) * tan(decl);
+    if (cosHA > 0.996) cosHA = 0.996;
+    if (cosHA < -0.996) cosHA = -0.996;
+    double haDeg = acos(cosHA) * RAD2DEG;
+
+    double noonMinLocal = 720.0 - 4.0 * (double)lonDeg - eqtime + (double)tzOffsetHours * 60.0;
+    double riseH = (noonMinLocal - 4.0 * haDeg) / 60.0;
+    double setH  = (noonMinLocal + 4.0 * haDeg) / 60.0;
+
+    // Wrap cleanly into [0, 24) and clamp to physically valid bounds
+    while (riseH < 0.0) riseH += 24.0;
+    while (riseH >= 24.0) riseH -= 24.0;
+    while (setH < 0.0) setH += 24.0;
+    while (setH >= 24.0) setH -= 24.0;
+    outSunriseH = constrain((float)riseH, 3.0f, 9.5f);
+    outSunsetH  = constrain((float)setH, 14.0f, 22.0f);
+    if (outSunsetH < outSunriseH + 3.0f) {
+        outSunriseH = 6.0f;
+        outSunsetH = 18.0f;
+    }
+}
+
+void NatureScene::refreshDailySolarTimes() {
+    int mdKey = curMonth * 100 + curDay;
+    int fullKey = curYear * 10000 + mdKey;
+    if (fullKey == lastSolarDayKey) return;
+    lastSolarDayKey = fullKey;
+
+    if (hasApiSolar && apiSolarDayKey == mdKey) {
+        sunriseHour = apiSunriseHour;
+        sunsetHour = apiSunsetHour;
+    } else {
+        computeRealSolarTimes(curYear, curMonth, curDay, obsLat, obsLon, obsTzOffset, sunriseHour, sunsetHour);
+    }
+
+    int srh = (int)sunriseHour;
+    int srm = (int)roundf((sunriseHour - srh) * 60.0f);
+    if (srm >= 60) { srh++; srm -= 60; }
+    int ssh = (int)sunsetHour;
+    int ssm = (int)roundf((sunsetHour - ssh) * 60.0f);
+    if (ssm >= 60) { ssh++; ssm -= 60; }
+    Serial.printf("[Solar] Daily Ephemeris %04d-%02d-%02d (lat=%.2f lon=%.2f tz=%+.1f): Sunrise=%02d:%02d Sunset=%02d:%02d\n",
+                  curYear, curMonth, curDay, obsLat, obsLon, obsTzOffset, srh, srm, ssh, ssm);
+}
+
+float NatureScene::mapRealHourToSolarSkyHour(float hF) const {
+    float sr = constrain(sunriseHour, 3.0f, 9.5f);
+    float ss = constrain(sunsetHour, 14.0f, 22.0f);
+    float h = fmodf(hF, 24.0f);
+    if (h < 0.0f) h += 24.0f;
+
+    // 1. Daytime [sunrise .. sunset] -> maps smoothly across canonical Sunrise (6.05) .. Noon (11.95) .. Crimson Sunset (17.85)!
+    if (h >= sr && h <= ss) {
+        float frac = (h - sr) / fmaxf(2.0f, ss - sr);
+        return 6.05f + frac * (17.85f - 6.05f);
+    }
+    // 2. Post-sunset twilight & evening nightfall (real 1:1 twilight duration after actual sunset!)
+    if (h > ss) {
+        float dtAfter = h - ss;
+        if (dtAfter <= 2.15f) {
+            return 17.85f + dtAfter; // 17.85 Sunset -> 18.45 Magic Hour -> 19.10 Blue Hour -> 20.00 Nightfall
+        }
+        float nightRem = fmaxf(0.5f, 24.0f - (ss + 2.15f));
+        float u = constrain((dtAfter - 2.15f) / nightRem, 0.0f, 1.0f);
+        return 20.00f + u * 4.00f;
+    }
+    // 3. Pre-sunrise midnight & dawn (real 1:1 dawn duration leading right into actual sunrise!)
+    float dtBefore = sr - h;
+    if (dtBefore <= 2.30f) {
+        return 6.05f - dtBefore; // 3.75 Pre-dawn -> 4.65 Astro Dawn -> 5.35 Rose-Gold Dawn -> 6.05 Sunrise
+    }
+    float preSpan = fmaxf(0.5f, sr - 2.30f);
+    float u = constrain(h / preSpan, 0.0f, 1.0f);
+    return u * 3.75f;
+}
+
+double NatureScene::computeLocalSiderealDeg(float hF) const {
+    // Exact Local Sidereal Time (Jean Meeus, Astronomical Algorithms Ch. 7 & Ch. 12)
+    // Shifts ~0.9856 deg (~4 min) westward every day & rotates smoothly 360.9856 deg per 24h!
+    int y = (curYear >= 2000 && curYear <= 2100) ? curYear : 2026;
+    int m = constrain(curMonth, 1, 12);
+    int d = constrain(curDay, 1, 31);
+    if (m <= 2) { y -= 1; m += 12; }
+    int A = y / 100;
+    int B = 2 - A + (A / 4);
+    double jd0 = floor(365.25 * (double)(y + 4716)) + floor(30.6001 * (double)(m + 1)) + (double)d + (double)B - 1524.5;
+    double utcH = (double)hF - (double)obsTzOffset;
+    double jd = jd0 + utcH / 24.0;
+    double D = jd - 2451545.0;
+    double gmst = fmod(280.46061837 + 360.98564736629 * D, 360.0);
+    if (gmst < 0.0) gmst += 360.0;
+    double lst = fmod(gmst + (double)obsLon, 360.0);
+    if (lst < 0.0) lst += 360.0;
+    return lst;
+}
+
+bool NatureScene::projectStarToSky(float raHours, float decDeg, double lstDeg,
+                                   float& outX, float& outY, float& outAltDeg, float& outExtinction) const {
+    const double DEG2RAD = 0.01745329251994329577;
+    const double RAD2DEG = 57.2957795130823208768;
+    double latRad = (double)constrain(obsLat, -66.0f, 66.0f) * DEG2RAD;
+    double decRad = (double)decDeg * DEG2RAD;
+    double haRad  = (lstDeg - (double)raHours * 15.0) * DEG2RAD;
+
+    double sinLat = sin(latRad), cosLat = cos(latRad);
+    double sinDec = sin(decRad), cosDec = cos(decRad);
+    double sinAlt = sinLat * sinDec + cosLat * cosDec * cos(haRad);
+    if (sinAlt > 1.0) sinAlt = 1.0;
+    if (sinAlt < -1.0) sinAlt = -1.0;
+    double altRad = asin(sinAlt);
+    float altDeg = (float)(altRad * RAD2DEG);
+    outAltDeg = altDeg;
+    if (altDeg <= 2.0f) return false;
+
+    double cosAlt = cos(altRad);
+    if (cosAlt < 1e-5) cosAlt = 1e-5;
+    double sinAz = -cosDec * sin(haRad) / cosAlt;
+    double cosAz = (sinDec - sinLat * sinAlt) / fmax(1e-5, cosLat * cosAlt);
+    double azDeg = atan2(sinAz, cosAz) * RAD2DEG;
+    if (azDeg < 0.0) azDeg += 360.0;
+
+    // Panoramic landscape sky projection matching our Sun/Moon Left=East -> Center=Meridian -> Right=West arc!
+    double dAz = 0.0;
+    if (!isSouthernHem) {
+        // Northern Hemisphere: facing South (az=180 at center, East=90 on left, West=270 on right!)
+        dAz = azDeg - 180.0;
+    } else {
+        // Southern Hemisphere: facing North (az=0 at center, East=90 on left, West=270 on right!)
+        dAz = -azDeg;
+    }
+    while (dAz >  180.0) dAz -= 360.0;
+    while (dAz < -180.0) dAz += 360.0;
+
+    // Smoothly widen azimuthal span near zenith so high-overhead constellations (Auriga/Cassiopeia/Big Dipper) stay distortion-free!
+    float highFrac = constrain((altDeg - 42.0f) / 48.0f, 0.0f, 1.0f);
+    float halfFov = 112.0f + highFrac * 62.0f;
+    if (fabs(dAz) > (double)(halfFov + 10.0f)) return false;
+
+    outX = (float)W * (0.50f + ((float)dAz / halfFov) * 0.50f);
+    outY = (float)H * (0.63f - (altDeg / 90.0f) * 0.57f);
+    if (outX < -16.0f || outX > (float)W + 16.0f || outY < 4.0f || outY > (float)H * 0.66f) return false;
+
+    // Realistic atmospheric extinction near the misty horizon + crisp clarity high in the sky!
+    float horizFade = constrain((altDeg - 2.0f) / 14.0f, 0.0f, 1.0f);
+    float edgeFade  = constrain((halfFov + 8.0f - (float)fabs(dAz)) / 18.0f, 0.0f, 1.0f);
+    outExtinction = horizFade * edgeFade;
+    return outExtinction > 0.02f;
+}
+
+void NatureScene::getCelestialPosition(float hF, float rRatio, float timeOffset, float& ox, float& oy, bool& vis) const {
+    float h = fmodf(hF, 24.0f);
+    if (h < 0.0f) h += 24.0f;
+    float sr = constrain(sunriseHour, 3.0f, 9.5f);
+    float ss = constrain(sunsetHour, 14.0f, 22.0f);
+    float frac = -1.0f;
+
+    if (fabsf(timeOffset) < 0.01f) {
+        // Sun: rises at exact real-world Sunrise, reaches zenith at real Solar Noon, sets at exact real-world Sunset!
+        if (h < sr || h > ss) {
+            ox = -100.0f; oy = H + 200.0f; vis = false;
+            return;
+        }
+        frac = (h - sr) / fmaxf(2.0f, ss - sr);
+    } else {
+        // Moon: arcs cleanly across the real night span from Sunset -> Midnight -> next Sunrise!
+        if (h >= sr && h < ss) {
+            ox = -100.0f; oy = H + 200.0f; vis = false;
+            return;
+        }
+        float nightLen = fmaxf(2.0f, 24.0f - (ss - sr));
+        float sinceSet = (h >= ss) ? (h - ss) : (h + 24.0f - ss);
+        frac = constrain(sinceSet / nightLen, 0.0f, 1.0f);
+    }
+
+    float a = 3.14159265f * (1.0f - frac);
     // Widescreen-aware elliptical sky arc so Sun/Moon traverse the full landscape from far-left sunrise to far-right sunset (past the right-side tree!)
     float Rx = (float)W * (rRatio * 0.695f);
     float Ry = (float)min(W, H) * rRatio;
@@ -430,6 +776,7 @@ void NatureScene::getCelestialPosition(float hF, float rRatio, float timeOffset,
 // Realistic 4-Band Atmospheric Scattering Sky (Zenith -> Upper -> Mid Twilight Band -> Horizon Glow!)
 // Captures authentic Sunrise, Noon, Golden Hour, Crimson Sunset (夕焼け), Magic Hour (黄昏), Blue Hour & Deep Night!
 void NatureScene::updateSkyLut(float hF) {
+    hF = mapRealHourToSolarSkyHour(hF);
     struct SkyBand { float h; uint8_t c[4][3]; }; // [0]=zenith(0%), [1]=upper(34%), [2]=mid(68%), [3]=horizon(100%)
     static const SkyBand KF[] = {
         {  0.00f, {{  8, 15, 28}, { 12, 22, 42}, { 18, 34, 60}, { 28, 48, 76}} }, // Midnight deep indigo
@@ -779,9 +1126,11 @@ void NatureScene::spawnFireworksDisplay() {
 
 bool NatureScene::canFormRealRainbow(bool justClearedRain) const {
     // Real-world optics:
-    // 1. Sun must be above horizon AND below ~42 degrees elevation (morning 6:00-10:30 OR afternoon 14:00-17:50; never noon/night!)
+    // 1. Sun must be above real horizon AND below ~42 degrees elevation (morning after sunrise OR afternoon before sunset; never noon/night!)
     float hF = currentHourFloat;
-    bool sunAngleOk = ((hF >= 6.0f && hF <= 10.5f) || (hF >= 14.0f && hF <= 17.8f));
+    float dayLen = fmaxf(4.0f, sunsetHour - sunriseHour);
+    bool sunAngleOk = ((hF >= sunriseHour && hF <= sunriseHour + dayLen * 0.36f) ||
+                       (hF >= sunsetHour - dayLen * 0.34f && hF <= sunsetHour - 0.15f));
     if (!sunAngleOk) return false;
     // 2. Direct sunlight must be breaking through (clear or partly cloudy, never overcast/fog/snow/storm)
     bool sunBreak = (weather == WEATHER_CLEAR || weather == WEATHER_PARTLY_CLOUDY);
@@ -947,7 +1296,7 @@ float NatureScene::getEffectiveTempC() const {
 
 void NatureScene::spawnBirdSpecies(uint8_t species, int countOverride) {
     if (birds.size() > 28) return;
-    bool isN = (currentHourFloat < 6.0f || currentHourFloat >= 18.0f);
+    bool isN = isNightAt(currentHourFloat);
     bool isRight = frand() < 0.5f;
     int dir = isRight ? 1 : -1;
     float sX = isRight ? -65.0f * S : (float)W + 65.0f * S;
@@ -1236,14 +1585,35 @@ void NatureScene::spawnLightning() {
 }
 
 void NatureScene::spawnConstellation(int month1Based, int dayOfMonth, int forceIdx) {
+    (void)month1Based; (void)dayOfMonth;
+    // Highlight the actual real-world constellation(s) currently best placed in tonight's live sky!
+    double lstDeg = computeLocalSiderealDeg(currentHourFloat);
+    int bestIdx = -1;
+    float bestScore = -1.0f;
+    for (int ci = 0; ci < REAL_CONST_COUNT; ++ci) {
+        const auto& rc = REAL_CONSTELLATIONS[ci];
+        int visCnt = 0;
+        float sumAlt = 0.0f, sumCenter = 0.0f;
+        for (int s = 0; s < rc.starCount; ++s) {
+            float sx, sy, alt, ext;
+            if (projectStarToSky(rc.stars[s].raH, rc.stars[s].decDeg, lstDeg, sx, sy, alt, ext)) {
+                visCnt++;
+                sumAlt += alt;
+                sumCenter += 1.0f - fabsf(sx / (float)W - 0.5f) * 2.0f;
+            }
+        }
+        if (visCnt >= (int)rc.starCount - 1) {
+            float score = (sumAlt / (float)visCnt) + (sumCenter / (float)visCnt) * 35.0f;
+            if (score > bestScore) { bestScore = score; bestIdx = ci; }
+        }
+    }
     constellation.active = true;
-    constellation.zodiacIdx = (forceIdx >= 0 && forceIdx < 12) ? forceIdx : getZodiacIndex(month1Based, dayOfMonth);
-    constellation.baseX = frand(W * 0.1f, W * 0.82f);
-    constellation.baseY = frand(H * 0.1f, H * 0.45f);
-    constellation.scale = frand(1.5f, 2.5f) * S;
+    constellation.zodiacIdx = (forceIdx >= 0 && forceIdx < REAL_CONST_COUNT) ? forceIdx : ((bestIdx >= 0) ? bestIdx : 0);
     constellation.state = 0;
     constellation.alpha = 0.0f;
     constellation.timer = 0.0f;
+    Serial.printf("[Constellation] Highlighting live real sky: %s (LST=%.2fh)\n",
+                  REAL_CONSTELLATIONS[constellation.zodiacIdx].name, (float)(lstDeg / 15.0));
 }
 
 void NatureScene::triggerWindowSilhouette() {
@@ -1830,7 +2200,7 @@ void NatureScene::spawnRandomResidents() {
 void NatureScene::checkRandomEvents() {
     float r = frand();
     float hF = currentHourFloat;
-    bool isN = (hF < 6.0f || hF >= 18.0f);
+    bool isN = isNightAt(hF);
     bool rainy = isRainyWeather();
     bool snowy = (weather == WEATHER_SNOW);
 
@@ -2249,7 +2619,7 @@ void NatureScene::updateHouse(float dt, bool isNight) {
         house.silhouetteTimer = 0.0f;
         house.upstairsSilTimer = 0.0f;
     } else {
-        bool autoLights = (hF >= 17.0f && hF < 22.0f) || (hF >= 5.5f && hF < 7.8f);
+        bool autoLights = (hF >= (sunsetHour - 0.65f) && hF < 22.0f) || (hF >= 5.5f && hF < (sunriseHour + 1.0f));
         house.isLightsOn = autoLights || (house.silhouetteTimer > 0.0f) || rainy || carEvent.visitorInside ||
                            (weather == WEATHER_SNOW) || isMealtime || house.christmasMorningActive || santa.santaInHouse;
         if (carEvent.visitorInside) {
@@ -2310,13 +2680,15 @@ void NatureScene::updateHouse(float dt, bool isNight) {
         house.doorKnockFxTimer = fmaxf(0.0f, house.doorKnockFxTimer - dt);
     }
 
-    // Automatic Privacy Curtain Schedule (closes smoothly as dusk darkens >= 18:15; opens smoothly in morning >= 6:00!)
+    // Automatic Privacy Curtain Schedule (closes smoothly ~15m after real sunset; opens smoothly in morning at max(6:00, sunrise)!)
     if (house.curtainDebugMode >= 0) {
         house.curtainTarget = (house.curtainDebugMode == 1) ? 1.0f : 0.0f;
-    } else if (house.christmasMorningActive) {
-        house.curtainTarget = 0.0f; // Open on Christmas morning so Child opening gifts is clearly visible!
+    } else if (house.christmasMorningActive || (fishing.active && fishing.stage == 12)) {
+        house.curtainTarget = 0.0f; // Open on Christmas morning & indoor fishing celebration so family joy is clearly visible!
     } else {
-        bool wantClosed = (hF >= 18.15f || hF < 6.0f);
+        float closeH = constrain(sunsetHour + 0.25f, 16.5f, 20.5f);
+        float openH  = constrain(fmaxf(6.0f, sunriseHour - 0.15f), 5.5f, 7.5f);
+        bool wantClosed = (hF >= closeH || hF < openH);
         house.curtainTarget = wantClosed ? 1.0f : 0.0f;
     }
     if (fabsf(house.curtainCloseAmt - house.curtainTarget) > 0.002f) {
@@ -2642,6 +3014,7 @@ void NatureScene::updateHouse(float dt, bool isNight) {
     if ((carEvent.mode == 1 && carEvent.subPhase == 3 && carEvent.subTimer >= 0.60f) ||
         (carEvent.mode == 3 && carEvent.subPhase == 0) ||
         (carEvent.mode == 4 && carEvent.subPhase == 0) ||
+        (fishing.active && fishing.celebrateMode == 0 && fishing.stage == 10) ||
         anyCarWalkerAtDoor) {
         wantDoorOpen = true;
     }
@@ -3252,11 +3625,24 @@ void NatureScene::updateHouse(float dt, bool isNight) {
                         else               { r.state = 6; }
                     }
                 } else {
+                    // Disappointed empty-handed fishing return: trudge home slowly & glance back wistfully at the pond once!
+                    bool sadFishHome = (r.action == RES_ACT_FISHING && fishing.active && fishing.disappointed);
+                    if (sadFishHome && r.style == fishing.leadStyle && !fishing.lookBackDone &&
+                        r.x >= (pond.cx + pond.rx + house.x) * 0.5f - 10.0f * S) {
+                        fishing.lookBackDone = true;
+                        fishing.lookBackTimer = 1.35f;
+                    }
+                    if (sadFishHome && fishing.lookBackTimer > 0.0f) {
+                        // Brief wistful pause looking back toward the pond with a sigh!
+                        r.facingLeft = true;
+                        break;
+                    }
                     float diffR = r.doorStepX - r.x;
                     float dirR = (diffR >= 0.0f) ? 1.0f : -1.0f;
                     r.facingLeft = (dirR < 0.0f);
+                    float homeSpd = sadFishHome ? 15.5f : 28.0f;
                     if (fabsf(r.faceDir - dirR) < 0.45f) {
-                        r.x += dirR * 28.0f * S * dt;
+                        r.x += dirR * homeSpd * S * dt;
                     }
                     if (fabsf(r.x - r.doorStepX) < 2.5f) {
                         r.x = r.doorStepX;
@@ -3521,11 +3907,16 @@ void NatureScene::update(float dt, float hourFloat, int month1Based, int dayOfMo
         }
     }
 
-    bool isN = (hourFloat < 6.0f || hourFloat >= 18.0f);
+    // Refresh real-world daily Sunrise & Sunset automatically every day (and on location/date change!)
+    refreshDailySolarTimes();
+
+    bool isN = isNightAt(hourFloat);
 
     float targetNight = isN ? 1.0f : 0.0f;
-    if (hourFloat >= 5.25f && hourFloat <= 6.5f) targetNight = 1.0f - (hourFloat - 5.25f) / 1.25f;
-    else if (hourFloat >= 17.5f && hourFloat <= 18.75f) targetNight = (hourFloat - 17.5f) / 1.25f;
+    float srStart = sunriseHour - 0.65f, srEnd = sunriseHour + 0.55f;
+    float ssStart = sunsetHour  - 0.45f, ssEnd = sunsetHour  + 0.75f;
+    if (hourFloat >= srStart && hourFloat <= srEnd) targetNight = 1.0f - (hourFloat - srStart) / (srEnd - srStart);
+    else if (hourFloat >= ssStart && hourFloat <= ssEnd) targetNight = (hourFloat - ssStart) / (ssEnd - ssStart);
     nightBlend += (targetNight - nightBlend) * fminf(1.0f, dt * 4.0f);
 
     // Smooth atmospheric blends for all weather types (Partly Cloudy = 薄曇: soft bright milky thin overcast, NO vivid blue sky!)
@@ -4555,9 +4946,10 @@ void NatureScene::drawStars(uint16_t* fb, float hF, float starAlpha) {
     float clearSkyFactor = 1.0f - fminf(0.92f, cloudyBlend * 0.85f + fogBlend * 0.8f + rainSkyBlend * 0.85f + stormSkyBlend * 0.95f);
     float effStarA = starAlpha * clearSkyFactor;
 
-    // 1. REALISTIC MULTI-MAGNITUDE & SPECTRAL-COLOR STARFIELD (O/B blue-white -> A/F white -> G gold -> K/M red-orange!)
+    // 1. REALISTIC MULTI-MAGNITUDE & SPECTRAL-COLOR STARFIELD (drifts at true daily sidereal rate LST!)
     if (effStarA > 0.02f) {
-        float shift = (hF / 24.0f) * W;
+        double lstDeg = computeLocalSiderealDeg(hF);
+        float shift = (float)(lstDeg / 360.0) * (float)W;
         for (const auto& s : stars) {
             float cx = s.ix - shift;
             while (cx < 0.0f) cx += W;
@@ -4585,37 +4977,35 @@ void NatureScene::drawStars(uint16_t* fb, float hF, float starAlpha) {
         }
     }
 
-    // 2. REAL BRIGHT PLANETS — STEADY NON-TWINKLING PLANETARY SHINE!
-    // (a) 金星 (Venus — "宵の明星" Evening Star in low west 17:10..23:55 / "明けの明星" Morning Star in low east 03:10..06:45)
-    // Brightest jewel in the sky (-4.2 mag): shines through dusk/dawn twilight even before fainter stars appear!
+    // 2. REAL BRIGHT PLANETS — STEADY NON-TWINKLING PLANETARY SHINE (synced to real daily Sunrise/Sunset twilight!)
     if (clearSkyFactor > 0.10f) {
         float venusVis = 0.0f, vx = 0.0f, vy = 0.0f;
-        if (hF >= 17.15f && hF <= 23.95f) {
-            // Evening Star (宵の明星): glows prominently in the west-southwest sky and slowly sets toward midnight!
-            float u = (hF - 17.15f) / (23.95f - 17.15f);
-            float fadeIn  = constrain((hF - 17.15f) / 0.45f, 0.0f, 1.0f);
-            float fadeOut = constrain((23.95f - hF) / 0.65f, 0.0f, 1.0f);
+        float eveStart = sunsetHour - 0.55f, eveEnd = fminf(23.95f, sunsetHour + 4.8f);
+        float mrnStart = fmaxf(0.10f, sunriseHour - 3.2f), mrnEnd = sunriseHour + 0.45f;
+        if (hF >= eveStart && hF <= eveEnd) {
+            // Evening Star (宵の明星): glows prominently in the west sky after real sunset!
+            float u = (hF - eveStart) / fmaxf(0.5f, eveEnd - eveStart);
+            float fadeIn  = constrain((hF - eveStart) / 0.45f, 0.0f, 1.0f);
+            float fadeOut = constrain((eveEnd - hF) / 0.65f, 0.0f, 1.0f);
             venusVis = fminf(fadeIn, fadeOut) * clearSkyFactor;
             vx = W * (0.76f + u * 0.16f);
             vy = H * (0.24f + u * 0.24f);
-        } else if (hF >= 3.15f && hF <= 6.75f) {
-            // Morning Star (明けの明星): rises gracefully in the pre-dawn eastern sky!
-            float u = (hF - 3.15f) / (6.75f - 3.15f);
-            float fadeIn  = constrain((hF - 3.15f) / 0.55f, 0.0f, 1.0f);
-            float fadeOut = constrain((6.75f - hF) / 0.55f, 0.0f, 1.0f);
+        } else if (hF >= mrnStart && hF <= mrnEnd) {
+            // Morning Star (明けの明星): rises gracefully in the pre-dawn eastern sky before real sunrise!
+            float u = (hF - mrnStart) / fmaxf(0.5f, mrnEnd - mrnStart);
+            float fadeIn  = constrain((hF - mrnStart) / 0.55f, 0.0f, 1.0f);
+            float fadeOut = constrain((mrnEnd - hF) / 0.55f, 0.0f, 1.0f);
             venusVis = fminf(fadeIn, fadeOut) * clearSkyFactor;
             vx = W * (0.10f + u * 0.16f);
             vy = H * (0.44f - u * 0.22f);
         }
         if (venusVis > 0.03f) {
-            // Subtle steady planetary radiance (planets barely twinkle!)
             float vr = 3.1f * fmaxf(0.75f, S);
             float steady = 0.96f + 0.04f * fastSin(windOffset * 1.1f);
             float va = venusVis * steady;
             uint16_t venusCol = rgb565(255, 250, 224);
             fillGlowAdd(fb, W, H, vx, vy, vr * 5.8f, 255, 244, 206, va * 0.48f);
             fillGlowAdd(fb, W, H, vx, vy, vr * 2.8f, 255, 252, 236, va * 0.72f);
-            // Crisp graceful 4-point Venus diffraction spikes (unmistakable diamond jewel!)
             float spL = vr * 4.4f;
             drawGradLineBlend(fb, W, H, vx, vy, vx - spL, vy, venusCol, va * 0.78f, 0.0f, fmaxf(1.0f, 1.3f * S));
             drawGradLineBlend(fb, W, H, vx, vy, vx + spL, vy, venusCol, va * 0.78f, 0.0f, fmaxf(1.0f, 1.3f * S));
@@ -4625,11 +5015,12 @@ void NatureScene::drawStars(uint16_t* fb, float hF, float starAlpha) {
             fillCircleBlend(fb, W, H, vx, vy, vr * 0.62f, rgb565(255, 255, 252), va);
         }
 
-        // (b) 木星 (Jupiter, -2.5 mag warm cream-gold) & 火星 (Mars, -1.2 mag warm copper-red) across the deep night sky!
-        if (effStarA > 0.12f) {
-            float nightArc = fmodf(hF + 6.0f, 24.0f) / 12.0f; // 0 at 18:00 -> 0.5 at 00:00 -> 1.0 at 06:00
+        // (b) 木星 (Jupiter) & 火星 (Mars) gliding across the real night span (Sunset -> Sunrise)!
+        if (effStarA > 0.12f && isNightAt(hF)) {
+            float nightLen = fmaxf(2.0f, 24.0f - (sunsetHour - sunriseHour));
+            float sinceSet = (hF >= sunsetHour) ? (hF - sunsetHour) : (hF + 24.0f - sunsetHour);
+            float nightArc = constrain(sinceSet / nightLen, 0.0f, 1.0f);
             if (nightArc >= 0.04f && nightArc <= 0.96f) {
-                // Jupiter: high steady cream-gold beacon
                 float jx = W * (0.18f + nightArc * 0.58f);
                 float jy = H * (0.28f - sinf(nightArc * 3.1415926f) * 0.16f);
                 float jr = 2.35f * fmaxf(0.75f, S);
@@ -4640,7 +5031,6 @@ void NatureScene::drawStars(uint16_t* fb, float hF, float starAlpha) {
                 fillCircleBlend(fb, W, H, jx, jy, jr, jCol, effStarA * 0.96f);
                 fillCircleBlend(fb, W, H, jx, jy, jr * 0.55f, rgb565(255, 255, 246), effStarA);
 
-                // Mars: unmistakable warm rust-red planet glowing calmly in the mid sky
                 float mx = W * (0.64f - nightArc * 0.44f);
                 float my = H * (0.36f - sinf(nightArc * 3.1415926f) * 0.12f);
                 float mr = 1.95f * fmaxf(0.72f, S);
@@ -4654,45 +5044,110 @@ void NatureScene::drawStars(uint16_t* fb, float hF, float starAlpha) {
 }
 
 void NatureScene::drawConstellation(uint16_t* fb) {
-    if (!constellation.active || constellation.alpha <= 0.01f) return;
-    // Blend seamlessly into the real night sky: dim with clouds, fog, and daylight!
+    // REAL-WORLD DAILY CONSTELLATIONS — ALWAYS synced to live Date, Time, Latitude & Longitude (LST -> Alt/Az)!
+    // Every clear night, all visible real constellations shine at their true sky coordinates with real star magnitudes & spectral colors,
+    // shifting naturally ~4 min westward every day & marching from East (left) -> South (center) -> West (right) across the night!
     float clearSkyFactor = 1.0f - fminf(0.92f, cloudyBlend * 0.85f + fogBlend * 0.80f + rainSkyBlend * 0.85f + stormSkyBlend * 0.95f);
-    float vis = constellation.alpha * fmaxf(0.18f, nightBlend) * clearSkyFactor;
-    if (vis <= 0.015f) return;
-
-    const ZodiacDef& zd = ZODIAC_DATA[constellation.zodiacIdx];
-    float bx = constellation.baseX, by = constellation.baseY, sc = constellation.scale;
-
-    // 1. Ultra-delicate translucent celestial-blue gossamer lines (trimmed away from star centers so they never look pasted on!)
-    uint16_t lineCol = rgb565(152, 190, 240);
-    float trim = 5.5f * S;
-    for (int i = 0; i < zd.lineCount; ++i) {
-        int sIdx = zd.lines[i][0], eIdx = zd.lines[i][1];
-        float x0 = bx + zd.stars[sIdx][0] * sc, y0 = by + zd.stars[sIdx][1] * sc;
-        float x1 = bx + zd.stars[eIdx][0] * sc, y1 = by + zd.stars[eIdx][1] * sc;
-        float dx = x1 - x0, dy = y1 - y0;
-        float len = sqrtf(dx * dx + dy * dy);
-        if (len > trim * 2.4f) {
-            float invL = 1.0f / len;
-            float ax = x0 + dx * invL * trim, ay = y0 + dy * invL * trim;
-            float bx2 = x1 - dx * invL * trim, by2 = y1 - dy * invL * trim;
-            float mx = (ax + bx2) * 0.5f, my = (ay + by2) * 0.5f;
-            // Subtle center-peaked fade so each connecting filament dissolves softly toward its stars
-            drawGradLineBlend(fb, W, H, ax, ay, mx, my, lineCol, vis * 0.05f, vis * 0.18f, 1.0f);
-            drawGradLineBlend(fb, W, H, mx, my, bx2, by2, lineCol, vis * 0.18f, vis * 0.05f, 1.0f);
-        }
+    float ecStarBoost = 0.0f;
+    if (eclipse.active && !eclipse.isLunar) {
+        float dTot = fabsf(eclipse.progress - 0.50f);
+        ecStarBoost = constrain(1.0f - dTot / 0.14f, 0.0f, 1.0f) * 0.85f;
     }
+    float skyDark = fmaxf(nightBlend, ecStarBoost);
+    float baseVis = skyDark * clearSkyFactor;
+    if (baseVis <= 0.04f && !(constellation.active && constellation.alpha > 0.02f)) return;
 
-    // 2. Natural varied-magnitude twinkling stars matching the real sky starfield!
-    for (int i = 0; i < zd.starCount; ++i) {
-        float sx = bx + zd.stars[i][0] * sc, sy = by + zd.stars[i][1] * sc;
-        float twinkle = 0.72f + 0.28f * fastSin(windOffset * (1.35f + i * 0.37f) + i * 2.1f);
-        float sa = vis * twinkle;
-        bool primary = (i == 0 || i == zd.starCount - 1);
-        float sr = (primary ? 1.65f : 1.15f) * fmaxf(0.7f, S);
-        uint16_t starCol = (i % 3 == 0) ? rgb565(255, 246, 224) : ((i % 3 == 1) ? rgb565(222, 238, 255) : rgb565(246, 248, 255));
-        fillGlowAdd(fb, W, H, sx, sy, sr * 3.2f, 185, 215, 255, sa * (primary ? 0.28f : 0.18f));
-        fillCircleBlend(fb, W, H, sx, sy, sr, starCol, sa * (primary ? 0.88f : 0.74f));
+    double lstDeg = computeLocalSiderealDeg(currentHourFloat);
+
+    // Authentic stellar spectral-type RGB colors (O/B icy blue, A/F white, G gold, K orange, M red-orange!)
+    static const uint8_t SPEC_RGB[5][3] = {
+        { 186, 218, 255 }, // 0: O/B (Sirius, Rigel, Spica, Vega, Bellatrix)
+        { 246, 248, 255 }, // 1: A/F (Deneb, Altair, Castor, Procyon)
+        { 255, 242, 198 }, // 2: G   (Capella, Sadr)
+        { 255, 204, 140 }, // 3: K   (Aldebaran, Arcturus, Pollux, Dubhe)
+        { 255, 148, 102 }  // 4: M   (Betelgeuse, Antares, Scheat, Gacrux)
+    };
+    uint16_t lineCol = rgb565(146, 188, 242);
+    float trim = 5.5f * S;
+
+    for (int ci = 0; ci < REAL_CONST_COUNT; ++ci) {
+        const auto& rc = REAL_CONSTELLATIONS[ci];
+        float px[8], py[8], pAlt[8], pExt[8];
+        bool  pVis[8];
+        int visCount = 0;
+        float sumAlt = 0.0f;
+        for (int s = 0; s < rc.starCount; ++s) {
+            pVis[s] = projectStarToSky(rc.stars[s].raH, rc.stars[s].decDeg, lstDeg,
+                                       px[s], py[s], pAlt[s], pExt[s]);
+            if (pVis[s]) {
+                visCount++;
+                sumAlt += pAlt[s];
+            }
+        }
+        if (visCount == 0) continue;
+
+        bool isHighlighted = (constellation.active && constellation.alpha > 0.02f &&
+                              (constellation.zodiacIdx == ci || constellation.alpha > 0.25f));
+        float hiBoost = (constellation.active && constellation.zodiacIdx == ci) ? constellation.alpha : 0.0f;
+        float effVis = fmaxf(baseVis, hiBoost * clearSkyFactor * 0.85f);
+        if (effVis <= 0.03f) continue;
+
+        // 1. Ultra-delicate gossamer constellation lines (subtle natural ~0.11 presence when high in dark sky,
+        //    gently blooming up to ~0.34 when highlighted — NEVER pasted-on!)
+        float avgAlt = sumAlt / (float)visCount;
+        float naturalLineA = (visCount >= 3 && avgAlt >= 14.0f)
+                                 ? (constrain((skyDark - 0.45f) / 0.55f, 0.0f, 1.0f) * clearSkyFactor * 0.12f)
+                                 : 0.0f;
+        float lineVis = fmaxf(naturalLineA, (isHighlighted ? (hiBoost * 0.34f + constellation.alpha * 0.10f) : 0.0f) * clearSkyFactor);
+        if (lineVis > 0.015f) {
+            for (int l = 0; l < rc.lineCount; ++l) {
+                uint8_t i0 = rc.lines[l][0], i1 = rc.lines[l][1];
+                if (!pVis[i0] || !pVis[i1]) continue;
+                float dx = px[i1] - px[i0], dy = py[i1] - py[i0];
+                float len = sqrtf(dx * dx + dy * dy);
+                // Guard against panoramic wrap-around across edges
+                if (len > trim * 2.2f && len < (float)W * 0.38f) {
+                    float invL = 1.0f / len;
+                    float ax = px[i0] + dx * invL * trim, ay = py[i0] + dy * invL * trim;
+                    float bx = px[i1] - dx * invL * trim, by = py[i1] - dy * invL * trim;
+                    float mx = (ax + bx) * 0.5f, my = (ay + by) * 0.5f;
+                    float segA = lineVis * fminf(pExt[i0], pExt[i1]);
+                    drawGradLineBlend(fb, W, H, ax, ay, mx, my, lineCol, segA * 0.25f, segA, 1.0f);
+                    drawGradLineBlend(fb, W, H, mx, my, bx, by, lineCol, segA, segA * 0.25f, 1.0f);
+                }
+            }
+        }
+
+        // 2. Real astronomical constellation stars at their exact Alt/Az coordinates, true magnitude & spectral color!
+        for (int s = 0; s < rc.starCount; ++s) {
+            if (!pVis[s]) continue;
+            const auto& st = rc.stars[s];
+            uint8_t sp = st.spec < 5 ? st.spec : 1;
+            uint8_t r8 = SPEC_RGB[sp][0], g8 = SPEC_RGB[sp][1], b8 = SPEC_RGB[sp][2];
+            uint16_t sCol = rgb565(r8, g8, b8);
+
+            // Visual magnitude -> realistic apparent brightness & radius (-1.46 Sirius .. 3.8 faintest)
+            float magNorm = constrain((3.8f - st.mag) / 4.8f, 0.08f, 1.12f);
+            float lowAir = 0.75f + 0.45f * (1.0f - constrain(pAlt[s] / 60.0f, 0.0f, 1.0f));
+            float twAmp = (st.mag < 1.2f ? 0.14f : 0.24f) * lowAir;
+            float twinkle = 0.84f + twAmp * fastSin(windOffset * (1.4f + (float)((ci * 7 + s) % 9) * 0.28f) + (float)(ci * 13 + s) * 1.7f);
+            float sa = constrain(effVis * pExt[s] * (0.48f + 0.52f * magNorm) * twinkle, 0.0f, 1.0f);
+            if (sa <= 0.03f) continue;
+
+            float sr = (0.95f + magNorm * 1.55f) * fmaxf(0.70f, S);
+            if (st.mag < 1.35f) {
+                // True 1st-magnitude jewel (Sirius, Betelgeuse, Rigel, Vega, Capella, Arcturus, Aldebaran, Antares, Spica, Altair, Deneb!)
+                fillGlowAdd(fb, W, H, px[s], py[s], sr * 4.2f, r8, g8, b8, sa * 0.46f);
+                float spL = sr * 3.0f;
+                drawGradLineBlend(fb, W, H, px[s] - spL, py[s], px[s] + spL, py[s], sCol, 0.0f, sa * 0.42f, 1.0f);
+                drawGradLineBlend(fb, W, H, px[s], py[s] - spL, px[s], py[s] + spL, sCol, 0.0f, sa * 0.42f, 1.0f);
+                fillCircleBlend(fb, W, H, px[s], py[s], sr, sCol, sa);
+                fillCircleBlend(fb, W, H, px[s], py[s], sr * 0.50f, rgb565(255, 255, 255), sa * 0.92f);
+            } else {
+                fillGlowAdd(fb, W, H, px[s], py[s], sr * 2.6f, r8, g8, b8, sa * 0.26f);
+                fillCircleBlend(fb, W, H, px[s], py[s], sr, sCol, sa * 0.92f);
+            }
+        }
     }
 }
 
@@ -5215,17 +5670,18 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
     }
 
     bool rainyOrSnow = isRainyWeather() || (weather == WEATHER_SNOW);
-    bool isSleepingNow = isFamilyAwayByCar() || ((currentHourFloat >= 22.0f || currentHourFloat < 5.5f) && !house.christmasMorningActive && !santa.santaInHouse && house.residents.empty() && !carEvent.visitorInside && !house.tvPowerOn && house.tvRemoteState == 0);
+    bool fishIndoorCel = (fishing.active && fishing.stage == 12);
+    bool isSleepingNow = isFamilyAwayByCar() || ((currentHourFloat >= 22.0f || currentHourFloat < 5.5f) && !house.christmasMorningActive && !santa.santaInHouse && house.residents.empty() && !carEvent.visitorInside && !house.tvPowerOn && house.tvRemoteState == 0 && !fishIndoorCel);
     bool isMealNow = !isSleepingNow && ((currentHourFloat >= 7.0f && currentHourFloat < 8.0f) ||
                                         (currentHourFloat >= 12.0f && currentHourFloat < 13.0f) ||
                                         (currentHourFloat >= 18.5f && currentHourFloat < 19.75f));
-    bool glowOn = !isSleepingNow && (isNight || nightBlend > 0.35f || rainyOrSnow || isMealNow || carEvent.visitorInside || house.christmasMorningActive || santa.santaInHouse) && house.isLightsOn;
+    bool glowOn = !isSleepingNow && (isNight || nightBlend > 0.35f || rainyOrSnow || isMealNow || carEvent.visitorInside || house.christmasMorningActive || santa.santaInHouse || fishIndoorCel) && house.isLightsOn;
     uint16_t winDayCol = (cloudyBlend > 0.5f) ? rgb565(126, 152, 174) : rgb565(135, 206, 235);
     uint16_t winCol = glowOn ? rgb565(255, 234, 128) : ((isNight || nightBlend > 0.5f) ? rgb565(24, 18, 16) : winDayCol);
     uint16_t curtainCol = lerp565(rgb565(186, 86, 72), rgb565(120, 52, 46), nightBlend * 0.5f);
     uint16_t curtain2Col = lerp565(rgb565(92, 146, 186), rgb565(56, 86, 118), nightBlend * 0.5f);
     float cClose = constrain(house.curtainCloseAmt, 0.0f, 1.0f);
-    bool curtainMoving = (fabsf(house.curtainCloseAmt - house.curtainTarget) > 0.02f);
+    bool curtainMoving = (fabsf(house.curtainCloseAmt - house.curtainTarget) > 0.04f);
 
     // STRICT 3-PERSON FAMILY SINGLE-LOCATION TRACKER driven by smooth indoor walker (ZERO TELEPORTATION & ZERO CLONES!):
     // memberRoom[m] reflects each member's ACTUAL current room (0 while outside/balcony/walking in hallway or stairs)!
@@ -5238,122 +5694,164 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
         memberRoom[0] = memberRoom[1] = memberRoom[2] = 0;
     }
 
-    // Unified True-Shape Indoor Person Renderer:
-    // Matches the EXACT proportions, head, hair & outfits of our outdoor Dad / Mom / Child!
-    // - isSilhouette=true (behind closed curtains): soft dark shadow ONLY, matching real human shape!
-    // - isSilhouette=false (open curtains): full colored family member inside cozy room!
+    // Unified True-Shape Indoor Person Renderer with Authentic Side-Profile & Seated Living Postures!
+    // - Only pose==0 (actually pulling the curtain) faces the window; all daily-life activities face sideways INTO the room!
+    // - isSilhouette=true (behind closed curtains): soft backlit shadow showing unmistakable side-profile posture, seated lap, book/mug/cooking!
     auto drawIndoorPerson = [&](float px, float floorY, ResidentStyle st, float pScale, bool isSilhouette,
                                 float dirSign, uint8_t pose, float t, float alpha = 0.86f,
-                                uint16_t customTop = 0, uint16_t customHair = 0, bool longHair = false) {
+                                uint16_t customTop = 0, uint16_t customHair = 0, bool longHair = false,
+                                bool isSeated = false) {
         float sc = pScale * s * (st == STYLE_CHILD ? 0.74f : (st == STYLE_MOM ? 0.92f : 1.0f));
         uint16_t silC = rgb565(46, 30, 24);
         uint16_t skinC = isSilhouette ? silC : lerp565(rgb565(252, 214, 184), rgb565(196, 164, 142), nightBlend * 0.3f);
         uint16_t hairC = isSilhouette ? silC : (customHair ? customHair : ((st == STYLE_MOM) ? rgb565(96, 56, 36) : rgb565(52, 38, 30)));
         uint16_t topC  = isSilhouette ? silC : (customTop ? customTop : ((st == STYLE_DAD) ? rgb565(78, 134, 168)
                                               : ((st == STYLE_MOM) ? rgb565(238, 134, 152) : rgb565(106, 186, 238))));
-        float a = isSilhouette ? (alpha * 0.68f) : alpha;
+        float a = isSilhouette ? (alpha * 0.70f) : alpha;
 
-        float hipY = floorY - 1.5f * sc;
-        float shY  = floorY - 7.8f * sc;
-        float hdY  = floorY - 11.4f * sc;
+        // Side-profile whenever dirSign != 0 (daily life inside room, NEVER staring out a closed curtain!)
+        bool isProfile = (fabsf(dirSign) >= 0.35f) && (pose != 0);
+        float pDir = (dirSign >= 0.0f) ? 1.0f : -1.0f;
+
+        // Natural living posture lean & seated drop!
+        float seatDrop = isSeated ? (1.8f * sc) : 0.0f;
+        float leanX = 0.0f, headTiltY = 0.0f;
+        if (isProfile) {
+            if (pose == 1)      { leanX = pDir * 1.45f * sc; headTiltY = 0.75f * sc; } // Leaning over book/study desk
+            else if (pose == 4) { leanX = pDir * 1.15f * sc; headTiltY = 0.45f * sc; } // Attentively cooking/stirring
+            else if (pose == 2) { leanX = pDir * 0.75f * sc; headTiltY = 0.25f * sc; } // Dining / sipping tea
+            else if (isSeated && (pose == 5 || pose == 7)) { leanX = -pDir * 0.55f * sc; } // Relaxed recline on sofa watching TV!
+            else if (pose == 6) { leanX = pDir * 0.70f * sc; } // Walking naturally across room
+        }
+
+        float hipX = px;
+        float hipY = floorY - 1.5f * sc + seatDrop * 0.55f;
+        float shX  = px + leanX * 0.65f;
+        float shY  = floorY - 7.8f * sc + seatDrop;
+        float hdX  = px + leanX + (isProfile ? pDir * 0.45f * sc : 0.0f);
+        float hdY  = floorY - 11.4f * sc + seatDrop + headTiltY;
         float headR = (st == STYLE_CHILD ? 2.85f : 2.65f) * sc;
-        float chestW = (st == STYLE_DAD ? 2.7f : (st == STYLE_MOM ? 2.3f : 2.1f)) * sc;
-        float waistW = (st == STYLE_MOM || longHair ? 3.0f : chestW * 1.05f);
+        float baseChestW = (st == STYLE_DAD ? 2.7f : (st == STYLE_MOM ? 2.3f : 2.1f)) * sc;
+        float chestW = isProfile ? (baseChestW * 0.70f) : baseChestW;
+        float waistW = isProfile ? (baseChestW * 0.78f) : (st == STYLE_MOM || longHair ? 3.0f * sc : baseChestW * 1.05f);
 
-        // Torso (trapezoid matching outdoor residents!)
-        float tx[4] = { px - chestW, px + chestW, px + waistW, px - waistW };
+        // Seated lap / thighs projecting forward in profile so seated people clearly sit on chairs/sofa!
+        if (isSeated && isProfile) {
+            float lapX = hipX + pDir * 3.8f * sc;
+            float lapY = hipY + 0.4f * sc;
+            drawLineBlend(fb, W, H, hipX, hipY + 0.5f * sc, lapX, lapY, topC, a, fmaxf(1.6f, 2.2f * sc));
+            drawLineBlend(fb, W, H, lapX, lapY, lapX + pDir * 0.3f * sc, floorY, topC, a, fmaxf(1.3f, 1.8f * sc));
+        }
+
+        // Torso (slim angled side-profile when facing left/right inside room; front trapezoid only when facing window)
+        float tx[4] = { shX - chestW, shX + chestW, hipX + waistW, hipX - waistW };
         float ty[4] = { shY - 0.3f * sc, shY - 0.3f * sc, hipY + 1.5f * sc, hipY + 1.5f * sc };
         fillPolygonBlend(fb, W, H, tx, ty, 4, topC, a);
         // Neck
-        drawLineBlend(fb, W, H, px, shY, px, hdY + 1.8f * sc, skinC, a, fmaxf(1.0f, 1.5f * sc));
-        // Hair behind head (Mom's or female visitor's recognizable flowing locks!)
+        drawLineBlend(fb, W, H, shX, shY, hdX, hdY + 1.8f * sc, skinC, a, fmaxf(1.0f, 1.5f * sc));
+
+        // Hair: in side-profile, long hair sweeps ONLY behind the head (unmistakable facing direction even in silhouette!)
         if (st == STYLE_MOM || longHair) {
-            fillEllipseRot(fb, W, H, px - 2.1f * sc, hdY + 1.2f * sc, 1.3f * sc, 3.0f * sc,  0.14f, hairC, a);
-            fillEllipseRot(fb, W, H, px + 2.1f * sc, hdY + 1.2f * sc, 1.3f * sc, 3.0f * sc, -0.14f, hairC, a);
+            if (isProfile) {
+                fillEllipseRot(fb, W, H, hdX - pDir * 2.1f * sc, hdY + 1.3f * sc, 1.45f * sc, 3.1f * sc, pDir * 0.22f, hairC, a);
+                fillCircleBlend(fb, W, H, hdX - pDir * 2.4f * sc, hdY - 0.4f * sc, 1.25f * sc, hairC, a);
+            } else {
+                fillEllipseRot(fb, W, H, hdX - 2.1f * sc, hdY + 1.2f * sc, 1.3f * sc, 3.0f * sc,  0.14f, hairC, a);
+                fillEllipseRot(fb, W, H, hdX + 2.1f * sc, hdY + 1.2f * sc, 1.3f * sc, 3.0f * sc, -0.14f, hairC, a);
+            }
         }
-        // Head + top hair
-        fillCircleBlend(fb, W, H, px, hdY, headR, skinC, a);
-        fillUpperSemiCircle(fb, W, H, px, hdY - 0.85f * sc, headR * 1.10f, hairC, a);
+        // Head + subtle side-profile nose/face contour + top hair
+        fillCircleBlend(fb, W, H, hdX, hdY, headR, skinC, a);
+        if (isProfile) {
+            // Subtle recognizable side-profile nose/brow bump facing INTO the room!
+            fillCircleBlend(fb, W, H, hdX + pDir * (headR * 0.84f), hdY + 0.15f * sc, fmaxf(0.7f, 0.95f * sc), skinC, a);
+            fillUpperSemiCircle(fb, W, H, hdX - pDir * 0.25f * sc, hdY - 0.85f * sc, headR * 1.08f, hairC, a);
+        } else {
+            fillUpperSemiCircle(fb, W, H, hdX, hdY - 0.85f * sc, headR * 1.10f, hairC, a);
+        }
         if (!isSilhouette) {
             // Crisp little eyes when room is visible through open curtain!
-            if (fabsf(dirSign) < 0.2f) {
-                fillCircleBlend(fb, W, H, px - 0.9f * sc, hdY + 0.1f * sc, fmaxf(0.55f, 0.55f * sc), rgb565(30, 24, 24), a);
-                fillCircleBlend(fb, W, H, px + 0.9f * sc, hdY + 0.1f * sc, fmaxf(0.55f, 0.55f * sc), rgb565(30, 24, 24), a);
+            if (!isProfile) {
+                fillCircleBlend(fb, W, H, hdX - 0.9f * sc, hdY + 0.1f * sc, fmaxf(0.55f, 0.55f * sc), rgb565(30, 24, 24), a);
+                fillCircleBlend(fb, W, H, hdX + 0.9f * sc, hdY + 0.1f * sc, fmaxf(0.55f, 0.55f * sc), rgb565(30, 24, 24), a);
             } else {
-                fillCircleBlend(fb, W, H, px + dirSign * 1.2f * sc, hdY, fmaxf(0.55f, 0.55f * sc), rgb565(30, 24, 24), a);
+                fillCircleBlend(fb, W, H, hdX + pDir * 1.35f * sc, hdY, fmaxf(0.55f, 0.55f * sc), rgb565(30, 24, 24), a);
             }
         }
 
-        // Expressive, natural human pose arms!
+        // Expressive, natural human pose arms & daily-life props (clearly visible even in silhouette behind curtains!)
         float armW = fmaxf(1.1f, 1.45f * sc);
         if (pose == 0) {
-            // Pulling/opening curtains with both hands!
+            // Pulling/opening curtains with both hands (ONLY while curtains are actively moving!)
             float spread = (1.0f - cClose) * 4.5f * sc + 1.6f * sc;
-            drawLineBlend(fb, W, H, px - chestW * 0.8f, shY, px - spread, shY - 2.4f * sc, topC, a, armW);
-            drawLineBlend(fb, W, H, px + chestW * 0.8f, shY, px + spread, shY - 2.4f * sc, topC, a, armW);
+            drawLineBlend(fb, W, H, shX - chestW * 0.8f, shY, shX - spread, shY - 2.4f * sc, topC, a, armW);
+            drawLineBlend(fb, W, H, shX + chestW * 0.8f, shY, shX + spread, shY - 2.4f * sc, topC, a, armW);
         } else if (pose == 1) {
-            // Reading a book held comfortably in front (occasional gentle page turn!)
+            // Reading a book / studying at desk in side-profile (with visible held book & gentle page turn!)
             float page = (fmodf(t, 4.2f) > 3.5f) ? sinf(((fmodf(t, 4.2f) - 3.5f) / 0.7f) * 3.14159f) : 0.0f;
-            float bx = px + dirSign * 3.6f * sc, by = shY + 3.0f * sc;
-            drawLineBlend(fb, W, H, px + dirSign * 1.2f * sc, shY + 0.5f * sc, bx, by, topC, a, armW);
-            if (!isSilhouette) {
-                drawLineBlend(fb, W, H, bx - 1.2f * sc, by - 2.0f * sc, bx, by, rgb565(245, 240, 224), a, fmaxf(1.0f, 1.3f * sc));
-                drawLineBlend(fb, W, H, bx, by, bx + 2.0f * sc, by - 1.8f * sc - page * 1.2f * sc, rgb565(245, 240, 224), a, fmaxf(1.0f, 1.3f * sc));
-            }
+            float bx = shX + pDir * 3.8f * sc, by = shY + 2.8f * sc;
+            drawLineBlend(fb, W, H, shX + pDir * 0.8f * sc, shY + 0.6f * sc, bx, by, topC, a, armW);
+            uint16_t bookC = isSilhouette ? silC : rgb565(245, 240, 224);
+            drawLineBlend(fb, W, H, bx - pDir * 0.8f * sc, by - 2.0f * sc, bx, by, bookC, a, fmaxf(1.1f, 1.4f * sc));
+            drawLineBlend(fb, W, H, bx, by, bx + pDir * 2.2f * sc, by - 1.9f * sc - page * 1.4f * sc, bookC, a, fmaxf(1.1f, 1.4f * sc));
         } else if (pose == 2) {
-            // Raising warm mug to sip tea/coffee smoothly!
+            // Dining / raising warm mug to sip tea/coffee in side-profile!
             float scy = fmodf(t, 5.2f);
             float lift = (scy > 1.8f && scy < 3.6f) ? sinf(((scy - 1.8f) / 1.8f) * 3.14159f) : 0.0f;
-            float mx = px + dirSign * (3.6f - lift * 1.5f) * sc;
-            float my = shY + (3.2f - lift * 3.2f) * sc;
-            drawLineBlend(fb, W, H, px + dirSign * 1.2f * sc, shY + 0.5f * sc, mx, my, topC, a, armW);
-            if (!isSilhouette) {
-                fillRectBlend(fb, W, H, (int)(mx - 0.9f * sc), (int)(my - 1.0f * sc), max(2, (int)(2.0f * sc)), max(2, (int)(2.0f * sc)), rgb565(248, 242, 232), 235);
-            }
+            float mx = shX + pDir * (3.7f - lift * 1.5f) * sc;
+            float my = shY + (3.0f - lift * 3.2f) * sc;
+            drawLineBlend(fb, W, H, shX + pDir * 0.8f * sc, shY + 0.6f * sc, mx, my, topC, a, armW);
+            uint16_t mugC = isSilhouette ? silC : rgb565(248, 242, 232);
+            fillRectBlend(fb, W, H, (int)(mx - 0.8f * sc), (int)(my - 1.0f * sc), max(2, (int)(1.9f * sc)), max(2, (int)(1.9f * sc)), mugC, isSilhouette ? 175 : 235);
         } else if (pose == 3) {
-            // Cozy overhead stretch!
+            // Cozy side-profile stretch (arms sweeping upward & slightly back in profile!)
             float scy = fmodf(t, 5.6f);
             float stA = (scy > 1.5f && scy < 4.1f) ? sinf(((scy - 1.5f) / 2.6f) * 3.14159f) : 0.0f;
-            drawLineBlend(fb, W, H, px - chestW * 0.8f, shY, px - (3.2f + stA * 1.2f) * sc, shY + (3.4f - stA * 8.2f) * sc, topC, a, armW);
-            drawLineBlend(fb, W, H, px + chestW * 0.8f, shY, px + (3.2f + stA * 1.2f) * sc, shY + (3.4f - stA * 8.2f) * sc, topC, a, armW);
+            if (isProfile) {
+                drawLineBlend(fb, W, H, shX, shY, shX + pDir * (2.2f - stA * 1.4f) * sc, shY + (2.6f - stA * 7.6f) * sc, topC, a, armW);
+            } else {
+                drawLineBlend(fb, W, H, shX - chestW * 0.8f, shY, shX - (3.2f + stA * 1.2f) * sc, shY + (3.4f - stA * 8.2f) * sc, topC, a, armW);
+                drawLineBlend(fb, W, H, shX + chestW * 0.8f, shY, shX + (3.2f + stA * 1.2f) * sc, shY + (3.4f - stA * 8.2f) * sc, topC, a, armW);
+            }
         } else if (pose == 4) {
-            // Gentle cooking / stirring motion!
-            float stir = sinf(t * 3.8f) * 1.2f * sc;
-            drawLineBlend(fb, W, H, px + dirSign * 1.2f * sc, shY + 0.5f * sc, px + dirSign * 4.4f * sc + stir, shY + 2.4f * sc, topC, a, armW);
+            // Cooking / stirring pot at kitchen counter in side-profile (+ gentle steam!)
+            float stir = sinf(t * 3.8f) * 1.3f * sc;
+            float hx = shX + pDir * 4.4f * sc + stir, hy = shY + 2.4f * sc;
+            drawLineBlend(fb, W, H, shX + pDir * 0.8f * sc, shY + 0.6f * sc, hx, hy, topC, a, armW);
+            // Ladle / utensil + subtle rising warm steam wisp!
+            drawLineBlend(fb, W, H, hx, hy, hx + pDir * 1.4f * sc, hy + 1.8f * sc, topC, a, fmaxf(1.0f, 1.0f * sc));
         } else if (pose == 6) {
-            // Natural walking arm swing inside room!
-            float sw = sinf(t) * 2.4f * sc;
-            drawLineBlend(fb, W, H, px - chestW * 0.6f, shY + 0.5f * sc, px - chestW * 0.6f - sw, shY + 4.0f * sc, topC, a, armW);
-            drawLineBlend(fb, W, H, px + chestW * 0.6f, shY + 0.5f * sc, px + chestW * 0.6f + sw, shY + 4.0f * sc, topC, a, armW);
+            // Natural walking arm swing across room in profile!
+            float sw = sinf(t) * 2.6f * sc;
+            drawLineBlend(fb, W, H, shX, shY + 0.5f * sc, shX - sw, shY + 4.0f * sc, topC, a, armW);
+            drawLineBlend(fb, W, H, shX, shY + 0.5f * sc, shX + sw, shY + 4.0f * sc, topC, a, armW);
         } else if (pose == 7) {
             // Pointing a sleek handheld TV Remote Control ("リモコン") right at the TV!
             float raise = sinf(constrain(t / 1.25f, 0.0f, 1.0f) * 3.1415926f);
-            float hx = px + dirSign * (2.6f + 2.6f * raise) * sc;
+            float hx = shX + pDir * (2.6f + 2.6f * raise) * sc;
             float hy = shY + (2.6f - 2.0f * raise) * sc;
-            drawLineBlend(fb, W, H, px + dirSign * 1.2f * sc, shY + 0.6f * sc, hx, hy, topC, a, armW);
+            drawLineBlend(fb, W, H, shX + pDir * 0.8f * sc, shY + 0.6f * sc, hx, hy, topC, a, armW);
             fillCircleBlend(fb, W, H, hx, hy, fmaxf(0.8f, 0.9f * sc), skinC, a);
             if (!isSilhouette) {
-                // Dark slim remote body held in hand aimed toward the TV!
-                float rxEnd = hx + dirSign * 2.6f * sc;
-                drawLineBlend(fb, W, H, hx - dirSign * 0.4f * sc, hy, rxEnd, hy - 0.3f * sc, rgb565(26, 30, 38), a, fmaxf(1.2f, 1.35f * sc));
-                // Brief crisp IR signal pulse right when clicking the button (t in 0.45..0.80s)!
+                float rxEnd = hx + pDir * 2.6f * sc;
+                drawLineBlend(fb, W, H, hx - pDir * 0.4f * sc, hy, rxEnd, hy - 0.3f * sc, rgb565(26, 30, 38), a, fmaxf(1.2f, 1.35f * sc));
                 if (t >= 0.45f && t <= 0.80f) {
                     float irP = (t - 0.45f) / 0.35f;
-                    fillCircleBlend(fb, W, H, rxEnd + dirSign * 0.4f * sc, hy - 0.3f * sc, fmaxf(0.8f, 0.9f * sc), rgb565(255, 86, 86), 0.95f * (1.0f - irP * 0.5f));
-                    drawLineBlend(fb, W, H, rxEnd + dirSign * (1.4f + irP * 2.6f) * sc, hy - 1.3f * sc,
-                                  rxEnd + dirSign * (1.4f + irP * 2.6f) * sc, hy + 0.7f * sc, rgb565(255, 198, 128), 0.82f * (1.0f - irP), 1.0f);
+                    fillCircleBlend(fb, W, H, rxEnd + pDir * 0.4f * sc, hy - 0.3f * sc, fmaxf(0.8f, 0.9f * sc), rgb565(255, 86, 86), 0.95f * (1.0f - irP * 0.5f));
+                    drawLineBlend(fb, W, H, rxEnd + pDir * (1.4f + irP * 2.6f) * sc, hy - 1.3f * sc,
+                                  rxEnd + pDir * (1.4f + irP * 2.6f) * sc, hy + 0.7f * sc, rgb565(255, 198, 128), 0.82f * (1.0f - irP), 1.0f);
                 }
             }
         } else {
-            // Relaxed standing / chatting gesture
+            // Relaxed seated watching TV or warm chatting gesture in profile!
             float nod = fmaxf(0.0f, sinf(t * 1.6f + px * 0.1f));
-            drawLineBlend(fb, W, H, px + dirSign * 1.2f * sc, shY + 0.5f * sc, px + dirSign * 3.6f * sc, shY + (3.4f - nod * 1.6f) * sc, topC, a, armW);
+            drawLineBlend(fb, W, H, shX + pDir * 0.8f * sc, shY + 0.6f * sc, shX + pDir * 3.5f * sc, shY + (3.2f - nod * 1.4f) * sc, topC, a, armW);
         }
     };
 
     // Smoothly draws a family member at their live walking roomX inside a window (soft doorway fade at hallway edge!)
     auto drawRoomMember = [&](float wx, int ww, float fy, ResidentStyle st, float pScale, bool isSil,
-                              float idleDir, uint8_t idlePose, float idleT, float baseAlpha) {
+                              float idleDir, uint8_t idlePose, float idleT, float baseAlpha, bool isSeated = false) {
         const auto& im = house.indoor[(int)st % 3];
         float rx = im.roomX;
         float edgeFade = constrain(fminf((rx + 0.04f) / 0.18f, (1.04f - rx) / 0.18f), 0.0f, 1.0f);
@@ -5363,27 +5861,37 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
         float dir = im.isWalking ? im.faceDir : idleDir;
         uint8_t pose = im.isWalking ? 6 : idlePose;
         float tArg = im.isWalking ? im.walkAnim : idleT;
-        drawIndoorPerson(drawX, fy - bob, st, pScale, isSil, dir, pose, tArg, baseAlpha * edgeFade);
+        bool seatedNow = isSeated && !im.isWalking;
+        drawIndoorPerson(drawX, fy - bob, st, pScale, isSil, dir, pose, tArg, baseAlpha * edgeFade, 0, 0, false, seatedNow);
     };
 
-    // Animated Curtain Overlay Helper (0.0 = gathered open on edges, 1.0 = closed across entire window with warm backlit glow!)
+    // Animated Curtain Overlay Helper — ALWAYS drawn IN FRONT of indoor people & furniture for true physical depth!
+    // When lit & closed: translucent backlit cloth + unbroken vertical pleats pass OVER the recessed silhouettes behind it!
     auto drawWindowCurtains = [&](float wx, float wy, int ww, int wh, uint16_t cCol, bool lit) {
-        uint16_t litCurtain = lit ? lerp565(cCol, rgb565(255, 226, 148), 0.52f) : cCol;
-        uint16_t foldCol    = lerp565(litCurtain, rgb565(42, 26, 22), 0.24f);
+        uint16_t litCurtain = lit ? lerp565(cCol, rgb565(255, 226, 148), 0.56f) : cCol;
+        uint16_t foldCol    = lerp565(litCurtain, rgb565(38, 22, 18), 0.30f);
+        uint16_t railCol    = lerp565(frameCol, rgb565(28, 20, 16), 0.35f);
         float panelW = (3.0f * s) + cClose * ((float)ww * 0.50f - 2.6f * s);
         int pw = max(2, (int)roundf(panelW));
-        // Left & right curtain panels gliding smoothly across the glass!
-        fillRectBlend(fb, W, H, (int)wx, (int)wy, pw, wh, litCurtain, (uint8_t)(215 + cClose * 25));
-        fillRectBlend(fb, W, H, (int)wx + ww - pw, (int)wy, pw, wh, litCurtain, (uint8_t)(215 + cClose * 25));
-        // Subtle vertical fabric pleats on closed/drawing curtains (fast fillRectBlend instead of slow SDF drawLineBlend!)
-        if (cClose > 0.25f) {
-            int stepP = max(3, (int)(3.4f * s));
-            uint8_t fa = (uint8_t)(90.0f * cClose);
+        // Translucent backlit fabric when room is lit & curtains closed (so recessed silhouettes glow softly BEHIND the cloth!)
+        uint8_t clothA = lit ? (uint8_t)(208.0f - cClose * 42.0f) : (uint8_t)(226.0f + cClose * 24.0f);
+        fillRectBlend(fb, W, H, (int)wx, (int)wy, pw, wh, litCurtain, clothA);
+        fillRectBlend(fb, W, H, (int)wx + ww - pw, (int)wy, pw, wh, litCurtain, clothA);
+        // Unbroken vertical fabric pleats running IN FRONT of recessed silhouettes -> unmistakable curtain-in-front depth!
+        if (cClose > 0.22f) {
+            int stepP = max(3, (int)(3.2f * s));
+            uint8_t fa = (uint8_t)((lit ? 128.0f : 105.0f) * cClose);
             for (int fx = stepP; fx < pw - 1; fx += stepP) {
                 fillRectBlend(fb, W, H, (int)wx + fx, (int)wy, 1, wh, foldCol, fa);
                 fillRectBlend(fb, W, H, (int)wx + ww - fx, (int)wy, 1, wh, foldCol, fa);
             }
+            // Subtle center seam where left & right curtain panels meet in front!
+            if (cClose > 0.85f) {
+                fillRectBlend(fb, W, H, (int)wx + ww / 2, (int)wy, 1, wh, foldCol, (uint8_t)(138.0f * cClose));
+            }
         }
+        // Subtle top curtain rod / valance shadow inside top edge of window frame (anchors curtain physically right behind glass!)
+        fillRectBlend(fb, W, H, (int)wx, (int)wy, ww, max(1, (int)(1.5f * s)), railCol, 210);
     };
 
     // 4. First-Floor Living Room Windows (Open = colored room & real residents; Closed = warm backlit curtain + true-shape silhouettes ONLY!)
@@ -5450,7 +5958,32 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
             } else if (!isSleepingNow && (glowOn || !isNight)) {
                 // Real colored family members & furniture — smoothly walking into/out of rooms (ZERO teleportation!)
                 if (isLeftWin) {
-                    if (carEvent.visitorInside) {
+                    if (fishing.active && fishing.stage == 12) {
+                        // 🐟 Mode 1: Celebrating the caught fish cozily INSIDE the house (1F Left dining/living room)!
+                        static const uint16_t F_MAIN[4] = { rgb565(242, 92, 46), rgb565(96, 178, 224), rgb565(244, 192, 52), rgb565(126, 188, 134) };
+                        uint16_t fc = F_MAIN[fishing.caughtColorIdx & 3];
+                        // Wooden dining table + blue fishing bucket sitting neatly on the floor beside Dad
+                        fillRectBlend(fb, W, H, (int)(wx + ww * 0.28f), (int)(fy - 3.2f * s), max(6, (int)(10.0f * s)), max(2, (int)(3.2f * s)), rgb565(146, 98, 62), 235);
+                        fillRectBlend(fb, W, H, (int)(wx + ww * 0.14f), (int)(fy - 3.0f * s), max(3, (int)(3.0f * s)), max(2, (int)(3.0f * s)), rgb565(58, 140, 210), 245);
+                        // Lead angler (Dad OR Mom!) holds the realistic caught fish proudly up inside the room!
+                        float leadX = wx + ww * 0.34f;
+                        drawIndoorPerson(leadX, fy, fishing.leadStyle, 0.88f, false, 1.0f, 3, fishing.timer, 0.96f);
+                        float fx = leadX + 3.4f * s, fyFish = fy - 11.2f * s + sinf(fishing.fishWiggle) * 0.35f * s;
+                        fillEllipseRot(fb, W, H, fx, fyFish, 1.8f * s, 0.9f * s, 0.15f, fc, 0.98f);
+                        drawLineBlend(fb, W, H, fx - 1.5f * s, fyFish, fx - 2.6f * s, fyFish - 0.8f * s, fc, 0.96f, fmaxf(1.0f, 0.9f * s));
+                        drawLineBlend(fb, W, H, fx - 1.5f * s, fyFish, fx - 2.6f * s, fyFish + 0.8f * s, fc, 0.96f, fmaxf(1.0f, 0.9f * s));
+                        // Companion (Child or Spouse) hopping happily beside the lead angler!
+                        if (fishing.withChild) {
+                            float chop = fabsf(sinf(fishing.timer * 7.4f)) * 2.2f * s;
+                            float pSc = (fishing.partnerStyle == STYLE_CHILD) ? 0.84f : 0.88f;
+                            drawIndoorPerson(wx + ww * 0.54f, fy - chop, fishing.partnerStyle, pSc, false, 1.0f, 3, fishing.timer + 0.5f, 0.96f);
+                        }
+                        // Greeter (Mom, Dad, or Child) clapping & admiring happily across the table + floating pink heart!
+                        float gSc = (fishing.greeterStyle == STYLE_CHILD) ? 0.84f : 0.88f;
+                        drawIndoorPerson(wx + ww * 0.74f, fy, fishing.greeterStyle, gSc, false, -1.0f, 5, fishing.timer * 2.6f, 0.96f);
+                        float hFloat = sinf(fishing.timer * 4.0f) * 1.2f * s;
+                        fillHeartBlend(fb, W, H, wx + ww * 0.55f, fy - 14.5f * s - hFloat, 0.32f * s, 0.32f * s, rgb565(255, 108, 152), 0.94f);
+                    } else if (carEvent.visitorInside) {
                         // Guests & family chatting warmly together over tea in 1F Left living room!
                         fillRectBlend(fb, W, H, (int)(wx + ww * 0.24f), (int)(fy - 3.0f * s), max(6, (int)(11.0f * s)), max(2, (int)(3.0f * s)), rgb565(146, 98, 62), 235);
                         fillCircleBlend(fb, W, H, wx + ww * 0.38f, fy - 3.5f * s, 1.0f * s, rgb565(250, 248, 240), 0.95f);
@@ -5472,18 +6005,20 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
                             drawIndoorPerson(wx + ww * 0.72f, fy, STYLE_DAD, 0.88f, false, -1.0f, 2, windOffset + 1.8f, 0.95f, v0Coat, v0Hair, vs0.longHair);
                         }
                     } else if (isMealNow) {
-                        // 🍽️ Breakfast / Lunch / Dinner together at the wooden dining table!
+                        // 🍽️ Breakfast / Lunch / Dinner seated together in side-profile at the wooden dining table!
                         fillRectBlend(fb, W, H, (int)(wx + ww * 0.20f), (int)(fy - 3.6f * s), max(6, (int)(12.4f * s)), max(2, (int)(3.6f * s)), rgb565(146, 98, 62), 235);
                         fillCircleBlend(fb, W, H, wx + ww * 0.34f, fy - 4.1f * s, 1.2f * s, rgb565(250, 248, 240), 0.95f);
                         fillCircleBlend(fb, W, H, wx + ww * 0.50f, fy - 4.1f * s, 1.2f * s, rgb565(250, 248, 240), 0.95f);
                         fillCircleBlend(fb, W, H, wx + ww * 0.66f, fy - 4.1f * s, 1.2f * s, rgb565(250, 248, 240), 0.95f);
-                        if (memberRoom[STYLE_DAD] == 1)   drawRoomMember(wx, ww, fy, STYLE_DAD,   0.84f, false,  1.0f, 2, windOffset,        0.94f);
-                        if (memberRoom[STYLE_CHILD] == 1) drawRoomMember(wx, ww, fy, STYLE_CHILD, 0.84f, false,  0.0f, 2, windOffset + 1.6f, 0.94f);
-                        if (memberRoom[STYLE_MOM] == 1)   drawRoomMember(wx, ww, fy, STYLE_MOM,   0.84f, false, -1.0f, 2, windOffset + 3.1f, 0.94f);
+                        if (memberRoom[STYLE_DAD] == 1)   drawRoomMember(wx, ww, fy, STYLE_DAD,   0.84f, false,  1.0f, 2, windOffset,        0.94f, true);
+                        if (memberRoom[STYLE_CHILD] == 1) drawRoomMember(wx, ww, fy, STYLE_CHILD, 0.84f, false, -1.0f, 2, windOffset + 1.6f, 0.94f, true);
+                        if (memberRoom[STYLE_MOM] == 1)   drawRoomMember(wx, ww, fy, STYLE_MOM,   0.84f, false, -1.0f, 2, windOffset + 3.1f, 0.94f, true);
                     } else {
-                        if (memberRoom[STYLE_DAD] == 1)   drawRoomMember(wx, ww, fy, STYLE_DAD,   0.88f, false,  1.0f, 2, windOffset + 0.5f, 0.92f);
-                        if (memberRoom[STYLE_MOM] == 1)   drawRoomMember(wx, ww, fy, STYLE_MOM,   0.90f, false,  1.0f, house.sil1FActivityL == 0 ? 1 : 2, windOffset, 0.92f);
-                        if (memberRoom[STYLE_CHILD] == 1) drawRoomMember(wx, ww, fy, STYLE_CHILD, 0.88f, false, -1.0f, 1, windOffset + 1.1f, 0.92f);
+                        // Everyday cozy kitchen/dining life (Mom cooking or sipping tea, Child reading seated at table!)
+                        fillRectBlend(fb, W, H, (int)(wx + ww * 0.24f), (int)(fy - 3.2f * s), max(6, (int)(11.0f * s)), max(2, (int)(3.2f * s)), rgb565(146, 98, 62), 220);
+                        if (memberRoom[STYLE_DAD] == 1)   drawRoomMember(wx, ww, fy, STYLE_DAD,   0.88f, false,  1.0f, 2, windOffset + 0.5f, 0.92f, true);
+                        if (memberRoom[STYLE_MOM] == 1)   drawRoomMember(wx, ww, fy, STYLE_MOM,   0.90f, false,  1.0f, house.sil1FActivityL == 0 ? 4 : 2, windOffset, 0.92f, house.sil1FActivityL != 0);
+                        if (memberRoom[STYLE_CHILD] == 1) drawRoomMember(wx, ww, fy, STYLE_CHILD, 0.88f, false, -1.0f, 1, windOffset + 1.1f, 0.92f, true);
                     }
                 } else {
                     // 📺 1F Right Living Room: Cozy Sofa (left) + Unmistakable Widescreen 16:9 Flat-Panel TV on Wide Low Cabinet (right)!
@@ -5497,12 +6032,12 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
                     fillRectBlend(fb, W, H, sx, (int)(fy - sh), max(2, (int)(2.2f * s)), sh, sofaShade, 245); // Backrest
                     fillRectBlend(fb, W, H, sx, (int)(fy - max(2, (int)(2.8f * s))), sw, max(2, (int)(2.8f * s)), sofaCol, 248); // Seat cushion
 
-                    // 2. Family members seated relaxed on sofa — draw EVERY member present in Room 2 (NEVER else-if hiding someone already inside!)
+                    // 2. Family members seated relaxed on sofa watching TV (true side-profile facing RIGHT toward TV!)
                     uint8_t tvPose = (house.tvRemoteState != 0) ? 7 : 5;
                     float tvPoseT  = (house.tvRemoteState != 0) ? house.tvRemoteTimer : windOffset;
-                    if (memberRoom[STYLE_DAD] == 2)   drawRoomMember(wx, ww, fy - 0.5f * s, STYLE_DAD,   0.86f, false, 1.0f, tvPose, tvPoseT, 0.95f);
-                    if (memberRoom[STYLE_MOM] == 2)   drawRoomMember(wx, ww, fy - 0.5f * s, STYLE_MOM,   0.86f, false, 1.0f, tvPose, tvPoseT, 0.95f);
-                    if (memberRoom[STYLE_CHILD] == 2) drawRoomMember(wx, ww, fy - 0.4f * s, STYLE_CHILD, 0.86f, false, 1.0f, tvPose, tvPoseT, 0.95f);
+                    if (memberRoom[STYLE_DAD] == 2)   drawRoomMember(wx, ww, fy - 0.5f * s, STYLE_DAD,   0.86f, false, 1.0f, tvPose, tvPoseT, 0.95f, true);
+                    if (memberRoom[STYLE_MOM] == 2)   drawRoomMember(wx, ww, fy - 0.5f * s, STYLE_MOM,   0.86f, false, 1.0f, tvPose, tvPoseT, 0.95f, true);
+                    if (memberRoom[STYLE_CHILD] == 2) drawRoomMember(wx, ww, fy - 0.4f * s, STYLE_CHILD, 0.86f, false, 1.0f, tvPose, tvPoseT, 0.95f, true);
 
                     // 3. Wide low wooden TV console cabinet + thin pedestal + wide 16:9 Flat-Panel TV (NEVER looks like a person!)
                     int cabX = (int)(wx + ww * 0.49f), cabW = max(8, (int)(ww * 0.47f));
@@ -5593,48 +6128,57 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
             // Draw gathered/gliding curtains in front of the open room!
             drawWindowCurtains(wx, wy, ww, wh, curtainCol, glowOn);
         } else {
-            // === CURTAINS CLOSED (Privacy mode!): ONLY warm backlit curtains + soft true-shape human silhouette! ===
-            drawWindowCurtains(wx, wy, ww, wh, curtainCol, glowOn);
+            // === CURTAINS CLOSED: TRUE PHYSICAL DEPTH ORDER! ===
+            // 1. Draw recessed family & room furniture silhouettes FIRST (deeper inside room: slightly smaller & higher off sill!)
+            // 2. Draw translucent backlit curtain fabric + unbroken vertical pleats ON TOP so people are unmistakably BEHIND the curtain!
             if (glowOn && !isSleepingNow) {
+                float deepFy = fy - 1.1f * s; // Perspective depth: deeper inside room behind the window plane!
+                uint16_t furnSil = rgb565(42, 26, 18);
                 if (curtainMoving) {
-                    if (isLeftWin && memberRoom[STYLE_MOM] == 1) drawRoomMember(wx, ww, fy, STYLE_MOM, 0.94f, true, 0.0f, 0, windOffset, 0.78f);
-                    else if (!isLeftWin && memberRoom[STYLE_DAD] == 2) drawRoomMember(wx, ww, fy, STYLE_DAD, 0.94f, true, 0.0f, 0, windOffset, 0.78f);
+                    if (isLeftWin && memberRoom[STYLE_MOM] == 1) drawRoomMember(wx, ww, deepFy, STYLE_MOM, 0.84f, true, 0.0f, 0, windOffset, 0.92f);
+                    else if (!isLeftWin && memberRoom[STYLE_DAD] == 2) drawRoomMember(wx, ww, deepFy, STYLE_DAD, 0.84f, true, 0.0f, 0, windOffset, 0.92f);
                 } else if (santa.santaInHouse && isLeftWin) {
-                    drawIndoorPerson(wx + ww * 0.46f, fy, STYLE_DAD, 0.96f, true, 1.0f, 5, santa.timer, 0.82f);
+                    drawIndoorPerson(wx + ww * 0.46f, deepFy, STYLE_DAD, 0.86f, true, 1.0f, 5, santa.timer, 0.95f);
                 } else if (carEvent.visitorInside && isLeftWin) {
-                    // Visitors & family chatting silhouettes clearly visible behind closed evening curtains!
-                    if (memberRoom[STYLE_MOM] == 1)   drawRoomMember(wx, ww, fy, STYLE_MOM,   0.86f, true, 1.0f, 2, windOffset, 0.78f);
-                    if (memberRoom[STYLE_DAD] == 1)   drawRoomMember(wx, ww, fy, STYLE_DAD,   0.86f, true, 1.0f, 2, windOffset + 0.8f, 0.78f);
-                    if (memberRoom[STYLE_CHILD] == 1) drawRoomMember(wx, ww, fy, STYLE_CHILD, 0.84f, true, 1.0f, 5, windOffset + 1.5f, 0.76f);
+                    fillRectBlend(fb, W, H, (int)(wx + ww * 0.24f), (int)(deepFy - 2.8f * s), max(6, (int)(11.0f * s)), max(2, (int)(2.8f * s)), furnSil, 175);
+                    if (memberRoom[STYLE_MOM] == 1)   drawRoomMember(wx, ww, deepFy, STYLE_MOM,   0.78f, true,  1.0f, 2, windOffset, 0.92f, true);
+                    if (memberRoom[STYLE_DAD] == 1)   drawRoomMember(wx, ww, deepFy, STYLE_DAD,   0.78f, true,  1.0f, 2, windOffset + 0.8f, 0.92f, true);
+                    if (memberRoom[STYLE_CHILD] == 1) drawRoomMember(wx, ww, deepFy, STYLE_CHILD, 0.76f, true, -1.0f, 5, windOffset + 1.5f, 0.90f, true);
                     if (carEvent.visitorCount >= 2) {
-                        drawIndoorPerson(wx + ww * 0.60f, fy, STYLE_DAD, 0.86f, true, -1.0f, 2, windOffset + 1.4f, 0.78f);
-                        drawIndoorPerson(wx + ww * 0.82f, fy, STYLE_MOM, 0.86f, true, -1.0f, 5, windOffset + 2.8f, 0.78f, 0, 0, true);
+                        drawIndoorPerson(wx + ww * 0.60f, deepFy, STYLE_DAD, 0.78f, true, -1.0f, 2, windOffset + 1.4f, 0.92f, 0, 0, false, true);
+                        drawIndoorPerson(wx + ww * 0.82f, deepFy, STYLE_MOM, 0.78f, true, -1.0f, 5, windOffset + 2.8f, 0.92f, 0, 0, true,  true);
                     } else {
-                        drawIndoorPerson(wx + ww * 0.72f, fy, STYLE_DAD, 0.88f, true, -1.0f, 2, windOffset + 1.8f, 0.78f);
+                        drawIndoorPerson(wx + ww * 0.72f, deepFy, STYLE_DAD, 0.80f, true, -1.0f, 2, windOffset + 1.8f, 0.92f, 0, 0, false, true);
                     }
                 } else if (isMealNow && isLeftWin) {
-                    // Cozy 3-person dinner silhouette behind closed evening curtains!
-                    if (memberRoom[STYLE_DAD] == 1)   drawRoomMember(wx, ww, fy, STYLE_DAD,   0.84f, true,  1.0f, 2, windOffset,        0.74f);
-                    if (memberRoom[STYLE_CHILD] == 1) drawRoomMember(wx, ww, fy, STYLE_CHILD, 0.84f, true,  0.0f, 2, windOffset + 1.6f, 0.74f);
-                    if (memberRoom[STYLE_MOM] == 1)   drawRoomMember(wx, ww, fy, STYLE_MOM,   0.84f, true, -1.0f, 2, windOffset + 3.1f, 0.74f);
+                    fillRectBlend(fb, W, H, (int)(wx + ww * 0.20f), (int)(deepFy - 3.2f * s), max(6, (int)(12.4f * s)), max(2, (int)(3.2f * s)), furnSil, 180);
+                    if (memberRoom[STYLE_DAD] == 1)   drawRoomMember(wx, ww, deepFy, STYLE_DAD,   0.76f, true,  1.0f, 2, windOffset,        0.92f, true);
+                    if (memberRoom[STYLE_CHILD] == 1) drawRoomMember(wx, ww, deepFy, STYLE_CHILD, 0.76f, true, -1.0f, 2, windOffset + 1.6f, 0.92f, true);
+                    if (memberRoom[STYLE_MOM] == 1)   drawRoomMember(wx, ww, deepFy, STYLE_MOM,   0.76f, true, -1.0f, 2, windOffset + 3.1f, 0.92f, true);
                 } else {
                     if (isLeftWin) {
-                        if (memberRoom[STYLE_DAD] == 1)   drawRoomMember(wx, ww, fy, STYLE_DAD,   0.88f, true,  1.0f, 2, windOffset + 0.5f, 0.76f);
-                        if (memberRoom[STYLE_MOM] == 1)   drawRoomMember(wx, ww, fy, STYLE_MOM,   0.90f, true,  1.0f, house.sil1FActivityL == 0 ? 1 : 2, windOffset, 0.76f);
-                        if (memberRoom[STYLE_CHILD] == 1) drawRoomMember(wx, ww, fy, STYLE_CHILD, 0.88f, true, -1.0f, 1, windOffset + 1.1f, 0.74f);
+                        fillRectBlend(fb, W, H, (int)(wx + ww * 0.24f), (int)(deepFy - 3.0f * s), max(6, (int)(11.2f * s)), max(2, (int)(3.0f * s)), furnSil, 175);
+                        if (memberRoom[STYLE_DAD] == 1)   drawRoomMember(wx, ww, deepFy, STYLE_DAD,   0.79f, true,  1.0f, 2, windOffset + 0.5f, 0.92f, true);
+                        if (memberRoom[STYLE_MOM] == 1)   drawRoomMember(wx, ww, deepFy, STYLE_MOM,   0.80f, true,  1.0f, house.sil1FActivityL == 0 ? 4 : 2, windOffset, 0.92f, house.sil1FActivityL != 0);
+                        if (memberRoom[STYLE_CHILD] == 1) drawRoomMember(wx, ww, deepFy, STYLE_CHILD, 0.78f, true, -1.0f, 1, windOffset + 1.1f, 0.90f, true);
                     } else {
-                        // Seated on sofa silhouette + faint flickering TV glow ONLY when tvPowerOn is actually ON!
-                        if (house.tvPowerOn) {
-                            float flk = 0.75f + 0.25f * fastSin(house.tvBroadcastTime * 6.5f);
-                            fillGlowAdd(fb, W, H, wx + ww * 0.72f, fy - 5.5f * s, 6.5f * s, 142, 204, 255, 0.24f * flk);
-                        }
+                        fillRectBlend(fb, W, H, (int)(wx + ww * 0.05f), (int)(deepFy - 4.6f * s), max(2, (int)(2.2f * s)), max(4, (int)(4.6f * s)), furnSil, 170);
+                        fillRectBlend(fb, W, H, (int)(wx + ww * 0.05f), (int)(deepFy - 2.4f * s), max(6, (int)(ww * 0.36f)), max(2, (int)(2.4f * s)), furnSil, 170);
+                        fillRectBlend(fb, W, H, (int)(wx + ww * 0.54f), (int)(deepFy - 2.4f * s), max(6, (int)(ww * 0.40f)), max(2, (int)(2.4f * s)), furnSil, 165);
                         uint8_t tvPoseS = (house.tvRemoteState != 0) ? 7 : 5;
                         float tvPoseTS  = (house.tvRemoteState != 0) ? house.tvRemoteTimer : windOffset;
-                        if (memberRoom[STYLE_DAD] == 2)   drawRoomMember(wx, ww, fy - 0.5f * s, STYLE_DAD,   0.86f, true, 1.0f, tvPoseS, tvPoseTS, 0.76f);
-                        if (memberRoom[STYLE_MOM] == 2)   drawRoomMember(wx, ww, fy - 0.5f * s, STYLE_MOM,   0.86f, true, 1.0f, tvPoseS, tvPoseTS, 0.76f);
-                        if (memberRoom[STYLE_CHILD] == 2) drawRoomMember(wx, ww, fy - 0.4f * s, STYLE_CHILD, 0.86f, true, 1.0f, tvPoseS, tvPoseTS, 0.74f);
+                        if (memberRoom[STYLE_DAD] == 2)   drawRoomMember(wx, ww, deepFy - 0.4f * s, STYLE_DAD,   0.78f, true, 1.0f, tvPoseS, tvPoseTS, 0.92f, true);
+                        if (memberRoom[STYLE_MOM] == 2)   drawRoomMember(wx, ww, deepFy - 0.4f * s, STYLE_MOM,   0.78f, true, 1.0f, tvPoseS, tvPoseTS, 0.92f, true);
+                        if (memberRoom[STYLE_CHILD] == 2) drawRoomMember(wx, ww, deepFy - 0.3f * s, STYLE_CHILD, 0.78f, true, 1.0f, tvPoseS, tvPoseTS, 0.90f, true);
                     }
                 }
+            }
+            // Translucent backlit curtain + unbroken vertical folds drawn OVER TOP of the people -> true depth!
+            drawWindowCurtains(wx, wy, ww, wh, curtainCol, glowOn);
+            // Soft TV glow shining softly through the closed living-room curtain when TV is ON!
+            if (glowOn && !isSleepingNow && !isLeftWin && house.tvPowerOn) {
+                float flk = 0.75f + 0.25f * fastSin(house.tvBroadcastTime * 6.5f);
+                fillGlowAdd(fb, W, H, wx + ww * 0.72f, fy - 5.5f * s, 6.5f * s, 142, 204, 255, 0.22f * flk);
             }
         }
 
@@ -5664,25 +6208,31 @@ void NatureScene::drawHouse(uint16_t* fb, bool isNight) {
         bool showDad2FR   = (!isLeft && memberRoom[STYLE_DAD]   == 4);
 
         if (!curtainsAreClosed) {
-            // Open curtains: smoothly walk into/out of 2F bedrooms from the hallway/stair side!
+            // Open curtains: cozy 2F study desk + smoothly walking/seated side-profile daily life!
             if (!isSleepingNow && (lit || !isNight)) {
                 if (showChild2FL) {
-                    drawRoomMember(wx, ww, fy, STYLE_CHILD, 0.86f, false, 1.0f, curtainMoving ? 0 : 1, windOffset, 0.90f);
+                    fillRectBlend(fb, W, H, (int)(wx + ww * 0.56f), (int)(fy - 3.6f * s), max(4, (int)(ww * 0.36f)), max(2, (int)(3.6f * s)), rgb565(138, 96, 62), 220);
+                    drawRoomMember(wx, ww, fy, STYLE_CHILD, 0.86f, false, 1.0f, curtainMoving ? 0 : 1, windOffset, 0.90f, !curtainMoving);
                 } else if (showDad2FR) {
-                    drawRoomMember(wx, ww, fy, STYLE_DAD, 0.88f, false, -1.0f, curtainMoving ? 0 : (house.sil2FActivityR == 1 ? 3 : 2), windOffset, 0.90f);
+                    fillRectBlend(fb, W, H, (int)(wx + ww * 0.08f), (int)(fy - 3.6f * s), max(4, (int)(ww * 0.36f)), max(2, (int)(3.6f * s)), rgb565(138, 96, 62), 220);
+                    drawRoomMember(wx, ww, fy, STYLE_DAD, 0.88f, false, -1.0f, curtainMoving ? 0 : (house.sil2FActivityR == 1 ? 1 : 2), windOffset, 0.90f, !curtainMoving);
                 }
             }
             drawWindowCurtains(wx, wy, ww, wh, curtain2Col, lit);
         } else {
-            // Closed curtains: warm glow + true-shape human silhouette walking smoothly inside 2F rooms!
-            drawWindowCurtains(wx, wy, ww, wh, curtain2Col, lit);
+            // Closed curtains: TRUE depth order — draw recessed 2F study silhouette FIRST, then translucent curtain + pleats IN FRONT!
             if (lit && !isSleepingNow) {
+                float deepFy = fy - 1.0f * s;
+                uint16_t deskSil = rgb565(42, 26, 18);
                 if (showChild2FL) {
-                    drawRoomMember(wx, ww, fy, STYLE_CHILD, 0.86f, true, 1.0f, curtainMoving ? 0 : 1, windOffset, 0.72f);
+                    fillRectBlend(fb, W, H, (int)(wx + ww * 0.56f), (int)(deepFy - 3.4f * s), max(4, (int)(ww * 0.36f)), max(2, (int)(3.4f * s)), deskSil, 170);
+                    drawRoomMember(wx, ww, deepFy, STYLE_CHILD, 0.78f, true, 1.0f, curtainMoving ? 0 : 1, windOffset, 0.90f, !curtainMoving);
                 } else if (showDad2FR) {
-                    drawRoomMember(wx, ww, fy, STYLE_DAD, 0.88f, true, -1.0f, curtainMoving ? 0 : (house.sil2FActivityR == 1 ? 3 : 2), windOffset, 0.72f);
+                    fillRectBlend(fb, W, H, (int)(wx + ww * 0.08f), (int)(deepFy - 3.4f * s), max(4, (int)(ww * 0.36f)), max(2, (int)(3.4f * s)), deskSil, 170);
+                    drawRoomMember(wx, ww, deepFy, STYLE_DAD, 0.80f, true, -1.0f, curtainMoving ? 0 : (house.sil2FActivityR == 1 ? 1 : 2), windOffset, 0.90f, !curtainMoving);
                 }
             }
+            drawWindowCurtains(wx, wy, ww, wh, curtain2Col, lit);
         }
         int mt2 = max(1, (int)(1.1f * S));
         fillRectBlend(fb, W, H, (int)(wx + ww * 0.5f), (int)wy, mt2, wh, frameCol, 185);
@@ -6666,6 +7216,31 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
             // Stealthy quiet crouch while creeping up on beetle/stag/butterfly with bug net!
             p.leanX = fdir * 2.2f * sc;
             p.leanY = 2.0f * sc;
+        } else if (r.action == RES_ACT_FISHING && fishing.active &&
+                   ((fishing.disappointed && (fishing.stage == 13 || fishing.stage == 9)) ||
+                    (isActing && fishing.stage == 8 && fishing.timer >= 1.35f))) {
+            // Slumped shoulders & bowed head when empty-handed ("ボウズ…" / inspecting empty hook after no bite!)
+            bool deepSlump = (fishing.stage == 13 || fishing.lookBackTimer > 0.0f || fishing.stage == 8);
+            p.leanX = fdir * (deepSlump ? 2.1f : 1.7f) * sc;
+            p.leanY = (deepSlump ? 2.3f : 1.6f) * sc;
+        } else if (isActing && r.action == RES_ACT_FISHING && fishing.active && r.style == fishing.leadStyle && fishing.stage == 7) {
+            // Smooth forward-down lean toward the bucket as lead angler (Dad or Mom) places the caught fish inside BY HAND!
+            float t = fishing.timer;
+            float leanEnv = 0.0f;
+            if (t >= 0.65f && t < 1.50f)      leanEnv = constrain((t - 0.65f) / 0.60f, 0.0f, 1.0f);
+            else if (t >= 1.50f && t < 1.85f) leanEnv = 1.0f;
+            else if (t >= 1.85f)              leanEnv = constrain(1.0f - (t - 1.85f) / 0.45f, 0.0f, 1.0f);
+            float sEnv = leanEnv * leanEnv * (3.0f - 2.0f * leanEnv);
+            p.leanX = sEnv * 2.5f * sc;
+            p.leanY = sEnv * 3.1f * sc;
+        } else if (isActing && r.action == RES_ACT_FISHING && fishing.active && r.style == fishing.leadStyle &&
+                   ((fishing.stage == 2 && fishing.timer < 0.56f) ||
+                    (fishing.stage == 5 && fishing.timer < 0.85f) ||
+                    (fishing.stage == 8 && fishing.timer < 0.75f))) {
+            // Athletic backward torso lean while winding rod back to cast OR pulling rod firmly backward!
+            float leanAmt = constrain(fishing.rodAng, 0.0f, 1.0f);
+            p.leanX = leanAmt * 2.2f * sc;
+            p.leanY = -leanAmt * 0.4f * sc;
         } else if (isActing && r.action == RES_ACT_CAT_DOOR) {
             // Warm affectionate slight forward bend & gentle nodding toward the pet cat at the doorstep!
             float nod = sinf(r.animCycle * 0.7f) * 0.45f * sc;
@@ -6939,53 +7514,62 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
             float wv = sinf(r.animCycle * 1.1f + (float)i) * 1.8f * sc;
             drawArm(shoulderX, shoulderY, shoulderX + dirSign * 4.2f * sc, shoulderY + 1.5f * sc + wv, o.top, false);
         } else if (r.action == RES_ACT_FISHING && fishing.active) {
+            // Far arm (behind torso): Lead angler (Dad or Mom) carries & sets down the fishing bucket cleanly in their far hand!
+            float bHandleY = fishing.bucketY - (9.2f + 4.4f * fishing.bucketCarryBlend) * S;
             if (isActing && fishing.stage == 10) {
-                if (r.style == STYLE_DAD) {
-                    // Dad proudly holding the big caught fish up for Mom & family!
-                    drawArm(shoulderX, shoulderY, shoulderX + 5.4f * sc, shoulderY - 3.6f * sc, o.top, false);
-                } else if (r.style == STYLE_MOM) {
-                    // Mom clapping/admiring happily!
+                if (r.style == fishing.leadStyle) {
+                    if (fishing.bucketCarryBlend > 0.12f) {
+                        drawArm(shoulderX, shoulderY, fishing.bucketX, bHandleY, o.topShade, true);
+                    } else {
+                        drawArm(shoulderX, shoulderY, shoulderX - 4.0f * sc, shoulderY + 4.6f * sc, o.topShade, true);
+                    }
+                } else if (r.style == fishing.greeterStyle) {
                     float clap = sinf(fishing.timer * 8.5f) * 1.4f * sc;
-                    drawArm(shoulderX, shoulderY, shoulderX - 4.2f * sc, shoulderY - 1.5f * sc + clap, o.top, false);
+                    drawArm(shoulderX, shoulderY, shoulderX - 4.2f * sc, shoulderY - 1.5f * sc + clap, o.topShade, true);
                 } else {
-                    // Child cheering excitedly!
                     float ch = sinf(fishing.timer * 9.0f) * 2.0f * sc;
-                    drawArm(shoulderX, shoulderY, shoulderX + 4.0f * sc, shoulderY - 4.8f * sc + ch, o.top, false);
+                    drawArm(shoulderX, shoulderY, shoulderX + 4.0f * sc, shoulderY - 4.8f * sc + ch, o.topShade, true);
                 }
-            } else if (isActing && fishing.stage >= 1 && fishing.stage <= 8) {
-                if (r.style == STYLE_CHILD) {
-                    // Child's OWN independent baiting, casting swing, rod-holding & celebration arm poses!
-                    if (fishing.stage == 6) {
-                        drawArm(shoulderX, shoulderY, shoulderX - 3.4f * sc, shoulderY - 4.6f * sc, o.top, false);
+            } else if (isActing && ((fishing.stage >= 1 && fishing.stage <= 8) || fishing.stage == 14)) {
+                if (fishing.withChild && r.style == fishing.partnerStyle) {
+                    if (fishing.stage == 6 || (fishing.childStage == 8 && fishing.childTimer < 1.45f)) {
+                        drawArm(shoulderX, shoulderY, shoulderX - 3.4f * sc, shoulderY - 4.6f * sc, o.topShade, true);
                     } else if (fishing.childStage == 1) {
                         drawArm(shoulderX - 0.8f * sc, shoulderY, shoulderX - 5.2f * sc, shoulderY + 1.2f * sc, o.topShade, true);
-                        drawArm(shoulderX + 0.4f * sc, shoulderY, shoulderX - 4.0f * sc, shoulderY + 1.6f * sc, o.top, false);
-                    } else if (fishing.childStage == 2) {
-                        float csP = constrain(fishing.childTimer / 0.80f, 0.0f, 1.0f);
-                        drawArm(shoulderX, shoulderY, shoulderX - (2.4f + 2.0f * csP) * sc, shoulderY - (2.4f - 3.8f * csP) * sc, o.top, false);
                     } else {
-                        drawArm(shoulderX, shoulderY, shoulderX - 4.2f * sc, shoulderY + 1.4f * sc, o.top, false);
+                        float rA = fishing.childRodAng;
+                        float chx = shoulderX - 1.0f * sc + sinf(rA) * 3.2f * sc;
+                        float chy = shoulderY + 1.4f * sc - cosf(rA) * 2.2f * sc;
+                        drawArm(shoulderX, shoulderY, chx, chy, o.topShade, true);
                     }
                 } else if (fishing.stage == 1) {
-                    // Both hands physically gripping rod handle & attaching bait onto the hook!
-                    drawArm(shoulderX - 0.8f * sc, shoulderY, shoulderX - 5.6f * sc, shoulderY + 1.2f * sc, o.topShade, true);
-                    drawArm(shoulderX + 0.5f * sc, shoulderY, shoulderX - 4.2f * sc, shoulderY + 1.8f * sc, o.top, false);
-                } else if (fishing.stage == 2) {
-                    // Graceful overhead casting swing!
-                    float csP = constrain(fishing.timer / 0.85f, 0.0f, 1.0f);
-                    drawArm(shoulderX, shoulderY, shoulderX - (2.6f + 2.4f * csP) * sc, shoulderY - (2.8f - 4.2f * csP) * sc, o.top, false);
-                } else if (fishing.stage == 6) {
-                    // Joyful raised arm celebrating a caught fish!
-                    drawArm(shoulderX, shoulderY, shoulderX - 3.8f * sc, shoulderY - 3.2f * sc, o.top, false);
+                    if (fishing.bucketCarryBlend > 0.12f) {
+                        // Smoothly setting the bucket down onto the pond bank grass!
+                        drawArm(shoulderX, shoulderY, fishing.bucketX, bHandleY, o.topShade, true);
+                    } else {
+                        // Far hand attaching bait onto the hook!
+                        drawArm(shoulderX - 0.8f * sc, shoulderY, shoulderX - 5.6f * sc, shoulderY + 1.2f * sc, o.topShade, true);
+                    }
+                } else if (fishing.stage == 6 || (fishing.stage == 14 && fishing.childStage == 8 && fishing.childTimer < 1.45f)) {
+                    drawArm(shoulderX, shoulderY, shoulderX - 3.8f * sc, shoulderY - 3.2f * sc, o.topShade, true);
                 } else {
-                    // Firmly gripping brown fishing rod handle overlooking the pond!
-                    drawArm(shoulderX, shoulderY, shoulderX - 4.6f * sc, shoulderY + 1.4f * sc, o.top, false);
+                    float rA = fishing.rodAng;
+                    float dhx = shoulderX - 1.2f * sc + sinf(rA) * 3.8f * sc;
+                    float dhy = shoulderY + 1.6f * sc - cosf(rA) * 2.4f * sc;
+                    drawArm(shoulderX, shoulderY, dhx, dhy, o.topShade, true);
                 }
-            } else if (r.style == STYLE_DAD || (r.style == STYLE_CHILD && fishing.withChild)) {
-                // Walking to/from pond: front hand grips shouldered rod (both Dad & Child!)
-                drawArm(shoulderX, shoulderY, shoulderX + dirSign * (r.style == STYLE_CHILD ? 2.4f : 2.6f) * sc, shoulderY + 1.4f * sc, o.top, false);
+            } else if (r.style == fishing.leadStyle) {
+                if (fishing.stage == 0 || fishing.stage == 9 || fishing.stage == 11 || fishing.bucketCarryBlend > 0.12f) {
+                    // Carrying the fishing bucket by its raised wire handle BOTH going to AND returning from the pond!
+                    drawArm(shoulderX, shoulderY, fishing.bucketX, bHandleY, o.topShade, true);
+                } else {
+                    // Disappointed slump at bank while empty bucket rests on grass
+                    drawArm(shoulderX, shoulderY, shoulderX - dirSign * 2.2f * sc, shoulderY + 5.8f * sc, o.topShade, true);
+                }
+            } else if (fishing.withChild && r.style == fishing.partnerStyle) {
+                drawArm(shoulderX, shoulderY, shoulderX - armSwing * 0.7f, shoulderY + 5.6f * sc, o.topShade, true);
             } else {
-                drawArm(shoulderX, shoulderY, shoulderX + armSwing, shoulderY + 6.2f * sc, o.top, false);
+                drawArm(shoulderX, shoulderY, shoulderX + armSwing, shoulderY + 6.2f * sc, o.topShade, true);
             }
         } else if (isActing && r.action == RES_ACT_STONE_SKIP && stoneSkip.active) {
             if (stoneSkip.stage == 1) {
@@ -7508,50 +8092,75 @@ void NatureScene::drawResidents(uint16_t* fb, int onlyIdx) {
             drawArm(shoulderX, shoulderY, shoulderX + dirSign * 4.2f * sc, shoulderY + 1.5f * sc + wv, o.top, false);
         } else if (r.action == RES_ACT_FISHING && fishing.active) {
             if (isActing && fishing.stage == 10) {
-                if (r.style == STYLE_DAD) {
-                    // Dad proudly holding the big caught fish up for Mom & family!
+                if (r.style == fishing.leadStyle) {
+                    // Lead angler (Dad or Mom) proudly holding the caught fish up for family!
                     drawArm(shoulderX, shoulderY, shoulderX + 5.4f * sc, shoulderY - 3.6f * sc, o.top, false);
-                } else if (r.style == STYLE_MOM) {
-                    // Mom clapping/admiring happily!
+                } else if (r.style == fishing.greeterStyle) {
+                    // Greeter (Mom, Dad, or Child) clapping/admiring happily!
                     float clap = sinf(fishing.timer * 8.5f) * 1.4f * sc;
                     drawArm(shoulderX, shoulderY, shoulderX - 4.2f * sc, shoulderY - 1.5f * sc + clap, o.top, false);
                 } else {
-                    // Child cheering excitedly!
+                    // Companion cheering excitedly!
                     float ch = sinf(fishing.timer * 9.0f) * 2.0f * sc;
                     drawArm(shoulderX, shoulderY, shoulderX + 4.0f * sc, shoulderY - 4.8f * sc + ch, o.top, false);
                 }
-            } else if (isActing && fishing.stage >= 1 && fishing.stage <= 8) {
-                if (r.style == STYLE_CHILD) {
-                    // Child's OWN independent baiting, casting swing, rod-holding & celebration arm poses!
-                    if (fishing.stage == 6) {
+            } else if (isActing && ((fishing.stage >= 1 && fishing.stage <= 8) || fishing.stage == 14)) {
+                if (fishing.withChild && r.style == fishing.partnerStyle) {
+                    // Companion's hand locked 100% to unified physical childRodAng (backswing behind shoulder, whip cast, backward pull!)
+                    if (fishing.stage == 6 || (fishing.childStage == 8 && fishing.childTimer < 1.45f)) {
                         drawArm(shoulderX, shoulderY, shoulderX - 3.4f * sc, shoulderY - 4.6f * sc, o.top, false);
+                    } else if (fishing.childStage == 8 && fishing.childCaughtFish) {
+                        // Companion physically carries their caught fish over to the bucket with their hand!
+                        drawArm(shoulderX, shoulderY, fishing.childFishX, fishing.childFishY, o.top, false);
                     } else if (fishing.childStage == 1) {
-                        drawArm(shoulderX - 0.8f * sc, shoulderY, shoulderX - 5.2f * sc, shoulderY + 1.2f * sc, o.topShade, true);
-                        drawArm(shoulderX + 0.4f * sc, shoulderY, shoulderX - 4.0f * sc, shoulderY + 1.6f * sc, o.top, false);
-                    } else if (fishing.childStage == 2) {
-                        float csP = constrain(fishing.childTimer / 0.80f, 0.0f, 1.0f);
-                        drawArm(shoulderX, shoulderY, shoulderX - (2.4f + 2.0f * csP) * sc, shoulderY - (2.4f - 3.8f * csP) * sc, o.top, false);
+                        float rA = fishing.childRodAng;
+                        float chx = shoulderX - 1.0f * sc + sinf(rA) * 3.2f * sc;
+                        float chy = shoulderY + 1.4f * sc - cosf(rA) * 2.2f * sc;
+                        drawArm(shoulderX + 0.4f * sc, shoulderY, chx, chy, o.top, false);
                     } else {
-                        drawArm(shoulderX, shoulderY, shoulderX - 4.2f * sc, shoulderY + 1.4f * sc, o.top, false);
+                        float rA = fishing.childRodAng;
+                        float chx = shoulderX - 1.0f * sc + sinf(rA) * 3.2f * sc;
+                        float chy = shoulderY + 1.4f * sc - cosf(rA) * 2.2f * sc;
+                        drawArm(shoulderX, shoulderY, chx, chy, o.top, false);
                     }
                 } else if (fishing.stage == 1) {
-                    // Both hands physically gripping rod handle & attaching bait onto the hook!
-                    drawArm(shoulderX - 0.8f * sc, shoulderY, shoulderX - 5.6f * sc, shoulderY + 1.2f * sc, o.topShade, true);
-                    drawArm(shoulderX + 0.5f * sc, shoulderY, shoulderX - 4.2f * sc, shoulderY + 1.8f * sc, o.top, false);
-                } else if (fishing.stage == 2) {
-                    // Graceful overhead casting swing!
-                    float csP = constrain(fishing.timer / 0.85f, 0.0f, 1.0f);
-                    drawArm(shoulderX, shoulderY, shoulderX - (2.6f + 2.4f * csP) * sc, shoulderY - (2.8f - 4.2f * csP) * sc, o.top, false);
-                } else if (fishing.stage == 6) {
+                    // Near arm grips the rod handle cleanly (far arm is drawn behind torso setting bucket down / baiting hook!)
+                    float rA = fishing.rodAng;
+                    float dhx = shoulderX - 1.2f * sc + sinf(rA) * 3.8f * sc;
+                    float dhy = shoulderY + 1.6f * sc - cosf(rA) * 2.4f * sc;
+                    drawArm(shoulderX + 0.5f * sc, shoulderY, dhx, dhy, o.top, false);
+                } else if (fishing.stage == 6 || (fishing.stage == 14 && fishing.childStage == 8 && fishing.childTimer < 1.45f)) {
                     // Joyful raised arm celebrating a caught fish!
                     drawArm(shoulderX, shoulderY, shoulderX - 3.8f * sc, shoulderY - 3.2f * sc, o.top, false);
+                } else if (fishing.stage == 7) {
+                    // Near arm physically grasps the fish, carries it over to the bucket rim, places it in & smoothly withdraws!
+                    float t = fishing.timer;
+                    float rA = fishing.rodAng;
+                    float dhx = shoulderX - 1.2f * sc + sinf(rA) * 3.8f * sc;
+                    float dhy = shoulderY + 1.6f * sc - cosf(rA) * 2.4f * sc;
+                    float bRimX = fishing.bucketX, bRimY = fishing.bucketY - 10.6f * S;
+                    if (t < 1.50f) {
+                        drawArm(shoulderX, shoulderY, fishing.fishX, fishing.fishY, o.top, false);
+                    } else if (t < 1.80f) {
+                        drawArm(shoulderX, shoulderY, bRimX, bRimY, o.top, false);
+                    } else {
+                        float u = constrain((t - 1.80f) / 0.50f, 0.0f, 1.0f);
+                        float su = u * u * (3.0f - 2.0f * u);
+                        drawArm(shoulderX, shoulderY, bRimX + (dhx - bRimX) * su, bRimY + (dhy - bRimY) * su, o.top, false);
+                    }
                 } else {
-                    // Firmly gripping brown fishing rod handle overlooking the pond!
-                    drawArm(shoulderX, shoulderY, shoulderX - 4.6f * sc, shoulderY + 1.4f * sc, o.top, false);
+                    // Lead angler's arm locked 100% to unified physical rodAng (swings BACK behind shoulder on wind-up & pull-up!)
+                    float rA = fishing.rodAng;
+                    float dhx = shoulderX - 1.2f * sc + sinf(rA) * 3.8f * sc;
+                    float dhy = shoulderY + 1.6f * sc - cosf(rA) * 2.4f * sc;
+                    drawArm(shoulderX, shoulderY, dhx, dhy, o.top, false);
                 }
-            } else if (r.style == STYLE_DAD || (r.style == STYLE_CHILD && fishing.withChild)) {
-                // Walking to/from pond: front hand grips shouldered rod (both Dad & Child!)
-                drawArm(shoulderX, shoulderY, shoulderX + dirSign * (r.style == STYLE_CHILD ? 2.4f : 2.6f) * sc, shoulderY + 1.4f * sc, o.top, false);
+            } else if (r.style == fishing.leadStyle || (fishing.withChild && r.style == fishing.partnerStyle)) {
+                // Walking to/from pond: near arm grips the fishing rod (drooping low if disappointed, jaunty on shoulder otherwise!)
+                bool sadHold = fishing.disappointed && (fishing.stage == 13 || fishing.stage == 9);
+                drawArm(shoulderX, shoulderY,
+                        shoulderX + dirSign * (sadHold ? 2.2f : (r.isChild ? 2.4f : 2.6f)) * sc,
+                        shoulderY + (sadHold ? 4.0f : 1.4f) * sc, o.top, false);
             } else {
                 drawArm(shoulderX, shoulderY, shoulderX + armSwing, shoulderY + 6.2f * sc, o.top, false);
             }
@@ -8648,6 +9257,9 @@ uint32_t NatureScene::getBackgroundStateHash() const {
     mix((uint32_t)(stormSkyBlend * 80.0f));
     mix((uint32_t)(snowLevel * 80.0f));
     mix((uint32_t)(moonPhase * 400.0f));
+    mix((uint32_t)(sunriseHour * 60.0f));
+    mix((uint32_t)(sunsetHour * 60.0f));
+    mix((uint32_t)(curYear * 400 + curMonth * 32 + curDay));
     mix((uint32_t)isSouthernHem);
     return h;
 }
@@ -8686,7 +9298,7 @@ void NatureScene::drawBackgroundLayer(uint16_t* fb) {
 }
 
 void NatureScene::drawForegroundLayer(uint16_t* fb) {
-    bool isN = (currentHourFloat < 6.0f || currentHourFloat >= 18.0f);
+    bool isN = isNightAt(currentHourFloat);
 
     uint32_t ts2 = micros();
     drawPondAndStream(fb, isN);
@@ -8760,11 +9372,13 @@ int NatureScene::getTotalEntityCount() const {
 
 void NatureScene::fillAudioState(AmbientAudioState& out) const {
     out.hourFloat = currentHourFloat;
+    out.sunriseHour = sunriseHour;
+    out.sunsetHour = sunsetHour;
     out.season = activeSeason;
     out.weather = weather;
     out.windSpeed = currentWindSpeed;
     out.snowLevel = snowLevel;
-    out.isNight = (currentHourFloat < 6.0f || currentHourFloat >= 18.0f);
+    out.isNight = isNightAt(currentHourFloat);
     out.hasFireflies = !fireflies.empty();
     out.hasSummerCicada = false;
     out.hasNightCrickets = false;

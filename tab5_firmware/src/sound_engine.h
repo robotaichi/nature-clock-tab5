@@ -55,6 +55,8 @@ enum SoundEffectId : uint8_t {
 
 struct AmbientAudioState {
     float hourFloat = 12.0f;
+    float sunriseHour = 6.0f;
+    float sunsetHour = 18.0f;
     SeasonType season = SEASON_SUMMER;
     WeatherType weather = WEATHER_CLEAR;
     float windSpeed = 0.25f;        // 0.1 .. 3.8

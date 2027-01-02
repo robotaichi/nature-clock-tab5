@@ -19,6 +19,11 @@ struct RealWeatherData {
     float windGustsKmh = 0.0f;
     float pressureHpa = 1013.0f;
     int cloudCoverPct = 0;
+    bool hasSolarTimes = false;
+    float sunriseHour = 6.0f;   // Real local sunrise hour (e.g. 6.85 = 06:51)
+    float sunsetHour = 18.0f;   // Real local sunset hour (e.g. 16.65 = 16:39)
+    int solarMonth = 0;
+    int solarDay = 0;
     String locationName = "";
     time_t updatedEpoch = 0;
 };

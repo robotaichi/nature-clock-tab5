@@ -1343,12 +1343,14 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
                 }
             }
         }
-        // 2. Higurashi evening cicada ("カナカナカナ…") on Summer dusk/dawn, OR Daytime Min-min cicada in Summer midday (NEVER in rain/drizzle!)
+        // 2. Higurashi evening cicada ("カナカナカナ…") on Summer real dusk/dawn, OR Daytime Min-min cicada in Summer midday (NEVER in rain/drizzle!)
+        float sr = constrain(st.sunriseHour, 3.5f, 9.0f);
+        float ss = constrain(st.sunsetHour, 14.5f, 21.5f);
         bool isHigurashiTime = (st.season == SEASON_SUMMER) && !wetOrRainy &&
-                               ((st.hourFloat >= 16.0f && st.hourFloat <= 19.2f) ||
-                                (st.hourFloat >= 4.75f && st.hourFloat <= 6.25f));
+                               ((st.hourFloat >= ss - 1.85f && st.hourFloat <= ss + 0.65f) ||
+                                (st.hourFloat >= sr - 0.55f && st.hourFloat <= sr + 0.90f));
         bool isDayCicadaTime = (st.season == SEASON_SUMMER) && !wetOrRainy &&
-                               ((st.hourFloat >= 8.5f && st.hourFloat <= 15.5f) || st.hasSummerCicada);
+                               ((st.hourFloat >= sr + 2.5f && st.hourFloat <= ss - 2.0f) || st.hasSummerCicada);
         if (isHigurashiTime) {
             autoCallTimerHigurashi -= chunkDt;
             if (autoCallTimerHigurashi <= 0.0f) {
@@ -1366,7 +1368,7 @@ void SoundEngine::renderChunk(int16_t* out, int nSamples) {
         if (!st.isNight && !wetOrRainy) {
             autoCallTimerBird -= chunkDt;
             if (autoCallTimerBird <= 0.0f) {
-                bool isMorning = (st.hourFloat >= 5.5f && st.hourFloat <= 9.5f);
+                bool isMorning = (st.hourFloat >= sr - 0.35f && st.hourFloat <= sr + 3.5f);
                 autoCallTimerBird = isMorning
                                         ? (12.0f + (float)(esp_random() % 12))
                                         : (18.0f + (float)(esp_random() % 20));

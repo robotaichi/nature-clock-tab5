@@ -385,40 +385,76 @@ void NatureScene::triggerPondFishing(int withChildMode) {
     otsukimi.active = false;
     stoneSkip.active = false;
 
-    bool bringChild = (withChildMode == 1) ? true : ((withChildMode == 0) ? false : (frand() < 0.50f));
+    bool bringPartner = false;
+    ResidentStyle leadSt = STYLE_DAD, partSt = STYLE_CHILD, greetSt = STYLE_MOM;
+    float rv = frand();
+    if (withChildMode == 0) {
+        // Solo fishing: Dad (~55%) OR Mom (~45%)!
+        bringPartner = false;
+        if (rv < 0.55f) { leadSt = STYLE_DAD; greetSt = STYLE_MOM; }
+        else            { leadSt = STYLE_MOM; greetSt = STYLE_DAD; }
+    } else if (withChildMode == 1) {
+        // Pair fishing: Dad+Child (~45%), Mom+Child (~35%), OR Dad+Mom couple (~20%)!
+        bringPartner = true;
+        if (rv < 0.45f)      { leadSt = STYLE_DAD; partSt = STYLE_CHILD; greetSt = STYLE_MOM; }
+        else if (rv < 0.80f) { leadSt = STYLE_MOM; partSt = STYLE_CHILD; greetSt = STYLE_DAD; }
+        else                 { leadSt = STYLE_DAD; partSt = STYLE_MOM;   greetSt = STYLE_CHILD; }
+    } else {
+        // Natural automatic fishing trip: all 5 lively family combinations!
+        if (rv < 0.22f)      { bringPartner = false; leadSt = STYLE_DAD; greetSt = STYLE_MOM; }
+        else if (rv < 0.40f) { bringPartner = false; leadSt = STYLE_MOM; greetSt = STYLE_DAD; }
+        else if (rv < 0.66f) { bringPartner = true;  leadSt = STYLE_DAD; partSt = STYLE_CHILD; greetSt = STYLE_MOM; }
+        else if (rv < 0.86f) { bringPartner = true;  leadSt = STYLE_MOM; partSt = STYLE_CHILD; greetSt = STYLE_DAD; }
+        else                 { bringPartner = true;  leadSt = STYLE_DAD; partSt = STYLE_MOM;   greetSt = STYLE_CHILD; }
+    }
+    auto scaleForFishStyle = [&](ResidentStyle st) -> float {
+        return (st == STYLE_DAD ? 1.72f : (st == STYLE_MOM ? 1.62f : 1.24f)) * S;
+    };
+
+    bool isUnlucky = (frand() < 0.32f); // ~32% of fishing trips realistically end with 0 fish ("ボウズ")!
     fishing = FishingState{};
     fishing.active = true;
-    fishing.withChild = bringChild;
+    fishing.withChild = bringPartner;
+    fishing.leadStyle = leadSt;
+    fishing.partnerStyle = partSt;
+    fishing.greeterStyle = greetSt;
     fishing.momCalled = false;
+    fishing.unluckyTrip = isUnlucky;
     fishing.stage = 0;
     fishing.timer = 0.0f;
-    fishing.bucketX = pond.cx + pond.rx * 1.05f;
-    fishing.bucketY = pond.cy + 2.5f * S;
+    fishing.rodAng = 0.95f;
+    fishing.childRodAng = 0.92f;
+    float leadSc = scaleForFishStyle(leadSt);
+    fishing.bucketX = house.x + 8.0f * house.scale + 4.4f * leadSc;
+    fishing.bucketY = house.y - 1.8f * S;
+    fishing.bucketCarryBlend = 1.0f;
     fishing.showcaseX = W * 0.56f;
     fishing.showcaseY = house.y + 24.0f * S;
-    fishing.castsLeft = (uint8_t)(2 + (esp_random() % 2));
+    fishing.castsLeft = isUnlucky ? 2 : (uint8_t)(2 + (esp_random() % 2));
 
-    ResidentEnt dad;
-    dad.style = STYLE_DAD; dad.isChild = false; dad.action = RES_ACT_FISHING;
-    dad.scale = 1.72f * S;
-    dad.doorStepX = house.x; dad.insideX = house.x + 8.0f * house.scale;
-    dad.x = dad.insideX; dad.baseY = pond.cy + 2.0f * S; dad.y = house.y;
-    dad.targetX = pond.cx + pond.rx * 1.02f;
-    dad.state = 0; dad.exitDelay = 0.0f; dad.facingLeft = true; dad.faceDir = -1.0f;
-    dad.timer = 70.0f;
-    house.residents.push_back(dad);
+    ResidentEnt lead;
+    lead.style = leadSt; lead.isChild = false; lead.action = RES_ACT_FISHING;
+    lead.scale = leadSc;
+    lead.doorStepX = house.x; lead.insideX = house.x + 8.0f * house.scale;
+    lead.x = lead.insideX; lead.baseY = pond.cy + 2.0f * S; lead.y = house.y;
+    lead.targetX = pond.cx + pond.rx * 1.02f;
+    lead.state = 0; lead.exitDelay = 0.0f; lead.facingLeft = true; lead.faceDir = -1.0f;
+    lead.wantsToWave = false;
+    lead.timer = 70.0f;
+    house.residents.push_back(lead);
 
-    if (bringChild) {
-        // Parent + Child side-by-side pond fishing!
-        ResidentEnt child;
-        child.style = STYLE_CHILD; child.isChild = true; child.action = RES_ACT_FISHING;
-        child.scale = 1.24f * S;
-        child.doorStepX = house.x; child.insideX = house.x + 8.0f * house.scale;
-        child.x = child.insideX; child.baseY = pond.cy + 14.0f * S; child.y = house.y;
-        child.targetX = pond.cx + pond.rx * 0.96f;
-        child.state = 0; child.exitDelay = 0.55f; child.facingLeft = true; child.faceDir = -1.0f;
-        child.timer = 70.0f;
-        house.residents.push_back(child);
+    if (bringPartner) {
+        // Companion angler (Child or Spouse) fishing side-by-side at the pond!
+        ResidentEnt partner;
+        partner.style = partSt; partner.isChild = (partSt == STYLE_CHILD); partner.action = RES_ACT_FISHING;
+        partner.scale = scaleForFishStyle(partSt);
+        partner.doorStepX = house.x; partner.insideX = house.x + 8.0f * house.scale;
+        partner.x = partner.insideX; partner.baseY = pond.cy + 14.0f * S; partner.y = house.y;
+        partner.targetX = pond.cx + pond.rx * 0.96f;
+        partner.state = 0; partner.exitDelay = 0.55f; partner.facingLeft = true; partner.faceDir = -1.0f;
+        partner.wantsToWave = false;
+        partner.timer = 70.0f;
+        house.residents.push_back(partner);
     }
 }
 
@@ -1605,27 +1641,134 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
         }
     }
 
-    // 3. REALISTIC MULTI-STAGE POND FISHING (SOLO OR PARENT+CHILD + FAMILY CATCH SHOWCASE!)
+    // 3. REALISTIC MULTI-STAGE POND FISHING (SOLO OR PARENT+CHILD + SITUATIONAL CELEBRATION OR DISAPPOINTED RETURN!)
     if (fishing.active) {
         if (fishing.rippleT > 0.0f) fishing.rippleT = fmaxf(0.0f, fishing.rippleT - dt * 1.15f);
+        if (fishing.lookBackTimer > 0.0f) fishing.lookBackTimer = fmaxf(0.0f, fishing.lookBackTimer - dt);
         ResidentEnt* angler = nullptr;
         ResidentEnt* childEnt = nullptr;
         ResidentEnt* momEnt = nullptr;
         for (auto& r : house.residents) {
             if (!r.alive || r.action != RES_ACT_FISHING) continue;
-            if (r.style == STYLE_DAD) angler = &r;
-            else if (r.style == STYLE_CHILD) childEnt = &r;
-            else if (r.style == STYLE_MOM) momEnt = &r;
+            if (r.style == fishing.leadStyle) angler = &r;
+            else if (fishing.withChild && r.style == fishing.partnerStyle) childEnt = &r;
+            else if (r.style == fishing.greeterStyle) momEnt = &r;
         }
-        if (!angler) {
-            fishing.active = false;
+        // Continuous zero-teleportation fishing bucket physics across EVERY stage (walking to pond, setting down, fishing, picking up, showcase, returning home)!
+        if (angler && fishing.stage != 12) {
+            float sc = angler->scale;
+            float sway = sinf(angler->animCycle) * 1.35f * sc * angler->walkBlend;
+            float walkBob = fabsf(sinf(angler->animCycle)) * 0.9f * sc * angler->walkBlend;
+            float carryX = angler->x - angler->faceDir * 4.4f * sc + sway;
+            float carryY = angler->y - 1.8f * S - walkBob;
+            if (fishing.stage == 0) {
+                // Walking TO the pond: Dad carries the bucket continuously from the moment he steps out the doorway!
+                fishing.bucketX = carryX;
+                fishing.bucketY = carryY;
+                fishing.bucketCarryBlend = 1.0f;
+            } else if (fishing.stage == 9 || fishing.stage == 11) {
+                // Smoothly picking up bucket & carrying it to showcase / back into the house!
+                fishing.bucketCarryBlend = fminf(1.0f, fishing.bucketCarryBlend + dt * 3.8f);
+                float rate = (fishing.bucketCarryBlend > 0.85f) ? 24.0f : 11.0f;
+                float k = fminf(1.0f, dt * rate);
+                fishing.bucketX += (carryX - fishing.bucketX) * k;
+                fishing.bucketY += (carryY - fishing.bucketY) * k;
+            } else if (fishing.stage == 10) {
+                // Smoothly setting bucket down beside Dad's feet during Family Catch Showcase!
+                fishing.bucketCarryBlend = fmaxf(0.0f, fishing.bucketCarryBlend - dt * 3.6f);
+                float restX = angler->x - 10.5f * S;
+                float restY = angler->baseY + 1.5f * S;
+                float k = fminf(1.0f, dt * 8.5f);
+                fishing.bucketX += (restX - fishing.bucketX) * k;
+                fishing.bucketY += (restY - fishing.bucketY) * k;
+            } else {
+                // Stages 1..8 & 13 (at pond bank): smoothly lower bucket from Dad's hand onto the grass bank (ZERO pop-in!)
+                fishing.bucketCarryBlend = fmaxf(0.0f, fishing.bucketCarryBlend - dt * 3.2f);
+                float restX = angler->x + 9.2f * S;
+                float restY = angler->baseY + 1.5f * S;
+                float k = fminf(1.0f, dt * 7.5f);
+                fishing.bucketX += (restX - fishing.bucketX) * k;
+                fishing.bucketY += (restY - fishing.bucketY) * k;
+            }
+        }
+        if (fishing.stage == 12) {
+            // Stage 12: Celebrating the catch INSIDE the house (visible right through the lit 1F Left window!)
+            fishing.timer += dt;
+            fishing.fishWiggle += dt * 12.0f;
+            fishing.indoorCelebrateTimer -= dt;
+            house.isLightsOn = true;
+            house.silhouetteTimer = fmaxf(house.silhouetteTimer, 6.0f);
+            // Keep Lead Angler, Greeter & (if joined) Partner cozily gathered in 1F Left dining/living room!
+            house.indoor[fishing.leadStyle].curRoom = 1;    house.indoor[fishing.leadStyle].isWalking = false;    house.indoor[fishing.leadStyle].travelTimer = 0.0f;
+            house.indoor[fishing.greeterStyle].curRoom = 1; house.indoor[fishing.greeterStyle].isWalking = false; house.indoor[fishing.greeterStyle].travelTimer = 0.0f;
+            if (fishing.withChild) {
+                house.indoor[fishing.partnerStyle].curRoom = 1; house.indoor[fishing.partnerStyle].isWalking = false; house.indoor[fishing.partnerStyle].travelTimer = 0.0f;
+            }
+            if (fishing.indoorCelebrateTimer <= 0.0f) {
+                fishing.active = false;
+            }
+        } else if (!angler) {
+            if (fishing.stage == 9 && fishing.fishInBucket > 0 && fishing.celebrateMode == 1) {
+                // Mode 1 (Inside House): Angler(s) just stepped indoors -> celebrate together inside 1F Left window!
+                fishing.stage = 12;
+                fishing.timer = 0.0f;
+                fishing.indoorCelebrateTimer = 6.2f;
+                fishing.fishWiggle = 0.0f;
+                house.isLightsOn = true;
+                house.silhouetteTimer = fmaxf(house.silhouetteTimer, 10.0f);
+                house.indoor[fishing.leadStyle].curRoom = 1;    house.indoor[fishing.leadStyle].roomX = 0.34f;    house.indoor[fishing.leadStyle].isWalking = false;    house.indoor[fishing.leadStyle].travelTimer = 0.0f;
+                house.indoor[fishing.greeterStyle].curRoom = 1; house.indoor[fishing.greeterStyle].roomX = 0.72f; house.indoor[fishing.greeterStyle].isWalking = false; house.indoor[fishing.greeterStyle].travelTimer = 0.0f;
+                if (fishing.withChild) {
+                    house.indoor[fishing.partnerStyle].curRoom = 1; house.indoor[fishing.partnerStyle].roomX = 0.52f; house.indoor[fishing.partnerStyle].isWalking = false; house.indoor[fishing.partnerStyle].travelTimer = 0.0f;
+                }
+                if (sound) sound->triggerSfx(SFX_TAG_POP, 0.78f);
+            } else {
+                fishing.active = false;
+            }
+        } else if (fishing.stage == 13) {
+            // Stage 13: Caught NOTHING ("ボウズ…") — slumped shoulders & sighing at the empty bucket on the bank! (2.8s)
+            fishing.timer += dt;
+            angler->facingLeft = true;
+            angler->timer = fmaxf(angler->timer, 4.0f);
+            if (childEnt && childEnt->state == 4) {
+                childEnt->facingLeft = true;
+                childEnt->timer = fmaxf(childEnt->timer, 4.0f);
+            }
+            if (fishing.timer >= 2.8f) {
+                // Reluctantly pick up empty bucket & drooping rod and trudge slowly back home!
+                fishing.stage = 9;
+                fishing.timer = 0.0f;
+                angler->wantsToWave = false;
+                angler->timer = 0.0f;
+                if (childEnt) {
+                    childEnt->wantsToWave = false;
+                    childEnt->timer = 0.0f;
+                }
+            }
         } else if (fishing.stage == 9) {
-            // Context-aware transition: if a fish was caught, walk over to the lawn & show Mom!
-            if (fishing.fishInBucket > 0) {
+            // Context-aware transition based on catch & celebration venue!
+            if (fishing.fishInBucket > 0 && (fishing.celebrateMode == 0 || fishing.celebrateMode == 2)) {
                 if (childEnt && childEnt->state == 4) childEnt->timer = fmaxf(childEnt->timer, 3.0f);
                 if (angler->state == 4) {
                     angler->timer = fmaxf(angler->timer, 3.0f);
                     angler->facingLeft = false;
+                }
+                // Mode 0 (Front Doorway / Porch): spawn Greeter (Mom/Dad/Child) at the doorway ONLY once angler approaches the porch!
+                if (fishing.celebrateMode == 0 && !fishing.momCalled &&
+                    (angler->state == 4 || fabsf(angler->x - angler->targetX) < 20.0f * S)) {
+                    fishing.momCalled = true;
+                    ResidentEnt greeter;
+                    greeter.style = fishing.greeterStyle;
+                    greeter.isChild = (fishing.greeterStyle == STYLE_CHILD);
+                    greeter.action = RES_ACT_FISHING;
+                    greeter.scale = (fishing.greeterStyle == STYLE_DAD ? 1.72f : (fishing.greeterStyle == STYLE_MOM ? 1.62f : 1.24f)) * S;
+                    greeter.doorStepX = house.x; greeter.insideX = house.x + 8.0f * house.scale;
+                    greeter.x = greeter.insideX; greeter.baseY = house.y + 0.5f * S; greeter.y = house.y;
+                    greeter.targetX = house.x + 1.0f * S; // Stands right at the open front doorway (玄関)!
+                    greeter.state = 0; greeter.exitDelay = 0.10f; greeter.facingLeft = true; greeter.faceDir = -1.0f;
+                    greeter.wantsToWave = false;
+                    greeter.timer = 30.0f;
+                    house.residents.push_back(greeter);
                 }
                 if (momEnt && momEnt->state == 4) {
                     momEnt->timer = fmaxf(momEnt->timer, 3.0f);
@@ -1638,12 +1781,12 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                     if (sound) sound->triggerSfx(SFX_TAG_POP, 0.78f);
                 }
             } else {
-                // No fish caught -> walk calmly back home
+                // Mode 1 (Indoor celebration) OR Disappointed empty-handed return -> walk straight home!
                 angler->timer = 0.0f;
                 if (childEnt) childEnt->timer = 0.0f;
             }
         } else if (fishing.stage == 10) {
-            // Stage 10: Proud Family Catch Showcase in the yard! (Dad holds big fish up, Mom claps & smiles with hearts, Child cheers!)
+            // Stage 10: Family Catch Showcase — either right at the Front Doorway (Mode 0) or in the Yard (Mode 2)!
             fishing.timer += dt;
             fishing.fishWiggle += dt * 14.0f;
             angler->facingLeft = false;
@@ -1657,12 +1800,15 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                 childEnt->timer = fmaxf(childEnt->timer, 2.0f);
                 childEnt->y = childEnt->baseY - fabsf(sinf(fishing.timer * 7.2f)) * 5.8f * S;
             }
-            if (fishing.timer >= 4.8f) {
+            if (fishing.timer >= 4.6f) {
                 if (childEnt) childEnt->y = childEnt->baseY;
                 fishing.stage = 11; // All walk happily into the house together!
                 fishing.timer = 0.0f;
                 for (auto& r : house.residents) {
-                    if (r.alive && r.action == RES_ACT_FISHING) r.timer = 0.0f;
+                    if (r.alive && r.action == RES_ACT_FISHING) {
+                        r.wantsToWave = false;
+                        r.timer = 0.0f;
+                    }
                 }
             }
         } else if (fishing.stage == 11) {
@@ -1675,104 +1821,452 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
             if (childEnt && childEnt->state == 4) {
                 childEnt->facingLeft = true;
                 childEnt->timer = fmaxf(childEnt->timer, 3.0f);
-                // Child has their OWN independent bait -> cast swing -> bobber plop -> wait cycle (NEVER pops in when Dad casts!)
+                // Child's exact rod grip & tip geometry helper so physics & rendering match 100% pixel-for-pixel!
+                float csc = childEnt->scale;
+                float cshX = childEnt->x, cshY = childEnt->y - 15.6f * csc;
+                auto getChildRodTip = [&](float rAng, float& outHx, float& outHy, float& outTx, float& outTy) {
+                    outHx = cshX - 1.0f * csc + sinf(rAng) * 3.2f * csc;
+                    outHy = cshY + 1.4f * csc - cosf(rAng) * 2.2f * csc;
+                    float rodLen = (fishing.partnerStyle == STYLE_CHILD) ? (23.0f * S) : (31.0f * S);
+                    outTx = outHx + sinf(rAng) * rodLen;
+                    outTy = outHy - cosf(rAng) * rodLen;
+                };
+                auto smooth01 = [](float u) { u = constrain(u, 0.0f, 1.0f); return u * u * (3.0f - 2.0f * u); };
+
+                // Child has their OWN independent real-physics backswing -> ballistic cast -> water inertia -> backward pull reel-in!
                 fishing.childTimer += dt;
                 if (fishing.childStage == 0) {
-                    fishing.childStage = 1; // Start baiting mini-hook on arrival!
+                    fishing.childStage = 1;
                     fishing.childTimer = 0.0f;
+                    fishing.childHoldDuration = frand(8.8f, 13.5f);
+                    fishing.childBiteChecked = false;
+                    fishing.childRodAng = 0.92f; // Smoothly brings rod forward from over shoulder!
                     fishing.childLineInWater = false;
+                    fishing.childBobberReleased = false;
+                    fishing.childBobberX = cshX - 5.2f * csc;
+                    fishing.childBobberY = cshY + 1.2f * csc;
                 } else if (fishing.childStage == 1) {
-                    // Child carefully baits their own hook (~3.1s so Child casts at a completely different time than Dad!)
-                    if (fishing.childTimer >= 3.1f) {
+                    // Baiting mini-hook (~3.0s so Child casts at a different time from Dad!)
+                    fishing.childRodAng += (-0.55f - fishing.childRodAng) * fminf(1.0f, dt * 8.0f);
+                    fishing.childBobberX += ((cshX - 5.2f * csc) - fishing.childBobberX) * fminf(1.0f, dt * 12.0f);
+                    fishing.childBobberY += ((cshY + 1.2f * csc) - fishing.childBobberY) * fminf(1.0f, dt * 12.0f);
+                    if (fishing.childTimer >= 3.0f) {
                         fishing.childStage = 2;
                         fishing.childTimer = 0.0f;
-                        if (sound) sound->triggerSfx(SFX_ROPE_SWISH, 0.56f);
+                        fishing.childBobberReleased = false;
+                        fishing.childSwishPlayed = false;
+                        fishing.childBobberTargetX = pond.cx + frand(pond.rx * 0.24f, pond.rx * 0.56f);
+                        fishing.childBobberTargetY = pond.cy + frand(pond.ry * 0.14f, pond.ry * 0.42f);
                     }
                 } else if (fishing.childStage == 2) {
-                    // Child swings miniature rod & casts out into the pond (0.80s) -> own bobber plops in!
-                    if (fishing.childTimer >= 0.80f) {
-                        fishing.childStage = 3;
-                        fishing.childTimer = 0.0f;
-                        fishing.childLineInWater = true;
-                        fishing.childBobberX = pond.cx + frand(pond.rx * 0.28f, pond.rx * 0.56f);
-                        fishing.childBobberY = pond.cy + frand(pond.ry * 0.16f, pond.ry * 0.44f);
-                        spawnPondRipple(fishing.childBobberX, fishing.childBobberY, 15.0f * S, 2.2f);
-                        if (sound) sound->triggerSfx(SFX_BOBBER_PLOP, 0.72f);
+                    // Real 3-phase cast: Backswing (0..0.44s) -> Forward Whip (0.44..0.64s) -> Ballistic Flight to exact splashdown!
+                    float t = fishing.childTimer;
+                    if (t < 0.44f) {
+                        float u = smooth01(t / 0.44f);
+                        fishing.childRodAng = -0.55f + (+0.88f - (-0.55f)) * u; // Pull rod clearly BACK behind Child's shoulder!
+                    } else if (t < 0.64f) {
+                        if (!fishing.childSwishPlayed) {
+                            fishing.childSwishPlayed = true;
+                            if (sound) sound->triggerSfx(SFX_ROPE_SWISH, 0.56f);
+                        }
+                        float u = smooth01((t - 0.44f) / 0.20f);
+                        fishing.childRodAng = +0.88f + (-1.12f - (+0.88f)) * u; // Brisk forward whip toward pond!
+                    } else {
+                        float u = smooth01((t - 0.64f) / 0.40f);
+                        fishing.childRodAng = -1.12f + (-0.96f - (-1.12f)) * u; // Smooth follow-through!
+                    }
+                    float chx, chy, ctx, cty;
+                    getChildRodTip(fishing.childRodAng, chx, chy, ctx, cty);
+                    if (!fishing.childBobberReleased) {
+                        // Bobber trails smoothly behind moving rod tip with real inertia until release peak (0.55s)!
+                        float trailX = ctx + sinf(fishing.childRodAng) * 3.5f * S;
+                        float trailY = cty + 9.5f * S;
+                        fishing.childBobberX += (trailX - fishing.childBobberX) * fminf(1.0f, dt * 14.0f);
+                        fishing.childBobberY += (trailY - fishing.childBobberY) * fminf(1.0f, dt * 14.0f);
+                        if (t >= 0.55f) {
+                            fishing.childBobberReleased = true;
+                            float flightT = 0.58f;
+                            float gCast = 310.0f * S;
+                            fishing.childBobberVx = (fishing.childBobberTargetX - fishing.childBobberX) / flightT;
+                            fishing.childBobberVy = (fishing.childBobberTargetY - fishing.childBobberY - 0.5f * gCast * flightT * flightT) / flightT;
+                        }
+                    } else {
+                        // True parabolic ballistic flight under gravity — ZERO teleport on water contact!
+                        float gCast = 310.0f * S;
+                        fishing.childBobberX += fishing.childBobberVx * dt;
+                        fishing.childBobberY += fishing.childBobberVy * dt;
+                        fishing.childBobberVy += gCast * dt;
+                        if ((fishing.childBobberVy > 0.0f && fishing.childBobberY >= fishing.childBobberTargetY) || t >= 1.55f) {
+                            fishing.childBobberY = fishing.childBobberTargetY;
+                            fishing.childBobberVx *= 0.26f; // Natural forward water-entry glide momentum!
+                            fishing.childBobberVy = 0.0f;
+                            fishing.childBobberSubmerge = 0.52f;
+                            fishing.childBobberSubmergeVel = 3.0f;
+                            fishing.childLineInWater = true;
+                            fishing.childStage = 3;
+                            fishing.childTimer = 0.0f;
+                            fishing.childHoldDuration = frand(8.5f, 13.2f); // Independent per-cast patience!
+                            fishing.childBiteChecked = false;
+                            spawnPondRipple(fishing.childBobberX, fishing.childBobberY, 15.0f * S, 2.2f);
+                            if (sound) sound->triggerSfx(SFX_BOBBER_PLOP, 0.72f);
+                        }
                     }
                 } else if (fishing.childStage == 3) {
-                    // Child watches their own bobber; occasionally reels in & re-casts independently!
-                    if (fishing.childTimer >= 9.5f) {
+                    // Bobber glides smoothly to rest under water drag & damped spring buoyancy!
+                    // Child NEVER telepathically quits just because Dad finished — Child follows their OWN mind & timing!
+                    fishing.childRodAng += (-0.96f - fishing.childRodAng) * fminf(1.0f, dt * 6.0f);
+                    fishing.childBobberX = constrain(fishing.childBobberX + fishing.childBobberVx * dt,
+                                                     pond.cx - pond.rx * 0.72f, pond.cx + pond.rx * 0.78f);
+                    fishing.childBobberVx *= expf(-3.8f * dt);
+                    float bAcc = -fishing.childBobberSubmerge * 28.0f - fishing.childBobberSubmergeVel * 5.2f;
+                    fishing.childBobberSubmergeVel += bAcc * dt;
+                    fishing.childBobberSubmerge += fishing.childBobberSubmergeVel * dt;
+
+                    // During Child's stubborn solo hold (Stage 14 Mode 1), Child can even land a fish of their own!
+                    if (fishing.stage == 14 && fishing.childNegotiateMode == 1 && !fishing.childBiteChecked && fishing.childTimer >= 5.0f) {
+                        fishing.childBiteChecked = true;
+                        float catchChance = (fishing.fishInBucket == 0) ? 0.52f : 0.30f;
+                        if (frand() < catchChance) {
+                            fishing.childStage = 6; // Child's bobber plunges — real bite!
+                            fishing.childTimer = 0.0f;
+                            spawnPondRipple(fishing.childBobberX, fishing.childBobberY, 20.0f * S, 2.2f);
+                            if (sound) sound->triggerSfx(SFX_BOBBER_PLOP, 0.72f);
+                        }
+                    }
+                    if (fishing.childStage == 3 && fishing.childTimer >= fishing.childHoldDuration) {
+                        fishing.childStage = 5; // Child decides on their OWN timing to pull back & reel in!
+                        fishing.childTimer = 0.0f;
+                        fishing.childReelStartX = fishing.childBobberX;
+                        fishing.childReelStartY = fishing.childBobberY;
+                        spawnPondRipple(fishing.childBobberX, fishing.childBobberY, 12.0f * S, 1.5f);
+                    }
+                } else if (fishing.childStage == 5) {
+                    // Real backward rod pull (0..0.52s) -> continuous reel-in (0.52..1.35s) -> bobber dangles cleanly at tip!
+                    float t = fishing.childTimer;
+                    if (t < 0.52f) {
+                        float u = smooth01(t / 0.52f);
+                        fishing.childRodAng = -0.96f + (+0.70f - (-0.96f)) * u; // Pull mini-rod BACK behind shoulder!
+                    } else {
+                        float u = smooth01((t - 0.52f) / 0.85f);
+                        fishing.childRodAng = +0.70f + (-0.48f - (+0.70f)) * u;
+                    }
+                    float chx, chy, ctx, cty;
+                    getChildRodTip(fishing.childRodAng, chx, chy, ctx, cty);
+                    float rp = smooth01(t / 1.25f);
+                    float restX = ctx + sinf(t * 6.5f) * (1.0f - rp * 0.6f) * 3.5f * S;
+                    float restY = cty + 9.5f * S;
+                    fishing.childBobberX = fishing.childReelStartX + (restX - fishing.childReelStartX) * rp;
+                    fishing.childBobberY = fishing.childReelStartY + (restY - fishing.childReelStartY) * rp - sinf(rp * 3.1415926f) * 11.0f * S;
+                    if (t >= 1.55f) {
                         fishing.childLineInWater = false;
-                        fishing.childStage = 1;
+                        if (fishing.stage != 14) {
+                            fishing.childStage = 1; // Dad still fishing -> Child casts again on their own!
+                        } else if (fishing.childNegotiateMode == 1 && fishing.childExtraCasts > 0) {
+                            fishing.childExtraCasts--;
+                            fishing.childStage = 1; // Child stubbornly insists on ONE MORE cast solo!
+                        } else {
+                            fishing.childStage = 4; // Child is genuinely satisfied / done!
+                        }
+                        fishing.childTimer = 0.0f;
+                    }
+                } else if (fishing.childStage == 6) {
+                    // Child got a REAL BITE! Bobber plunges & bounces vigorously! (1.45s)
+                    fishing.childRodAng = -0.84f + sinf(fishing.childTimer * 16.0f) * 0.09f;
+                    fishing.childBobberSubmerge = 0.45f + 0.55f * fabsf(sinf(fishing.childTimer * 10.0f));
+                    if (fishing.childTimer >= 1.45f) {
+                        fishing.childStage = 7;
+                        fishing.childTimer = 0.0f;
+                        fishing.childLineInWater = false;
+                        fishing.childCaughtFish = true;
+                        fishing.childReelStartX = fishing.childBobberX;
+                        fishing.childReelStartY = fishing.childBobberY;
+                        fishing.childFishX = fishing.childBobberX;
+                        fishing.childFishY = fishing.childBobberY;
+                        fishing.caughtColorIdx = (uint8_t)(esp_random() % 4);
+                        spawnPondRipple(fishing.childBobberX, fishing.childBobberY, 22.0f * S, 2.4f);
+                        if (sound) sound->triggerSfx(SFX_PUDDLE_SPLASH, 0.76f);
+                    }
+                } else if (fishing.childStage == 7) {
+                    // Child pulls mini-rod decisively BACK & reels their own caught fish continuously out of the pond! (1.70s)
+                    float p = constrain(fishing.childTimer / 1.70f, 0.0f, 1.0f);
+                    float ep = smooth01(p);
+                    fishing.childRodAng = (p < 0.35f) ? (-0.84f + (+0.56f - (-0.84f)) * smooth01(p / 0.35f))
+                                                      : (+0.56f + (+0.22f - (+0.56f)) * smooth01((p - 0.35f) / 0.65f));
+                    fishing.fishWiggle += dt * 22.0f;
+                    float endX = childEnt->x - 8.0f * S, endY = childEnt->y - 18.0f * S;
+                    fishing.childFishX = fishing.childReelStartX + (endX - fishing.childReelStartX) * ep;
+                    fishing.childFishY = fishing.childReelStartY + (endY - fishing.childReelStartY) * ep - sinf(ep * 3.1415926f) * 24.0f * S;
+                    fishing.childBobberX = fishing.childFishX - 3.2f * S;
+                    fishing.childBobberY = fishing.childFishY;
+                    if (p >= 1.0f) {
+                        fishing.childStage = 8;
+                        fishing.childTimer = 0.0f;
+                        if (sound) sound->triggerSfx(SFX_TAG_POP, 0.88f);
+                    }
+                } else if (fishing.childStage == 8) {
+                    // Child & Dad jump for joy over Child's catch, then Child puts the fish smoothly into the bucket! (2.60s)
+                    float t = fishing.childTimer;
+                    fishing.fishWiggle += dt * 18.0f;
+                    if (t < 1.45f) {
+                        fishing.childRodAng += (+0.22f - fishing.childRodAng) * fminf(1.0f, dt * 8.0f);
+                        childEnt->y = childEnt->baseY - fabsf(sinf(t * 8.5f)) * 6.5f * S;
+                        angler->y = angler->baseY - fabsf(sinf(t * 7.2f + 0.3f)) * 5.2f * S;
+                        fishing.childFishX = childEnt->x - 8.0f * S;
+                        fishing.childFishY = childEnt->y - 18.0f * S;
+                        fishing.childBobberX = fishing.childFishX - 3.2f * S;
+                        fishing.childBobberY = fishing.childFishY;
+                    } else if (t < 2.35f) {
+                        childEnt->y = childEnt->baseY;
+                        angler->y = angler->baseY;
+                        childEnt->facingLeft = false; // Turn toward bucket to place catch in!
+                        fishing.childRodAng += (-0.30f - fishing.childRodAng) * fminf(1.0f, dt * 6.0f);
+                        float u = smooth01((t - 1.45f) / 0.90f);
+                        float sx = childEnt->x - 6.0f * S, sy = childEnt->y - 16.0f * S;
+                        float bx = fishing.bucketX, by = fishing.bucketY - 9.2f * S;
+                        fishing.childFishX = sx + (bx - sx) * u;
+                        fishing.childFishY = sy + (by - sy) * u - sinf(u * 3.1415926f) * 6.0f * S;
+                        float chx, chy, ctx, cty;
+                        getChildRodTip(fishing.childRodAng, chx, chy, ctx, cty);
+                        fishing.childBobberX += (ctx - fishing.childBobberX) * fminf(1.0f, dt * 10.0f);
+                        fishing.childBobberY += ((cty + 9.0f * S) - fishing.childBobberY) * fminf(1.0f, dt * 10.0f);
+                    } else {
+                        if (fishing.childCaughtFish) {
+                            fishing.childCaughtFish = false;
+                            fishing.fishInBucket++;
+                            fishing.unluckyTrip = false;
+                            fishing.disappointed = false;
+                            if (sound) sound->triggerSfx(SFX_BOBBER_PLOP, 0.68f);
+                        }
+                    }
+                    if (t >= 2.60f) {
+                        childEnt->y = childEnt->baseY;
+                        angler->y = angler->baseY;
+                        fishing.childExtraCasts = 0;
+                        fishing.childStage = 4; // Proudly satisfied & ready to show Mom!
                         fishing.childTimer = 0.0f;
                     }
                 }
             }
             fishing.timer += dt;
-            auto finishFishingSession = [&]() {
+            auto departPondNow = [&]() {
                 fishing.childLineInWater = false;
                 fishing.childStage = 4;
+                if (childEnt) childEnt->y = childEnt->baseY;
+                angler->y = angler->baseY;
                 if (fishing.fishInBucket > 0) {
-                    // Context-aware move: walk from pond to yard showcase spot & call Mom out to admire the catch!
+                    // Situational venue selection:
+                    // - Rain / Snow / Cold / Night -> ONLY Porch Doorway (0) or Inside House (1), NEVER out in the yard!
+                    // - Calm pleasant day -> varied across Porch Doorway (40%), Inside House (35%), Outside Yard (25%)!
+                    bool shelteredOnly = isWetWeather() || (weather == WEATHER_SNOW) ||
+                                         (getEffectiveTempC() < 10.0f) || isNightAt(currentHourFloat);
+                    uint8_t mode = 0;
+                    if (shelteredOnly) {
+                        mode = (lastFishingCelebrateMode == 0) ? 1 : ((lastFishingCelebrateMode == 1) ? 0 : (uint8_t)(esp_random() % 2));
+                    } else {
+                        for (int tries = 0; tries < 4; ++tries) {
+                            float rv = frand();
+                            mode = (rv < 0.42f) ? 0 : ((rv < 0.77f) ? 1 : 2);
+                            if (mode != lastFishingCelebrateMode) break;
+                        }
+                    }
+                    fishing.celebrateMode = mode;
+                    lastFishingCelebrateMode = mode;
                     fishing.stage = 9;
                     fishing.timer = 0.0f;
-                    fishing.showcaseX = W * 0.56f;
-                    fishing.showcaseY = house.y + 24.0f * S;
-                    angler->state = 3;
-                    angler->targetX = fishing.showcaseX - 11.0f * S;
-                    angler->baseY = fishing.showcaseY;
-                    angler->timer = 30.0f;
-                    if (childEnt) {
-                        childEnt->state = 3;
-                        childEnt->targetX = fishing.showcaseX - 24.0f * S;
-                        childEnt->baseY = fishing.showcaseY + 3.0f * S;
-                        childEnt->timer = 30.0f;
-                    }
-                    if (!fishing.momCalled) {
-                        fishing.momCalled = true;
-                        ResidentEnt mom;
-                        mom.style = STYLE_MOM; mom.isChild = false; mom.action = RES_ACT_FISHING;
-                        mom.scale = 1.62f * S;
-                        mom.doorStepX = house.x; mom.insideX = house.x + 8.0f * house.scale;
-                        mom.x = mom.insideX; mom.baseY = fishing.showcaseY; mom.y = house.y;
-                        mom.targetX = fishing.showcaseX + 12.0f * S;
-                        mom.state = 0; mom.exitDelay = 0.35f; mom.facingLeft = true; mom.faceDir = -1.0f;
-                        mom.timer = 30.0f;
-                        house.residents.push_back(mom);
+
+                    if (mode == 0) {
+                        // Mode 0: Front Doorway / Porch (玄関のところ) — Mom greets right at the open front door!
+                        fishing.showcaseX = house.x - 10.0f * S;
+                        fishing.showcaseY = house.y + 1.5f * S;
+                        angler->state = 3;
+                        angler->targetX = house.x - 12.5f * S;
+                        angler->baseY = house.y + 1.5f * S;
+                        angler->timer = 30.0f;
+                        if (childEnt) {
+                            childEnt->state = 3;
+                            childEnt->targetX = house.x - 23.0f * S;
+                            childEnt->baseY = house.y + 2.5f * S;
+                            childEnt->timer = 30.0f;
+                        }
+                    } else if (mode == 1) {
+                        // Mode 1: Inside the House (部屋の中で喜ぶ) — walk straight inside, then celebrate in 1F Left room!
+                        angler->wantsToWave = false;
+                        angler->timer = 0.0f;
+                        if (childEnt) {
+                            childEnt->wantsToWave = false;
+                            childEnt->timer = 0.0f;
+                        }
+                    } else {
+                        // Mode 2: Outside on Yard (外の庭で喜ぶ) — sunny mild days only!
+                        fishing.showcaseX = W * 0.56f;
+                        fishing.showcaseY = house.y + 24.0f * S;
+                        angler->state = 3;
+                        angler->targetX = fishing.showcaseX - 11.0f * S;
+                        angler->baseY = fishing.showcaseY;
+                        angler->timer = 30.0f;
+                        if (childEnt) {
+                            childEnt->state = 3;
+                            childEnt->targetX = fishing.showcaseX - 24.0f * S;
+                            childEnt->baseY = fishing.showcaseY + 3.0f * S;
+                            childEnt->timer = 30.0f;
+                        }
+                        if (!fishing.momCalled) {
+                            fishing.momCalled = true;
+                            ResidentEnt greeter;
+                            greeter.style = fishing.greeterStyle;
+                            greeter.isChild = (fishing.greeterStyle == STYLE_CHILD);
+                            greeter.action = RES_ACT_FISHING;
+                            greeter.scale = (fishing.greeterStyle == STYLE_DAD ? 1.72f : (fishing.greeterStyle == STYLE_MOM ? 1.62f : 1.24f)) * S;
+                            greeter.doorStepX = house.x; greeter.insideX = house.x + 8.0f * house.scale;
+                            greeter.x = greeter.insideX; greeter.baseY = fishing.showcaseY; greeter.y = house.y;
+                            greeter.targetX = fishing.showcaseX + 12.0f * S;
+                            greeter.state = 0; greeter.exitDelay = 0.35f; greeter.facingLeft = true; greeter.faceDir = -1.0f;
+                            greeter.wantsToWave = false;
+                            greeter.timer = 30.0f;
+                            house.residents.push_back(greeter);
+                        }
                     }
                 } else {
-                    fishing.stage = 9;
+                    // Caught NOTHING ("ボウズ…") -> slump & sigh disappointedly at the bank, then trudge reluctantly home!
+                    fishing.disappointed = true;
+                    fishing.lookBackDone = false;
+                    fishing.lookBackTimer = 0.0f;
+                    fishing.stage = 13;
                     fishing.timer = 0.0f;
-                    angler->timer = 0.0f;
-                    if (childEnt) childEnt->timer = 0.0f;
                 }
             };
+            // Human parent-child wrap-up: Child NEVER telepathically reels in when Dad is ready to stop!
+            auto finishFishingSession = [&]() {
+                if (fishing.withChild && childEnt && childEnt->state == 4) {
+                    if (!fishing.childExtraDone) {
+                        fishing.childExtraDone = true;
+                        float rv = frand();
+                        // Mode 1 (~42%): Child insists & keeps fishing solo longer while Dad watches fondly!
+                        // Mode 2 (~38%): Child begs "もっと釣りたい！" -> Dad smiles, caves in & continues too!
+                        // Mode 0 (~20%): Dad waits patiently until Child finishes reeling in on their own timing!
+                        if (rv < 0.42f) {
+                            fishing.childNegotiateMode = 1;
+                            fishing.childExtraCasts = (fishing.childStage == 3 && fishing.childTimer < 4.5f) ? 0 : 1;
+                        } else if (rv < 0.80f) {
+                            fishing.childNegotiateMode = 2;
+                            fishing.childExtraCasts = 0;
+                        } else {
+                            fishing.childNegotiateMode = (fishing.childStage == 4) ? 1 : 0;
+                            fishing.childExtraCasts = (fishing.childNegotiateMode == 1) ? 1 : 0;
+                        }
+                        fishing.stage = 14;
+                        fishing.timer = 0.0f;
+                        return;
+                    }
+                    if (fishing.childStage != 4) {
+                        // Even after an extra round, Dad still waits patiently for Child to finish reeling in naturally!
+                        fishing.childNegotiateMode = 0;
+                        fishing.childExtraCasts = 0;
+                        fishing.stage = 14;
+                        fishing.timer = 0.0f;
+                        return;
+                    }
+                }
+                departPondNow();
+            };
+            // Exact Dad rod grip & tip helper (shared kinematics with drawFishingPropsOnly & drawResidents -> 100% locked!)
+            float dsc = angler->scale;
+            float dshX = angler->x, dshY = angler->y - 15.6f * dsc;
+            auto getDadRodTip = [&](float rAng, float& outHx, float& outHy, float& outTx, float& outTy) {
+                outHx = dshX - 1.2f * dsc + sinf(rAng) * 3.8f * dsc;
+                outHy = dshY + 1.6f * dsc - cosf(rAng) * 2.4f * dsc;
+                float rodLen = 33.0f * S;
+                outTx = outHx + sinf(rAng) * rodLen;
+                outTy = outHy - cosf(rAng) * rodLen;
+            };
+            auto smooth01 = [](float u) { u = constrain(u, 0.0f, 1.0f); return u * u * (3.0f - 2.0f * u); };
+
             switch (fishing.stage) {
-                case 0: // Arrived at pond bank -> put down bucket & start baiting hook!
-                    fishing.bucketX = angler->x + 12.5f * S;
-                    fishing.bucketY = angler->y + 1.5f * S;
+                case 0: // Arrived at pond bank -> smoothly set down carried bucket & bring rod forward from shoulder to bait hook!
+                    fishing.rodAng = 0.95f;
+                    fishing.bobberX = dshX - 5.6f * dsc;
+                    fishing.bobberY = dshY + 1.2f * dsc;
                     fishing.stage = 1; fishing.timer = 0.0f;
                     break;
-                case 1: // Attaching bait to hook (2.0s)
+                case 1: // Attaching bait to hook (2.0s) — bobber/hook rests smoothly in Dad's left hand!
+                    fishing.rodAng += (-0.58f - fishing.rodAng) * fminf(1.0f, dt * 8.0f);
+                    fishing.bobberX += ((dshX - 5.6f * dsc) - fishing.bobberX) * fminf(1.0f, dt * 12.0f);
+                    fishing.bobberY += ((dshY + 1.2f * dsc) - fishing.bobberY) * fminf(1.0f, dt * 12.0f);
                     if (fishing.timer >= 2.0f) {
                         fishing.stage = 2; fishing.timer = 0.0f;
-                        if (sound) sound->triggerSfx(SFX_ROPE_SWISH, 0.72f);
+                        fishing.bobberReleased = false;
+                        fishing.castSwishPlayed = false;
+                        fishing.bobberTargetX = pond.cx + frand(-pond.rx * 0.16f, pond.rx * 0.44f);
+                        fishing.bobberTargetY = pond.cy + frand(-pond.ry * 0.24f, pond.ry * 0.24f);
                     }
                     break;
-                case 2: // Casting rod gracefully out over the pond (0.85s) -> bobber plops in!
-                    if (fishing.timer >= 0.85f) {
-                        fishing.stage = 3; fishing.timer = 0.0f;
-                        fishing.lineInWater = true;
-                        fishing.bobberX = pond.cx + frand(-pond.rx * 0.15f, pond.rx * 0.42f);
-                        fishing.bobberY = pond.cy + frand(-pond.ry * 0.25f, pond.ry * 0.25f);
-                        fishing.bobberSubmerge = 0.0f;
-                        fishing.rippleT = 1.0f;
-                        spawnPondRipple(fishing.bobberX, fishing.bobberY, 18.0f * S, 2.4f);
-                        fishing.willBite = (frand() < 0.72f); // Realistic random: mostly catches, sometimes doesn't!
-                        if (sound) sound->triggerSfx(SFX_BOBBER_PLOP, 0.85f);
+                case 2: {
+                    // Authentic 3-Phase Cast:
+                    // (a) 0.00..0.48s Backswing Wind-Up (rod swings clearly BACK behind Dad's right shoulder!)
+                    // (b) 0.48..0.68s Brisk Forward Whip Cast (swings over head toward pond, releases bobber at 0.57s!)
+                    // (c) 0.57..~1.22s True Parabolic Ballistic Flight under gravity -> hits water at EXACT pixel (ZERO warp!)
+                    float t = fishing.timer;
+                    if (t < 0.48f) {
+                        float u = smooth01(t / 0.48f);
+                        fishing.rodAng = -0.58f + (+0.98f - (-0.58f)) * u; // Back behind shoulder (+56 deg)!
+                    } else if (t < 0.68f) {
+                        if (!fishing.castSwishPlayed) {
+                            fishing.castSwishPlayed = true;
+                            if (sound) sound->triggerSfx(SFX_ROPE_SWISH, 0.78f);
+                        }
+                        float u = smooth01((t - 0.48f) / 0.20f);
+                        fishing.rodAng = +0.98f + (-1.20f - (+0.98f)) * u; // Energetic forward whip!
+                    } else {
+                        float u = smooth01((t - 0.68f) / 0.42f);
+                        fishing.rodAng = -1.20f + (-1.00f - (-1.20f)) * u; // Smooth follow-through!
+                    }
+                    float hx, hy, tx, ty;
+                    getDadRodTip(fishing.rodAng, hx, hy, tx, ty);
+                    if (!fishing.bobberReleased) {
+                        // Bobber & line trail behind the swinging rod tip with real inertia!
+                        float trailX = tx + sinf(fishing.rodAng) * 5.0f * S;
+                        float trailY = ty + 11.5f * S;
+                        fishing.bobberX += (trailX - fishing.bobberX) * fminf(1.0f, dt * 14.0f);
+                        fishing.bobberY += (trailY - fishing.bobberY) * fminf(1.0f, dt * 14.0f);
+                        if (t >= 0.57f) {
+                            fishing.bobberReleased = true;
+                            float flightT = 0.64f;
+                            float gCast = 340.0f * S;
+                            fishing.bobberVx = (fishing.bobberTargetX - fishing.bobberX) / flightT;
+                            fishing.bobberVy = (fishing.bobberTargetY - fishing.bobberY - 0.5f * gCast * flightT * flightT) / flightT;
+                        }
+                    } else {
+                        // True parabolic ballistic flight under gravity — hits water at EXACT bobberX/Y with ZERO warp!
+                        float gCast = 340.0f * S;
+                        fishing.bobberX += fishing.bobberVx * dt;
+                        fishing.bobberY += fishing.bobberVy * dt;
+                        fishing.bobberVy += gCast * dt;
+                        if ((fishing.bobberVy > 0.0f && fishing.bobberY >= fishing.bobberTargetY) || t >= 1.65f) {
+                            fishing.bobberY = fishing.bobberTargetY;
+                            fishing.bobberVx *= 0.28f; // Natural forward splashdown inertia across the water!
+                            fishing.bobberVy = 0.0f;
+                            fishing.bobberSubmerge = 0.58f;
+                            fishing.bobberSubmergeVel = 3.4f;
+                            fishing.lineInWater = true;
+                            fishing.rippleT = 1.0f;
+                            fishing.stage = 3; fishing.timer = 0.0f;
+                            spawnPondRipple(fishing.bobberX, fishing.bobberY, 18.0f * S, 2.4f);
+                            fishing.willBite = fishing.unluckyTrip ? false : (frand() < 0.78f);
+                            if (sound) sound->triggerSfx(SFX_BOBBER_PLOP, 0.85f);
+                        }
                     }
                     break;
-                case 3: // Waiting patiently watching bobber float (4.8s)
+                }
+                case 3: // Waiting patiently — residual cast inertia smoothly damps on the pond surface! (4.8s)
+                    fishing.rodAng += (-1.00f - fishing.rodAng) * fminf(1.0f, dt * 6.0f);
+                    fishing.bobberX = constrain(fishing.bobberX + fishing.bobberVx * dt,
+                                                pond.cx - pond.rx * 0.78f, pond.cx + pond.rx * 0.78f);
+                    fishing.bobberVx *= expf(-3.6f * dt);
+                    {
+                        float bAcc = -fishing.bobberSubmerge * 28.0f - fishing.bobberSubmergeVel * 5.0f;
+                        fishing.bobberSubmergeVel += bAcc * dt;
+                        fishing.bobberSubmerge += fishing.bobberSubmergeVel * dt;
+                    }
                     if (fishing.timer >= 4.8f) {
                         if (fishing.willBite) {
                             fishing.stage = 4; fishing.timer = 0.0f;
@@ -1781,29 +2275,47 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                             spawnPondRipple(fishing.bobberX, fishing.bobberY, 22.0f * S, 2.2f);
                             if (sound) sound->triggerSfx(SFX_BOBBER_PLOP, 0.92f); // Plop! Bobber goes under!
                         } else {
-                            fishing.stage = 8; fishing.timer = 0.0f; // No bite this cast!
-                            fishing.lineInWater = false;
+                            // No bite this cast -> pull rod BACK behind shoulder & smoothly reel line + bobber out of water!
+                            fishing.stage = 8; fishing.timer = 0.0f;
+                            fishing.reelStartX = fishing.bobberX;
+                            fishing.reelStartY = fishing.bobberY;
+                            fishing.lineInWater = true; // Keep line visible continuously through the entire pull-up & check!
+                            spawnPondRipple(fishing.bobberX, fishing.bobberY, 14.0f * S, 1.8f);
+                            if (sound) sound->triggerSfx(SFX_ROPE_SWISH, 0.48f);
                         }
                     }
                     break;
                 case 4: // Bite! Bobber plunges & bobs vigorously ("ポチャン！ポチャン！") (1.6s)
+                    fishing.rodAng = -0.88f + sinf(fishing.timer * 15.0f) * 0.08f;
                     fishing.bobberSubmerge = 0.45f + 0.55f * fabsf(sinf(fishing.timer * 9.5f));
                     if (fishing.timer >= 1.6f) {
                         fishing.stage = 5; fishing.timer = 0.0f;
-                        fishing.lineInWater = false; // Line lifts cleanly out of the water with the hooked fish — NEVER two lines!
+                        fishing.lineInWater = false; // Line stays tautly attached to the hooked fish — NEVER two lines!
                         fishing.fishOnHook = true;
                         fishing.fishX = fishing.bobberX;
                         fishing.fishY = fishing.bobberY;
+                        fishing.reelStartX = fishing.bobberX;
+                        fishing.reelStartY = fishing.bobberY;
                         fishing.rippleT = 1.0f;
                         spawnPondRipple(fishing.bobberX, fishing.bobberY, 25.0f * S, 2.6f);
                         if (sound) sound->triggerSfx(SFX_PUDDLE_SPLASH, 0.78f);
                     }
                     break;
-                case 5: { // Reeling the wiggling fish up through the air toward the angler! (1.8s)
-                    float p = constrain(fishing.timer / 1.8f, 0.0f, 1.0f);
+                case 5: { // Hook-Set & Reeling! Pull rod decisively BACK over shoulder while fish arcs continuously from water! (1.85s)
+                    float p = constrain(fishing.timer / 1.85f, 0.0f, 1.0f);
+                    float ep = smooth01(p);
+                    // Pull rod decisively back behind shoulder (+0.52 rad) then ease slightly as fish arrives!
+                    float pullBack = (p < 0.35f) ? (-0.88f + (+0.52f - (-0.88f)) * smooth01(p / 0.35f))
+                                                 : (+0.52f + (+0.18f - (+0.52f)) * smooth01((p - 0.35f) / 0.65f));
+                    fishing.rodAng = pullBack;
                     fishing.fishWiggle += dt * 22.0f;
-                    fishing.fishX = fishing.bobberX + (angler->x - 10.0f * S - fishing.bobberX) * p;
-                    fishing.fishY = fishing.bobberY + (angler->y - 24.0f * S - fishing.bobberY) * p - sinf(p * 3.14159f) * 28.0f * S;
+                    float endX = angler->x - 10.0f * S;
+                    float endY = angler->y - 24.0f * S;
+                    fishing.fishX = fishing.reelStartX + (endX - fishing.reelStartX) * ep;
+                    fishing.fishY = fishing.reelStartY + (endY - fishing.reelStartY) * ep - sinf(ep * 3.1415926f) * 28.0f * S;
+                    // Keep bobber/hook coordinates continuously synced with the reeled-in fish (NEVER left out in the pond!)
+                    fishing.bobberX = fishing.fishX - 3.6f * S;
+                    fishing.bobberY = fishing.fishY;
                     if (p >= 1.0f) {
                         fishing.lineInWater = false;
                         fishing.stage = 6; fishing.timer = 0.0f;
@@ -1812,6 +2324,7 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                     break;
                 }
                 case 6: // Joyful catch celebration jump! (2.1s — Child hops happily beside Dad too!)
+                    fishing.rodAng += (+0.20f - fishing.rodAng) * fminf(1.0f, dt * 8.0f);
                     fishing.fishWiggle += dt * 18.0f;
                     angler->y = angler->baseY - fabsf(sinf(fishing.timer * 7.5f)) * 7.5f * S;
                     if (childEnt && childEnt->state == 4) {
@@ -1819,37 +2332,98 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                     }
                     fishing.fishX = angler->x - 10.0f * S;
                     fishing.fishY = angler->y - 24.0f * S;
+                    fishing.bobberX = fishing.fishX - 3.6f * S;
+                    fishing.bobberY = fishing.fishY;
                     if (fishing.timer >= 2.1f) {
                         angler->y = angler->baseY;
                         if (childEnt && childEnt->state == 4) childEnt->y = childEnt->baseY;
                         fishing.stage = 7; fishing.timer = 0.0f;
                     }
                     break;
-                case 7: { // Gently unhooking fish & dropping into bucket! (2.1s)
-                    float p = constrain(fishing.timer / 1.8f, 0.0f, 1.0f);
-                    if (p < 0.55f) {
-                        fishing.fishX = angler->x - 4.0f * S;
-                        fishing.fishY = angler->y - 16.0f * S;
+                case 7: {
+                    // Authentic 3-Phase Hand-to-Bucket Placement (2.35s — ZERO levitating fish & ZERO stray pond line!):
+                    // (a) 0.00..0.65s: Grasp & unhook the caught fish in hand while line is still attached to its mouth!
+                    // (b) 0.65..1.65s: Turn & lean toward bucket, carry fish IN HAND over bucket rim & release smoothly into water!
+                    // (c) 1.65..2.35s: Splash into bucket, empty line dangles calmly by rod tip, straighten up & turn back!
+                    float t = fishing.timer;
+                    fishing.fishWiggle += dt * 16.0f;
+                    float hx, hy, tx, ty;
+                    if (t < 0.65f) {
+                        fishing.rodAng += (-0.42f - fishing.rodAng) * fminf(1.0f, dt * 7.0f);
+                        float u = smooth01(t / 0.65f);
+                        fishing.fishX = (angler->x - 10.0f * S) + (4.8f * S) * u;
+                        fishing.fishY = (angler->y - 24.0f * S) + (4.2f * S) * u;
+                        fishing.bobberX = fishing.fishX - 3.6f * S;
+                        fishing.bobberY = fishing.fishY;
+                    } else if (t < 1.65f) {
+                        angler->facingLeft = false; // Turn smoothly toward the bucket on the right!
+                        fishing.rodAng += (-0.22f - fishing.rodAng) * fminf(1.0f, dt * 5.0f);
+                        getDadRodTip(fishing.rodAng, hx, hy, tx, ty);
+                        float dangleX = tx + sinf(t * 5.0f) * 1.4f * S;
+                        float dangleY = ty + 11.5f * S;
+                        fishing.bobberX += (dangleX - fishing.bobberX) * fminf(1.0f, dt * 10.0f);
+                        fishing.bobberY += (dangleY - fishing.bobberY) * fminf(1.0f, dt * 10.0f);
+                        float startX = angler->x - 5.2f * S, startY = angler->y - 19.8f * S;
+                        float bRimX = fishing.bucketX, bRimY = fishing.bucketY - 10.6f * S;
+                        if (t < 1.50f) {
+                            float u = smooth01((t - 0.65f) / 0.85f);
+                            fishing.fishX = startX + (bRimX - startX) * u;
+                            fishing.fishY = startY + (bRimY - startY) * u - sinf(u * 3.1415926f) * 3.0f * S;
+                        } else {
+                            float dropU = smooth01((t - 1.50f) / 0.15f);
+                            fishing.fishX = bRimX;
+                            fishing.fishY = bRimY + 2.0f * S * dropU;
+                        }
                     } else {
-                        float dp = (p - 0.55f) / 0.45f;
-                        fishing.fishX = (angler->x - 4.0f * S) + (fishing.bucketX - (angler->x - 4.0f * S)) * dp;
-                        fishing.fishY = (angler->y - 16.0f * S) + (fishing.bucketY - 5.0f * S - (angler->y - 16.0f * S)) * dp;
+                        if (fishing.fishOnHook) {
+                            fishing.fishOnHook = false;
+                            fishing.fishInBucket++;
+                            if (sound) sound->triggerSfx(SFX_BOBBER_PLOP, 0.65f);
+                        }
+                        if (t < 1.85f) angler->facingLeft = false;
+                        fishing.rodAng += (-0.48f - fishing.rodAng) * fminf(1.0f, dt * 6.0f);
+                        getDadRodTip(fishing.rodAng, hx, hy, tx, ty);
+                        float dangleX = tx + sinf(t * 4.5f) * 1.2f * S;
+                        float dangleY = ty + 11.5f * S;
+                        fishing.bobberX += (dangleX - fishing.bobberX) * fminf(1.0f, dt * 12.0f);
+                        fishing.bobberY += (dangleY - fishing.bobberY) * fminf(1.0f, dt * 12.0f);
                     }
-                    if (fishing.timer >= 2.1f) {
-                        fishing.fishOnHook = false;
-                        fishing.fishInBucket++;
-                        if (sound) sound->triggerSfx(SFX_BOBBER_PLOP, 0.65f);
+                    if (t >= 2.35f) {
                         if (fishing.castsLeft > 1 && fishing.fishInBucket < 2) {
                             fishing.castsLeft--;
-                            fishing.stage = 1; fishing.timer = 0.0f; // Bait & cast again!
+                            fishing.stage = 1; fishing.timer = 0.0f; // Bait & cast again (bobber is ALREADY right beside Dad!)
                         } else {
                             finishFishingSession();
                         }
                     }
                     break;
                 }
-                case 8: // No bite shrug (1.6s), try again or head home!
-                    if (fishing.timer >= 1.6f) {
+                case 8: {
+                    // Authentic No-Bite Pull-Up & Disappointed Check (2.55s — LINE NEVER DISAPPEARS!):
+                    // (a) 0.00..0.58s: Pull rod decisively BACK behind Dad's right shoulder (+0.82 rad)!
+                    // (b) 0.00..1.35s: Bobber & line continuously lift out of water & reel smoothly back to dangle under rod tip!
+                    // (c) 1.35..2.55s: Rod droops gently with empty hook & bobber visibly swaying as Dad sighs disappointedly!
+                    float t = fishing.timer;
+                    if (t < 0.58f) {
+                        float u = smooth01(t / 0.58f);
+                        fishing.rodAng = -1.00f + (+0.82f - (-1.00f)) * u; // Clearly pulled BACK behind shoulder!
+                    } else if (t < 1.35f) {
+                        float u = smooth01((t - 0.58f) / 0.77f);
+                        fishing.rodAng = +0.82f + (-0.38f - (+0.82f)) * u; // Bring rod back in front to inspect empty hook!
+                    } else {
+                        float u = smooth01((t - 1.35f) / 0.55f);
+                        fishing.rodAng = -0.38f + (-0.64f - (-0.38f)) * u; // Disappointed droop looking at empty hook!
+                    }
+                    float hx, hy, tx, ty;
+                    getDadRodTip(fishing.rodAng, hx, hy, tx, ty);
+                    float rp = smooth01(t / 1.32f);
+                    float sway = sinf(t * 6.0f) * (1.0f - constrain((t - 1.32f) / 1.2f, 0.0f, 0.75f)) * 4.2f * S;
+                    float restX = tx + sway;
+                    float restY = ty + 11.5f * S;
+                    fishing.bobberX = fishing.reelStartX + (restX - fishing.reelStartX) * rp;
+                    fishing.bobberY = fishing.reelStartY + (restY - fishing.reelStartY) * rp - sinf(rp * 3.1415926f) * 16.0f * S;
+                    if (t >= 2.55f) {
+                        fishing.lineInWater = false;
                         if (fishing.castsLeft > 1) {
                             fishing.castsLeft--;
                             fishing.stage = 1; fishing.timer = 0.0f;
@@ -1858,6 +2432,63 @@ void NatureScene::updateCountrysideLife(float dt, bool isNight) {
                         }
                     }
                     break;
+                }
+                case 14: {
+                    // Stage 14: Human Parent-Child Pond Bank Interaction!
+                    // Mode 0: Dad waits patiently with rod rested until Child naturally reels in on their own timing.
+                    // Mode 1: Child insists "まだやる！" & keeps fishing solo (can even catch a fish!) while Dad watches warmly.
+                    // Mode 2: Child begs "もっと釣りたい！" -> Dad ponders, smiles, caves in & casts again WITH Child!
+                    if (!childEnt) { departPondNow(); break; }
+                    float t = fishing.timer;
+                    fishing.rodAng += (+0.38f - fishing.rodAng) * fminf(1.0f, dt * 5.0f);
+                    fishing.bobberX = dshX - 5.2f * dsc;
+                    fishing.bobberY = dshY + 1.2f * dsc;
+
+                    if (fishing.childNegotiateMode == 1) {
+                        // Child insists on staying longer ("まだ釣るもん！") -> keeps fishing solo while Dad watches warmly!
+                        if (fishing.childStage == 4 && fishing.childExtraCasts > 0) {
+                            fishing.childExtraCasts--;
+                            fishing.childStage = 1;
+                            fishing.childTimer = 0.0f;
+                        }
+                        if (t < 2.1f && fishing.childStage != 7 && fishing.childStage != 8) {
+                            childEnt->y = childEnt->baseY - fabsf(sinf(t * 7.8f)) * 4.0f * S;
+                        } else if (fishing.childStage != 8) {
+                            childEnt->y = childEnt->baseY;
+                        }
+                        if (t >= 2.2f && fishing.childStage == 4 && fishing.childExtraCasts == 0) {
+                            departPondNow();
+                        }
+                    } else if (fishing.childNegotiateMode == 2) {
+                        // Child eagerly begs "もっとやろうよ！" -> Dad thinks briefly ("…") -> smiles & caves in to keep fishing too!
+                        if (t < 2.3f) {
+                            if (!fishing.childLineInWater) childEnt->facingLeft = false; // Looks back eagerly at Dad!
+                            if (fishing.childStage != 7 && fishing.childStage != 8) {
+                                childEnt->y = childEnt->baseY - fabsf(sinf(t * 8.4f)) * 5.2f * S;
+                            }
+                        } else if (t < 3.5f) {
+                            if (fishing.childStage != 8) childEnt->y = childEnt->baseY;
+                            if (!fishing.childLineInWater) childEnt->facingLeft = false;
+                        } else {
+                            if (fishing.childStage != 8) childEnt->y = childEnt->baseY;
+                            fishing.castsLeft = 1;
+                            if (fishing.unluckyTrip && frand() < 0.48f) fishing.unluckyTrip = false; // Lucky extra cast!
+                            fishing.stage = 1;
+                            fishing.timer = 0.0f;
+                            if (fishing.childStage == 4) {
+                                fishing.childStage = 1;
+                                fishing.childTimer = 0.0f;
+                            }
+                            if (sound) sound->triggerSfx(SFX_TAG_POP, 0.72f);
+                        }
+                    } else {
+                        // Mode 0: Dad calmly watches Child's bobber until Child naturally finishes reeling in!
+                        if (fishing.childStage == 4) {
+                            departPondNow();
+                        }
+                    }
+                    break;
+                }
             }
         }
     }
@@ -4878,9 +5509,9 @@ void NatureScene::drawFishingPropsOnly(uint16_t* fb) {
     ResidentEnt* momEnt = nullptr;
     for (auto& r : house.residents) {
         if (!r.alive || r.action != RES_ACT_FISHING) continue;
-        if (r.style == STYLE_DAD) angler = &r;
-        else if (r.style == STYLE_CHILD) childEnt = &r;
-        else if (r.style == STYLE_MOM) momEnt = &r;
+        if (r.style == fishing.leadStyle) angler = &r;
+        else if (fishing.withChild && r.style == fishing.partnerStyle) childEnt = &r;
+        else if (r.style == fishing.greeterStyle) momEnt = &r;
     }
 
     uint16_t gripC = lerp565(rgb565(126, 74, 34), rgb565(56, 36, 20), nightBlend * 0.65f); // Rich wood-brown handle grip!
@@ -4915,7 +5546,8 @@ void NatureScene::drawFishingPropsOnly(uint16_t* fb) {
         }
     };
 
-    // Helper: detailed, clearly visible caught fish (~1.8x larger with vibrant species color, forked tail, fin & eye!)
+    // Helper: realistic pond-fish size that genuinely fits inside the 12*S fishing bucket!
+    // Total length ~9.4*S (body 7.2*S + forked tail 2.2*S) vs bucket top opening 12.0*S!
     auto drawCaughtFish = [&](float fx, float fy, float wig, float fScale, bool facingLeft) {
         static const uint16_t F_MAIN[4] = { rgb565(242, 92, 46), rgb565(96, 178, 224), rgb565(244, 192, 52), rgb565(126, 188, 134) };
         static const uint16_t F_BELLY[4]= { rgb565(254, 232, 206), rgb565(232, 246, 255), rgb565(255, 242, 186), rgb565(228, 248, 228) };
@@ -4923,59 +5555,110 @@ void NatureScene::drawFishingPropsOnly(uint16_t* fb) {
         uint16_t bc = lerp565(F_BELLY[fishing.caughtColorIdx & 3], rgb565(118, 128, 144), nightBlend * 0.55f);
         float d = facingLeft ? -1.0f : 1.0f;
         float s = fScale * S;
-        // Plump iridescent fish body + bright belly sheen
-        fillEllipseRot(fb, W, H, fx, fy, 7.6f * s, 3.6f * s, wig, fc, 0.99f);
-        fillEllipseRot(fb, W, H, fx, fy + 1.3f * s, 5.4f * s, 1.5f * s, wig, bc, 0.92f);
+        // Realistic plump pond fish body + bright belly sheen
+        fillEllipseRot(fb, W, H, fx, fy, 3.6f * s, 1.85f * s, wig, fc, 0.99f);
+        fillEllipseRot(fb, W, H, fx, fy + 0.65f * s, 2.5f * s, 0.78f * s, wig, bc, 0.92f);
         // Forked tail fin wiggling dynamically!
-        float tx0 = fx - d * 6.5f * s, ty0 = fy;
-        float tx1 = fx - d * 11.4f * s, ty1 = fy - 3.6f * s + wig * 4.2f * s;
-        float tx2 = fx - d * 11.4f * s, ty2 = fy + 3.6f * s + wig * 4.2f * s;
+        float tx0 = fx - d * 3.1f * s, ty0 = fy;
+        float tx1 = fx - d * 5.6f * s, ty1 = fy - 1.95f * s + wig * 2.4f * s;
+        float tx2 = fx - d * 5.6f * s, ty2 = fy + 1.95f * s + wig * 2.4f * s;
         float tpx[3] = { tx0, tx1, tx2 };
         float tpy[3] = { ty0, ty1, ty2 };
         fillPolygonBlend(fb, W, H, tpx, tpy, 3, fc, 0.98f);
-        // Cute dorsal fin + bright eye
-        float dpx[3] = { fx - d * 2.5f * s, fx + d * 0.5f * s, fx + d * 2.2f * s };
-        float dpy[3] = { fy - 3.0f * s, fy - 6.0f * s, fy - 3.0f * s };
+        // Dorsal fin + crisp eye
+        float dpx[3] = { fx - d * 1.2f * s, fx + d * 0.25f * s, fx + d * 1.15f * s };
+        float dpy[3] = { fy - 1.5f * s, fy - 3.1f * s, fy - 1.5f * s };
         fillPolygonBlend(fb, W, H, dpx, dpy, 3, fc, 0.95f);
-        fillCircleBlend(fb, W, H, fx + d * 4.2f * s, fy - 0.8f * s, fmaxf(1.0f, 1.35f * s), rgb565(250, 250, 252), 1.0f);
-        fillCircleBlend(fb, W, H, fx + d * 4.5f * s, fy - 0.8f * s, fmaxf(0.65f, 0.75f * s), rgb565(20, 24, 30), 1.0f);
+        fillCircleBlend(fb, W, H, fx + d * 2.0f * s, fy - 0.4f * s, fmaxf(0.8f, 0.85f * s), rgb565(250, 250, 252), 1.0f);
+        fillCircleBlend(fb, W, H, fx + d * 2.15f * s, fy - 0.4f * s, fmaxf(0.55f, 0.50f * s), rgb565(20, 24, 30), 1.0f);
     };
 
-    // Wooden / blue fishing bucket (sits on pond bank during fishing, carried in hand walking to showcase/home, rests at feet during showcase!)
-    bool carryingBucket = ((fishing.stage == 9 || fishing.stage == 11) && angler && angler->isVisible);
-    bool showcaseBucket = (fishing.stage == 10 && angler && angler->isVisible);
-    float bkx = carryingBucket ? (angler->x + angler->faceDir * 4.2f * angler->scale)
-                               : (showcaseBucket ? (angler->x - 10.5f * S) : fishing.bucketX);
-    float bky = carryingBucket ? (angler->y - 3.5f * angler->scale)
-                               : (showcaseBucket ? (angler->y + 1.5f * S) : fishing.bucketY);
-    uint16_t bktC = lerp565(rgb565(64, 144, 212), rgb565(26, 56, 92), nightBlend * 0.7f);
-    if (carryingBucket || showcaseBucket || fishing.stage >= 1) {
-        if (carryingBucket) {
-            drawLineBlend(fb, W, H, bkx - 3.2f * S, bky - 7.0f * S, bkx, bky - 10.5f * S, rgb565(200, 210, 224), 0.9f, 1.0f);
-            drawLineBlend(fb, W, H, bkx + 3.2f * S, bky - 7.0f * S, bkx, bky - 10.5f * S, rgb565(200, 210, 224), 0.9f, 1.0f);
+    // Helper: crisp disappointed gloom cloud ("モヤモヤ") + drifting sigh puff cleanly ABOVE the head (ZERO overlap with face/hair!)
+    auto drawDisappointedSigh = [&](float rx, float ry, float rScale, float faceSign, float phaseT) {
+        float headTopY = ry - 24.0f * rScale; // Always clears hair & seasonal hats for both Dad and Child!
+        // 1. Classic manga gloom cloud ("モヤモヤ") hovering cleanly above the head!
+        float gx = rx - faceSign * 2.2f * rScale;
+        float gy = headTopY - 6.4f * rScale - sinf(phaseT * 2.6f) * 0.8f * S;
+        uint16_t gloomDark = lerp565(rgb565(64, 82, 110), rgb565(92, 112, 144), nightBlend * 0.55f);
+        uint16_t gloomRim  = lerp565(rgb565(132, 156, 190), rgb565(146, 172, 208), nightBlend * 0.45f);
+        float gr = 2.0f * rScale;
+        fillCircleBlend(fb, W, H, gx - 1.5f * gr, gy + 0.35f * gr, gr * 0.82f, gloomDark, 0.86f);
+        fillCircleBlend(fb, W, H, gx + 1.5f * gr, gy + 0.35f * gr, gr * 0.82f, gloomDark, 0.86f);
+        fillCircleBlend(fb, W, H, gx - 0.6f * gr, gy - 0.45f * gr, gr * 0.95f, gloomDark, 0.90f);
+        fillCircleBlend(fb, W, H, gx + 0.7f * gr, gy - 0.35f * gr, gr * 0.88f, gloomDark, 0.88f);
+        // Subtle gloom squiggle line inside the cloud
+        drawLineBlend(fb, W, H, gx - 1.0f * gr, gy + 0.1f * gr, gx - 0.2f * gr, gy - 0.45f * gr, gloomRim, 0.85f, fmaxf(1.0f, 1.1f * S));
+        drawLineBlend(fb, W, H, gx - 0.2f * gr, gy - 0.45f * gr, gx + 0.4f * gr, gy + 0.25f * gr, gloomRim, 0.85f, fmaxf(1.0f, 1.1f * S));
+        drawLineBlend(fb, W, H, gx + 0.4f * gr, gy + 0.25f * gr, gx + 1.1f * gr, gy - 0.35f * gr, gloomRim, 0.85f, fmaxf(1.0f, 1.1f * S));
+
+        // 2. Soft drifting sigh puff ("はぁ…") floating cleanly out in front of & above the face
+        float cyc = fmodf(phaseT, 1.9f) / 1.9f;
+        float sx = rx + faceSign * (5.2f * rScale + cyc * 6.0f * S);
+        float sy = headTopY - (0.5f * rScale + cyc * 3.8f * S);
+        float a = sinf(cyc * 3.1415926f) * 0.72f;
+        if (a > 0.05f) {
+            uint16_t puffC = lerp565(rgb565(214, 232, 248), rgb565(138, 162, 190), nightBlend * 0.50f);
+            fillCircleBlend(fb, W, H, sx, sy, (1.2f + cyc * 1.1f) * S, puffC, a);
+            fillCircleBlend(fb, W, H, sx + faceSign * 1.4f * S, sy - 0.6f * S, (0.95f + cyc * 0.9f) * S, puffC, a * 0.85f);
         }
-        fillRectBlend(fb, W, H, (int)(bkx - 4.4f * S), (int)(bky - 7.2f * S), max(4, (int)(8.8f * S)), max(4, (int)(7.2f * S)), bktC, 248);
-        fillEllipseRot(fb, W, H, bkx, bky - 7.2f * S, 4.6f * S, 1.5f * S, 0.0f, rgb565(132, 202, 248), 0.92f);
+        // 3. Cute blue sweatdrop clearly to the upper-outer side of the head (never on face!)
+        float dropY = headTopY - 1.2f * rScale + fmodf(phaseT * 1.3f, 1.0f) * 2.4f * S;
+        fillCircleBlend(fb, W, H, rx - faceSign * 4.8f * rScale, dropY, fmaxf(0.95f, 1.15f * S), rgb565(116, 196, 250), 0.90f);
+    };
+
+    // Realistic sturdy tapered fishing bucket (top opening 12.0*S, height 9.2*S — comfortably fits the 9.4*S caught fish!)
+    if (fishing.stage == 12) return; // Indoor celebration is drawn inside the 1F Left window by drawHouse()!
+    bool showBucket = (angler && angler->isVisible) || (fishing.stage >= 1 && fishing.stage <= 8) || fishing.stage == 13;
+    float bkx = fishing.bucketX;
+    float bky = fishing.bucketY;
+    uint16_t bktC     = lerp565(rgb565(58, 140, 210), rgb565(24, 54, 90), nightBlend * 0.7f);
+    uint16_t bktShade = lerp565(rgb565(42, 108, 174), rgb565(18, 40, 68), nightBlend * 0.7f);
+    uint16_t bktInner = lerp565(rgb565(32, 82, 138),  rgb565(14, 32, 56), nightBlend * 0.7f);
+    uint16_t bktRim   = lerp565(rgb565(212, 224, 238), rgb565(96, 108, 126), nightBlend * 0.65f);
+    uint16_t bktWater = lerp565(rgb565(120, 198, 246), rgb565(42, 82, 124), nightBlend * 0.65f);
+    if (showBucket) {
+        float topRx = 6.0f * S, botRx = 4.6f * S, bktH = 9.2f * S;
+        // Wire bail handle smoothly raises when held in Dad's hand (bucketCarryBlend -> 1) and lowers cleanly when resting (0)!
+        if (fishing.bucketCarryBlend > 0.06f) {
+            float handleH = 4.4f * S * fishing.bucketCarryBlend;
+            drawLineBlend(fb, W, H, bkx - topRx * 0.82f, bky - bktH, bkx, bky - bktH - handleH, bktRim, 0.92f, fmaxf(1.0f, 1.1f * S));
+            drawLineBlend(fb, W, H, bkx + topRx * 0.82f, bky - bktH, bkx, bky - bktH - handleH, bktRim, 0.92f, fmaxf(1.0f, 1.1f * S));
+        }
+        // Tapered bucket body (wider top rim -> narrower base)
+        float bx[4] = { bkx - topRx, bkx + topRx, bkx + botRx, bkx - botRx };
+        float by[4] = { bky - bktH,  bky - bktH,  bky,         bky };
+        fillPolygonBlend(fb, W, H, bx, by, 4, bktC, 0.98f);
+        // Right-side cylindrical shading strip
+        float bsx[4] = { bkx + topRx * 0.35f, bkx + topRx, bkx + botRx, bkx + botRx * 0.35f };
+        fillPolygonBlend(fb, W, H, bsx, by, 4, bktShade, 0.65f);
+        // Rim & interior (empty shaded interior on walk to pond / empty-handed return; sparkling pond water once filled with catch!)
+        fillEllipseRot(fb, W, H, bkx, bky - bktH, topRx + 0.4f * S, 1.9f * S, 0.0f, bktRim, 0.95f);
+        uint16_t insideCol = (fishing.fishInBucket > 0) ? bktWater : bktInner;
+        fillEllipseRot(fb, W, H, bkx, bky - bktH + 0.2f * S, topRx - 0.6f * S, 1.45f * S, 0.0f, insideCol, 0.96f);
         if (fishing.fishInBucket > 0 && fishing.stage != 10) {
-            // Tail of caught fish peeking visibly out of the water bucket!
-            drawLineBlend(fb, W, H, bkx - 0.5f * S, bky - 7.5f * S, bkx + 3.6f * S, bky - 12.2f * S, rgb565(242, 108, 48), 0.98f, fmaxf(1.8f, 2.6f * S));
+            // Fish fits cleanly INSIDE the bucket: just a cute small dorsal/tail curve & water ripple visible inside the rim!
+            static const uint16_t F_MAIN[4] = { rgb565(242, 92, 46), rgb565(96, 178, 224), rgb565(244, 192, 52), rgb565(126, 188, 134) };
+            uint16_t fc = lerp565(F_MAIN[fishing.caughtColorIdx & 3], rgb565(72, 84, 102), nightBlend * 0.55f);
+            float wigS = sinf(windOffset * 5.0f) * 0.6f * S;
+            fillEllipseRot(fb, W, H, bkx - 0.4f * S, bky - bktH + 0.3f * S, 2.6f * S, 0.85f * S, 0.12f, fc, 0.95f);
+            drawLineBlend(fb, W, H, bkx + 1.4f * S, bky - bktH + 0.2f * S, bkx + 3.0f * S, bky - bktH - 1.3f * S + wigS, fc, 0.95f, fmaxf(1.2f, 1.5f * S));
         }
     }
 
-    // Stage 10: Proud Family Catch Showcase! Dad holds the big caught fish up for Mom & Child with floating hearts!
+    // Stage 10: Proud Family Catch Showcase (Front Doorway / Porch OR Outside Yard) with realistic fish size!
     if (fishing.stage == 10 && angler && angler->isVisible) {
         float sc = angler->scale;
         float handX = angler->x + 5.8f * sc;
         float handY = angler->y - 19.2f * sc;
         // Dad's rod resting casually upright behind him
         drawBrownHandleRod(angler->x - 4.0f * sc, angler->y - 11.0f * sc, angler->x - 10.0f * sc, angler->y - 36.0f * S, 0.95f);
-        // Short string + big proudly-displayed caught fish!
-        drawLineBlend(fb, W, H, handX, handY, handX + 1.5f * S, handY + 5.0f * S, lineC, 0.8f, 1.0f);
-        drawCaughtFish(handX + 2.0f * S, handY + 7.5f * S, sinf(fishing.fishWiggle) * 0.22f, 1.15f, false);
-        // Joyful floating hearts between Mom & Dad!
+        // Short string + realistic-size caught fish held proudly up for Mom & Child!
+        drawLineBlend(fb, W, H, handX, handY, handX + 1.0f * S, handY + 3.6f * S, lineC, 0.8f, 1.0f);
+        drawCaughtFish(handX + 1.4f * S, handY + 5.4f * S, sinf(fishing.fishWiggle) * 0.24f, 1.0f, false);
+        // Joyful floating hearts cleanly ABOVE Mom & Dad's heads!
         if (momEnt && momEnt->isVisible) {
             float hx = (angler->x + momEnt->x) * 0.5f;
-            float hy = angler->y - 34.0f * S - sinf(fishing.timer * 3.5f) * 3.5f * S;
+            float hy = angler->y - 28.5f * sc - sinf(fishing.timer * 3.5f) * 3.0f * S;
             fillHeartBlend(fb, W, H, hx, hy, 0.68f * S, 0.68f * S, rgb565(255, 108, 152), 0.92f);
         }
         return;
@@ -4995,53 +5678,100 @@ void NatureScene::drawFishingPropsOnly(uint16_t* fb) {
         float cshX = childEnt->x;
         float cshY = childEnt->y - 15.6f * csc - cWalkBob;
 
-        if (childEnt->state != 4 || fishing.stage == 0 || fishing.stage >= 9) {
-            // Walking to/from pond: Child carries their own cute miniature rod cleanly over shoulder!
-            float chX = cshX + cfdir * 2.4f * csc;
-            float chY = cshY + 1.4f * csc;
-            float cTipX = chX - cfdir * 18.0f * S;
-            float cTipY = chY - 10.5f * S;
-            drawBrownHandleRod(chX, chY, cTipX, cTipY, 0.78f);
+        bool childAtPond = (childEnt->state == 4) && ((fishing.stage >= 1 && fishing.stage <= 8) || fishing.stage == 14);
+        float partRodScale = (fishing.partnerStyle == STYLE_CHILD) ? 0.78f : 0.95f;
+        float partRodLen   = (fishing.partnerStyle == STYLE_CHILD) ? (23.0f * S) : (31.0f * S);
+        if (!childAtPond) {
+            // Walking to/from pond: drooping low if disappointed (0 fish!), jaunty over shoulder otherwise!
+            bool sadWalk = fishing.disappointed && (fishing.stage == 13 || fishing.stage == 9);
+            float chX = cshX + cfdir * (sadWalk ? 2.2f : 2.4f) * csc;
+            float chY = cshY + (sadWalk ? 3.8f : 1.4f) * csc;
+            float walkLen = (fishing.partnerStyle == STYLE_CHILD) ? (sadWalk ? 17.5f : 18.0f) : (sadWalk ? 21.0f : 23.5f);
+            float cTipX = chX - cfdir * walkLen * S;
+            float cTipY = sadWalk ? (chY + 4.2f * S) : (chY - ((fishing.partnerStyle == STYLE_CHILD) ? 10.5f : 13.5f) * S);
+            drawBrownHandleRod(chX, chY, cTipX, cTipY, partRodScale);
             drawDockedLine(chX, chY, cTipX, cTipY);
-        } else if (fishing.stage >= 1 && fishing.stage <= 8) {
+            if (sadWalk && (fishing.stage == 13 || fishing.lookBackTimer > 0.0f)) {
+                drawDisappointedSigh(childEnt->x, childEnt->y, csc, cfdir, fishing.timer + windOffset * 0.8f);
+            }
+        } else {
+            // Exact unified physics rod & continuous bobber/line rendering for Partner (Child or Spouse — ZERO teleport!)
+            float rAng = fishing.childRodAng;
+            float chX = cshX - 1.0f * csc + sinf(rAng) * 3.2f * csc;
+            float chY = (fishing.stage == 6 || (fishing.childStage == 8 && fishing.childTimer < 1.45f))
+                            ? (cshY - 4.6f * csc) : (cshY + 1.4f * csc - cosf(rAng) * 2.2f * csc);
+            float rodBend = (fishing.childStage == 6 || fishing.childStage == 7) ? (5.2f * S + sinf(fishing.childTimer * 15.0f) * 1.8f * S) : 0.0f;
+            float cTipX = chX + sinf(rAng) * partRodLen;
+            float cTipY = chY - cosf(rAng) * partRodLen + rodBend;
+            drawBrownHandleRod(chX, chY, cTipX, cTipY, partRodScale);
+
             if (fishing.childStage == 1) {
-                // Child baiting their own hook: line goes cleanly straight from tip into Child's left hand (ZERO floating!)
-                float chX = cshX - 4.0f * csc;
-                float chY = cshY + 1.6f * csc;
-                float cTipX = chX - 13.0f * S;
-                float cTipY = chY - 15.5f * S;
-                float cHookX = cshX - 5.2f * csc;
-                float cHookY = cshY + 1.2f * csc;
-                drawBrownHandleRod(chX, chY, cTipX, cTipY, 0.78f);
-                drawLineBlend(fb, W, H, cTipX, cTipY, cHookX, cHookY, lineC, 0.70f, 1.0f);
-                fillCircleBlend(fb, W, H, cHookX, cHookY, fmaxf(1.0f, 1.3f * S), rgb565(248, 146, 152), 0.98f);
-            } else if (fishing.childStage == 2) {
-                // Child's OWN overhead casting swing + airborne mini-line & flying mini-bobber!
-                float csP = constrain(fishing.childTimer / 0.80f, 0.0f, 1.0f);
-                float castAng = 1.02f - csP * 1.35f;
-                float chX = cshX - (2.4f + 2.0f * csP) * csc;
-                float chY = cshY - (2.4f - 3.8f * csP) * csc;
-                float cTipX = chX - cosf(castAng) * 22.0f * S;
-                float cTipY = chY - 10.5f * S + sinf(castAng) * 11.5f * S;
-                drawBrownHandleRod(chX, chY, cTipX, cTipY, 0.78f);
-                float airX = cTipX - (4.0f + csP * 38.0f) * S;
-                float airY = cTipY + (10.0f * (1.0f - csP) - sinf(csP * 3.14159f) * 16.0f + csP * 24.0f) * S;
-                drawPhysicsLine(cTipX, cTipY, airX, airY, -6.0f * S * sinf(csP * 3.14159f), 3.0f * S, fishing.childTimer * 18.0f);
-                fillCircleBlend(fb, W, H, airX, airY, fmaxf(1.2f, 1.6f * S), rgb565(242, 72, 72), 0.98f);
+                // Baiting mini-hook: line goes cleanly from rod tip down to Child's hook hand!
+                drawLineBlend(fb, W, H, cTipX, cTipY, fishing.childBobberX, fishing.childBobberY, lineC, 0.70f, 1.0f);
+                fillCircleBlend(fb, W, H, fishing.childBobberX, fishing.childBobberY, fmaxf(1.0f, 1.3f * S), rgb565(248, 146, 152), 0.98f);
+            } else if (fishing.childStage == 2 || fishing.childStage == 3 || fishing.childStage == 5 || fishing.childStage == 6) {
+                // Continuous physical bobber & line across backswing, airborne parabola, water float, bite plunge, AND backward pull reel-in!
+                float subY = (fishing.childStage == 3 || fishing.childStage == 6)
+                                 ? (sinf(windOffset * 3.1f + 1.2f) * 0.6f * S + fishing.childBobberSubmerge * 4.2f * S) : 0.0f;
+                float bx = fishing.childBobberX;
+                float by = fishing.childBobberY + subY;
+                bool cTaut = (fishing.childStage == 6);
+                float sag = cTaut ? (1.2f * S) : ((fishing.childStage == 3) ? (6.8f * S) : ((fishing.childStage == 2 && fishing.childBobberReleased) ? (-4.5f * S) : (2.2f * S)));
+                float flt = cTaut ? (1.8f * S) : ((fishing.childStage == 3) ? (1.1f * S) : (2.2f * S));
+                drawPhysicsLine(cTipX, cTipY, bx, by, sag, flt, windOffset * 2.6f + fishing.childTimer * (cTaut ? 20.0f : 12.0f));
+                if (!cTaut || fishing.childBobberSubmerge < 0.85f) {
+                    fillCircleBlend(fb, W, H, bx, by - 1.1f * S, fmaxf(1.2f, 1.65f * S), rgb565(242, 72, 72), 0.96f);
+                    fillCircleBlend(fb, W, H, bx, by + 0.4f * S, fmaxf(1.1f, 1.45f * S), rgb565(250, 250, 250), 0.96f);
+                }
+                if (fishing.childStage == 6) {
+                    // Crisp bite "!" badge cleanly ABOVE Child's head!
+                    float popBob = fabsf(sinf(fishing.childTimer * 10.0f)) * 1.6f * S;
+                    float ex = childEnt->x, ey = childEnt->y - 29.8f * csc - popBob;
+                    fillCircleBlend(fb, W, H, ex, ey, 4.6f * csc, rgb565(22, 28, 40), 0.82f);
+                    drawLineBlend(fb, W, H, ex, ey - 2.4f * csc, ex, ey + 0.5f * csc, rgb565(255, 224, 72), 1.0f, fmaxf(1.3f, 1.5f * csc));
+                    fillCircleBlend(fb, W, H, ex, ey + 2.1f * csc, fmaxf(0.8f, 0.85f * csc), rgb565(255, 224, 72), 1.0f);
+                }
+            } else if (fishing.childStage == 7 || fishing.childStage == 8) {
+                // Child's own caught fish wiggling on the line (stage 7 & 8a), then dropped neatly into bucket (stage 8b)!
+                bool stillHooked = (fishing.childStage == 7) || (fishing.childTimer < 1.45f);
+                float lx = stillHooked ? (fishing.childFishX - 3.2f * S) : fishing.childBobberX;
+                float ly = stillHooked ? fishing.childFishY : fishing.childBobberY;
+                drawLineBlend(fb, W, H, cTipX, cTipY, lx, ly, lineC, 0.75f, 1.0f);
+                float bx = cTipX + (lx - cTipX) * 0.68f, by = cTipY + (ly - cTipY) * 0.68f;
+                fillCircleBlend(fb, W, H, bx, by - 1.0f * S, fmaxf(1.0f, 1.45f * S), rgb565(242, 72, 72), 0.95f);
+                fillCircleBlend(fb, W, H, bx, by + 0.4f * S, fmaxf(0.9f, 1.3f * S), rgb565(250, 250, 250), 0.95f);
+                if (fishing.childCaughtFish) {
+                    drawCaughtFish(fishing.childFishX, fishing.childFishY, sinf(fishing.fishWiggle) * 0.34f, 0.88f, stillHooked);
+                }
+                if (fishing.childStage == 8 && fishing.childTimer >= 2.35f) {
+                    float sp = constrain((fishing.childTimer - 2.35f) / 0.25f, 0.0f, 1.0f);
+                    float arcH = sinf(sp * 3.1415926f) * 4.8f * S;
+                    uint16_t spCol = lerp565(rgb565(232, 248, 255), rgb565(126, 150, 174), nightBlend * 0.55f);
+                    for (int k = -1; k <= 1; ++k) {
+                        fillCircleBlend(fb, W, H, fishing.bucketX + k * (1.6f + sp * 3.2f) * S,
+                                        fishing.bucketY - 9.2f * S - arcH, fmaxf(0.8f, 1.2f * S), spCol, (1.0f - sp) * 0.88f);
+                    }
+                }
             } else {
-                // Child holding mini-rod (bobber floating ONLY if Child has actually cast!)
-                float chX = cshX - 4.2f * csc;
-                float chY = (fishing.stage == 6) ? (cshY - 4.6f * csc) : (cshY + 1.4f * csc);
-                float cTipX = chX - 21.0f * S;
-                float cTipY = chY - (fishing.stage == 6 ? 16.0f : 10.5f) * S;
-                drawBrownHandleRod(chX, chY, cTipX, cTipY, 0.78f);
-                if (fishing.childLineInWater) {
-                    float cBobY = fishing.childBobberY + sinf(windOffset * 3.1f + 1.2f) * 0.7f * S;
-                    drawPhysicsLine(cTipX, cTipY, fishing.childBobberX, cBobY, 7.5f * S, 1.2f * S, windOffset * 2.4f);
-                    fillCircleBlend(fb, W, H, fishing.childBobberX, cBobY - 1.2f * S, fmaxf(1.2f, 1.7f * S), rgb565(242, 72, 72), 0.96f);
-                    fillCircleBlend(fb, W, H, fishing.childBobberX, cBobY + 0.4f * S, fmaxf(1.1f, 1.5f * S), rgb565(250, 250, 250), 0.96f);
-                } else {
-                    drawDockedLine(chX, chY, cTipX, cTipY);
+                drawDockedLine(chX, chY, cTipX, cTipY);
+            }
+
+            // Expressive Stage 14 parent-child emotion badges cleanly ABOVE Child's head!
+            if (fishing.stage == 14 && fishing.childStage != 6 && fishing.childStage != 7 && fishing.childStage != 8) {
+                if (fishing.childNegotiateMode == 1 && fishing.timer < 2.2f) {
+                    // Determined "まだやる！" coral-orange "!" badge!
+                    float ex = childEnt->x, ey = childEnt->y - 29.8f * csc;
+                    fillCircleBlend(fb, W, H, ex, ey, 4.6f * csc, rgb565(26, 30, 44), 0.82f);
+                    drawLineBlend(fb, W, H, ex, ey - 2.4f * csc, ex, ey + 0.5f * csc, rgb565(255, 138, 86), 1.0f, fmaxf(1.3f, 1.5f * csc));
+                    fillCircleBlend(fb, W, H, ex, ey + 2.1f * csc, fmaxf(0.8f, 0.85f * csc), rgb565(255, 138, 86), 1.0f);
+                } else if (fishing.childNegotiateMode == 2 && fishing.timer < 2.3f) {
+                    // Eager "もっと釣りたい！" cheerful musical note ("♪") badge!
+                    float ex = childEnt->x, ey = childEnt->y - 29.8f * csc;
+                    fillCircleBlend(fb, W, H, ex, ey, 4.8f * csc, rgb565(26, 30, 44), 0.82f);
+                    uint16_t nc = rgb565(255, 186, 108);
+                    fillCircleBlend(fb, W, H, ex - 0.9f * csc, ey + 1.4f * csc, fmaxf(1.1f, 1.25f * csc), nc, 1.0f);
+                    drawLineBlend(fb, W, H, ex + 0.1f * csc, ey + 1.2f * csc, ex + 0.1f * csc, ey - 2.1f * csc, nc, 1.0f, fmaxf(1.1f, 1.2f * csc));
+                    drawLineBlend(fb, W, H, ex + 0.1f * csc, ey - 2.1f * csc, ex + 2.0f * csc, ey - 1.2f * csc, nc, 1.0f, fmaxf(1.1f, 1.2f * csc));
                 }
             }
         }
@@ -5053,103 +5783,144 @@ void NatureScene::drawFishingPropsOnly(uint16_t* fb) {
         float walkBob = fabsf(sinf(angler->animCycle)) * 1.05f * sc * angler->walkBlend;
         float shoulderX = angler->x;
         float shoulderY = angler->y - 15.6f * sc - walkBob;
+        if (angler->state == 4 && fishing.stage == 7) {
+            float t = fishing.timer;
+            float leanEnv = (t >= 0.65f && t < 1.50f) ? constrain((t - 0.65f) / 0.60f, 0.0f, 1.0f)
+                          : ((t >= 1.50f && t < 1.85f) ? 1.0f
+                          : ((t >= 1.85f) ? constrain(1.0f - (t - 1.85f) / 0.45f, 0.0f, 1.0f) : 0.0f));
+            float sEnv = leanEnv * leanEnv * (3.0f - 2.0f * leanEnv);
+            shoulderX += sEnv * 2.5f * sc;
+            shoulderY += sEnv * 3.1f * sc;
+        }
 
-        if (angler->state != 4 || fishing.stage == 0 || fishing.stage == 9 || fishing.stage == 11) {
-            // Walking to/from pond or to showcase: brown-handled rod gripped cleanly over shoulder with line neatly docked along shaft!
-            float handX = shoulderX + fdir * 2.6f * sc;
-            float handY = shoulderY + 1.4f * sc;
-            float tipX  = handX - fdir * 25.0f * S;
-            float tipY  = handY - 14.5f * S;
+        if (angler->state != 4 || fishing.stage == 0 || fishing.stage == 9 || fishing.stage == 11 || fishing.stage == 13) {
+            // Walking to/from pond or disappointed slump: rod droops low & heavy when empty-handed ("ボウズ…")!
+            bool sadCarry = fishing.disappointed && (fishing.stage == 13 || fishing.stage == 9);
+            float handX = shoulderX + fdir * (sadCarry ? 2.2f : 2.6f) * sc;
+            float handY = shoulderY + (sadCarry ? 4.0f : 1.4f) * sc;
+            float tipX  = handX - fdir * (sadCarry ? 22.0f : 25.0f) * S;
+            float tipY  = sadCarry ? (handY + 5.2f * S) : (handY - 14.5f * S);
             drawBrownHandleRod(handX, handY, tipX, tipY, 1.0f);
             drawDockedLine(handX, handY, tipX, tipY);
+            if (sadCarry && (fishing.stage == 13 || fishing.lookBackTimer > 0.0f)) {
+                drawDisappointedSigh(angler->x, angler->y, sc, fdir, fishing.timer + windOffset);
+            }
         } else {
-            // Actively fishing at the pond bank: brown handle anchored EXACTLY in angler's front hand!
-            float handX = shoulderX - 4.6f * sc;
-            float handY = shoulderY + 1.4f * sc;
+            // Actively fishing at pond bank: EXACT shared rodAng kinematics (backswing behind shoulder, whip cast, backward pull!)
+            float rAng = fishing.rodAng;
+            float handX = shoulderX - 1.2f * sc + sinf(rAng) * 3.8f * sc;
+            float handY = shoulderY + 1.6f * sc - cosf(rAng) * 2.4f * sc;
+            if (fishing.stage == 6 || (fishing.stage == 14 && fishing.childStage == 8 && fishing.childTimer < 1.45f)) {
+                handX = shoulderX - 3.8f * sc;
+                handY = shoulderY - 3.2f * sc;
+            }
+            float rodBend = (fishing.stage == 4 || fishing.stage == 5) ? (6.8f * S + sinf(fishing.timer * 14.0f) * 2.2f * S) : 0.0f;
+            float rodLen = 33.0f * S;
+            float tipX = handX + sinf(rAng) * rodLen;
+            float tipY = handY - cosf(rAng) * rodLen + rodBend;
+            drawBrownHandleRod(handX, handY, tipX, tipY, 1.0f);
+
             if (fishing.stage == 1) {
-                // Baiting hook: taut gravity line directly from rod tip into Dad's left hand (EXACT match with drawResidents back hand -> ZERO floating!)
-                handX = shoulderX - 4.2f * sc;
-                handY = shoulderY + 1.8f * sc;
-                float tipX = handX - 18.0f * S;
-                float tipY = handY - 22.0f * S;
-                float hookX = shoulderX - 5.6f * sc;
-                float hookY = shoulderY + 1.2f * sc;
-                drawBrownHandleRod(handX, handY, tipX, tipY, 1.0f);
-                // Clean taut line from rod tip down straight into left fingertips (no sideways wind-floating bow!)
-                float midX = (tipX + hookX) * 0.5f;
-                float midY = (tipY + hookY) * 0.5f + 1.6f * S;
+                // Baiting hook: taut line directly from rod tip into Dad's left hand!
+                float midX = (tipX + fishing.bobberX) * 0.5f;
+                float midY = (tipY + fishing.bobberY) * 0.5f + 1.6f * S;
                 drawLineBlend(fb, W, H, tipX, tipY, midX, midY, lineC, 0.72f, 1.0f);
-                drawLineBlend(fb, W, H, midX, midY, hookX, hookY, lineC, 0.72f, 1.0f);
-                fillCircleBlend(fb, W, H, hookX, hookY, fmaxf(1.2f, 1.5f * S), rgb565(248, 146, 152), 0.98f);
-            } else {
-                float rodBend = (fishing.stage == 4 || fishing.stage == 5) ? (7.2f * S + sinf(fishing.timer * 14.0f) * 2.4f * S) : 0.0f;
-                float castAng = (fishing.stage == 2) ? (1.05f - constrain(fishing.timer / 0.85f, 0.0f, 1.0f) * 1.4f) : -0.35f;
-                if (fishing.stage == 2) {
-                    float csP = constrain(fishing.timer / 0.85f, 0.0f, 1.0f);
-                    handX = shoulderX - (2.6f + 2.4f * csP) * sc;
-                    handY = shoulderY - (2.8f - 4.2f * csP) * sc;
-                } else if (fishing.stage == 6) {
-                    handX = shoulderX - 3.8f * sc;
-                    handY = shoulderY - 3.2f * sc;
+                drawLineBlend(fb, W, H, midX, midY, fishing.bobberX, fishing.bobberY, lineC, 0.72f, 1.0f);
+                fillCircleBlend(fb, W, H, fishing.bobberX, fishing.bobberY, fmaxf(1.2f, 1.5f * S), rgb565(248, 146, 152), 0.98f);
+            } else if (fishing.stage == 2) {
+                // Continuous line & bobber through backswing wind-up, whip release, AND ballistic parabola (ZERO warp!)
+                float sag = fishing.bobberReleased ? (-6.5f * S * sinf(constrain((fishing.timer - 0.57f) / 0.64f, 0.0f, 1.0f) * 3.14159f)) : (2.8f * S);
+                float flt = fishing.bobberReleased ? (3.2f * S) : (1.5f * S);
+                drawPhysicsLine(tipX, tipY, fishing.bobberX, fishing.bobberY, sag, flt, fishing.timer * 18.0f);
+                fillCircleBlend(fb, W, H, fishing.bobberX, fishing.bobberY - 1.2f * S, fmaxf(1.3f, 1.9f * S), rgb565(242, 52, 52), 0.98f);
+                fillCircleBlend(fb, W, H, fishing.bobberX, fishing.bobberY + 0.5f * S, fmaxf(1.1f, 1.6f * S), rgb565(250, 250, 250), 0.98f);
+            } else if (fishing.stage == 8) {
+                // Continuous backward-pull reel-in & disappointed empty-hook inspection (LINE & BOBBER NEVER VANISH!)
+                float rp = constrain(fishing.timer / 1.32f, 0.0f, 1.0f);
+                drawPhysicsLine(tipX, tipY, fishing.bobberX, fishing.bobberY, (1.0f - rp) * 3.6f * S, (1.0f - rp * 0.7f) * 1.8f * S, fishing.timer * 15.0f);
+                fillCircleBlend(fb, W, H, fishing.bobberX, fishing.bobberY - 1.3f * S, fmaxf(1.3f, 1.9f * S), rgb565(242, 52, 52), 0.98f);
+                fillCircleBlend(fb, W, H, fishing.bobberX, fishing.bobberY + 0.5f * S, fmaxf(1.1f, 1.7f * S), rgb565(250, 250, 250), 0.98f);
+                // Show cute disappointed gloom cloud & sigh cleanly ABOVE Dad's head once empty hook is inspected (t >= 1.35s)!
+                if (fishing.timer >= 1.35f) {
+                    drawDisappointedSigh(angler->x, angler->y, sc, -1.0f, fishing.timer - 1.35f);
                 }
-                float tipX = handX - cosf(castAng) * 32.0f * S;
-                float tipY = handY - 14.0f * S + sinf(castAng) * 16.0f * S + rodBend;
-                drawBrownHandleRod(handX, handY, tipX, tipY, 1.0f);
-
-                // Stage 2: Dynamic airborne whipping S-curve fishing line & flying bobber during cast!
-                if (fishing.stage == 2) {
-                    float csP = constrain(fishing.timer / 0.85f, 0.0f, 1.0f);
-                    float airX = tipX - (6.0f + csP * 54.0f) * S;
-                    float airY = tipY + (14.0f * (1.0f - csP) - sinf(csP * 3.14159f) * 22.0f + csP * 34.0f) * S;
-                    drawPhysicsLine(tipX, tipY, airX, airY, -8.5f * S * sinf(csP * 3.14159f), 4.2f * S, fishing.timer * 18.0f);
-                    fillCircleBlend(fb, W, H, airX, airY, fmaxf(1.3f, 1.9f * S), rgb565(242, 52, 52), 0.98f);
+            } else if ((fishing.stage == 3 || fishing.stage == 4) && fishing.lineInWater && !fishing.fishOnHook) {
+                // Bobber floating/gliding smoothly on water with damped cast inertia, or plunging on bite!
+                float by = fishing.bobberY + sinf(windOffset * 3.5f) * 0.75f * S + fishing.bobberSubmerge * 4.5f * S;
+                bool taut = (fishing.stage == 4);
+                float sag = taut ? (1.2f * S) : (10.0f * S);
+                float flt = taut ? (1.6f * S) : ((1.4f + currentWindSpeed * 0.85f) * S);
+                drawPhysicsLine(tipX, tipY, fishing.bobberX, by, sag, flt, windOffset * 3.2f + (taut ? fishing.timer * 22.0f : 0.0f));
+                if (fishing.bobberSubmerge < 0.85f) {
+                    fillCircleBlend(fb, W, H, fishing.bobberX, by - 1.5f * S, fmaxf(1.3f, 2.0f * S), rgb565(242, 52, 52), 0.98f);
+                    fillCircleBlend(fb, W, H, fishing.bobberX, by + 0.5f * S, fmaxf(1.2f, 1.8f * S), rgb565(250, 250, 250), 0.98f);
                 }
-
-                // Fishing line (gravity catenary sag + wind flutter, taut vibrating on bite!) + Red-White Bobber!
-                // STRICTLY mutually exclusive with fishing.fishOnHook so there is ALWAYS only ONE fishing line!
-                if (fishing.lineInWater && !fishing.fishOnHook) {
-                    float by = fishing.bobberY + sinf(windOffset * 3.5f) * 0.8f * S + fishing.bobberSubmerge * 4.5f * S;
-                    bool taut = (fishing.stage == 4);
-                    float sag = taut ? (1.2f * S) : (10.5f * S);
-                    float flt = taut ? (1.6f * S) : ((1.5f + currentWindSpeed * 0.9f) * S);
-                    drawPhysicsLine(tipX, tipY, fishing.bobberX, by, sag, flt, windOffset * 3.2f + (taut ? fishing.timer * 22.0f : 0.0f));
-                    if (fishing.bobberSubmerge < 0.85f) {
-                        fillCircleBlend(fb, W, H, fishing.bobberX, by - 1.5f * S, fmaxf(1.3f, 2.0f * S), rgb565(242, 52, 52), 0.98f);
-                        fillCircleBlend(fb, W, H, fishing.bobberX, by + 0.5f * S, fmaxf(1.2f, 1.8f * S), rgb565(250, 250, 250), 0.98f);
+                if (fishing.rippleT > 0.02f) {
+                    float rp = 1.0f - fishing.rippleT;
+                    float rrx = (3.5f + rp * 14.0f) * S, rry = (1.2f + rp * 4.2f) * S;
+                    uint8_t a32 = (uint8_t)(fishing.rippleT * 26.0f);
+                    for (int k = 0; k < 20; ++k) {
+                        float a = k * (6.283185f / 20.0f);
+                        putPixelBlend(fb, W, H, (int)(fishing.bobberX + fastSin(a + 1.5708f) * rrx), (int)(fishing.bobberY + fastSin(a) * rry), rgb565(232, 248, 255), a32);
                     }
-                    if (fishing.rippleT > 0.02f) {
-                        float rp = 1.0f - fishing.rippleT;
-                        float rrx = (3.5f + rp * 14.0f) * S, rry = (1.2f + rp * 4.2f) * S;
-                        uint8_t a32 = (uint8_t)(fishing.rippleT * 26.0f);
-                        for (int k = 0; k < 20; ++k) {
-                            float a = k * (6.283185f / 20.0f);
-                            putPixelBlend(fb, W, H, (int)(fishing.bobberX + fastSin(a + 1.5708f) * rrx), (int)(fishing.bobberY + fastSin(a) * rry), rgb565(232, 248, 255), a32);
-                        }
-                    }
-                    if (fishing.stage == 4) {
-                        float ex = angler->x, ey = angler->y - 38.0f * S;
-                        drawLineBlend(fb, W, H, ex, ey - 4.0f * S, ex, ey, rgb565(255, 224, 72), 0.98f, fmaxf(1.4f, 1.8f * S));
-                        fillCircleBlend(fb, W, H, ex, ey + 2.5f * S, fmaxf(1.0f, 1.2f * S), rgb565(255, 224, 72), 0.98f);
-                    }
-                } else if (!fishing.fishOnHook && fishing.stage != 2) {
-                    // Reeled in & resting (stage 7 end / stage 8 no-bite shrug): line rests cleanly along rod shaft!
-                    drawDockedLine(handX, handY, tipX, tipY);
                 }
-                // Clearly visible wiggling caught fish hanging tautly from the SINGLE fishing line (stage 5/6) or unhooked into bucket (stage 7)!
-                if (fishing.fishOnHook) {
-                    float wig = sinf(fishing.fishWiggle) * 0.32f;
-                    if (fishing.stage == 5 || fishing.stage == 6) {
-                        float mouthX = fishing.fishX - 5.5f * S;
-                        float mouthY = fishing.fishY;
-                        drawLineBlend(fb, W, H, tipX, tipY, mouthX, mouthY, lineC, 0.78f, 1.0f);
-                        // Little red-white bobber rides naturally along THAT SAME single line above the hooked fish!
-                        float bx = tipX + (mouthX - tipX) * 0.68f;
-                        float by = tipY + (mouthY - tipY) * 0.68f;
-                        fillCircleBlend(fb, W, H, bx, by - 1.1f * S, fmaxf(1.1f, 1.6f * S), rgb565(242, 52, 52), 0.96f);
-                        fillCircleBlend(fb, W, H, bx, by + 0.5f * S, fmaxf(1.0f, 1.4f * S), rgb565(250, 250, 250), 0.96f);
-                    }
-                    drawCaughtFish(fishing.fishX, fishing.fishY, wig, 1.0f, true);
+                if (fishing.stage == 4) {
+                    // Crisp bite exclamation badge ("!") floating cleanly ABOVE Dad's head (ZERO overlap with hair/hat!)
+                    float popBob = fabsf(sinf(fishing.timer * 10.0f)) * 1.8f * S;
+                    float ex = angler->x;
+                    float ey = angler->y - 29.8f * sc - popBob;
+                    fillCircleBlend(fb, W, H, ex, ey, 4.6f * sc, rgb565(22, 28, 40), 0.82f);
+                    drawLineBlend(fb, W, H, ex, ey - 2.5f * sc, ex, ey + 0.5f * sc, rgb565(255, 224, 72), 1.0f, fmaxf(1.4f, 1.6f * sc));
+                    fillCircleBlend(fb, W, H, ex, ey + 2.2f * sc, fmaxf(0.85f, 0.90f * sc), rgb565(255, 224, 72), 1.0f);
                 }
+            } else if (fishing.stage == 7) {
+                // Stage 7: Line stays attached while unhooking (t < 0.65s), then dangles cleanly right beside Dad (NEVER back to pond!)
+                float lx = (fishing.timer < 0.65f && fishing.fishOnHook) ? (fishing.fishX - 3.6f * S) : fishing.bobberX;
+                float ly = (fishing.timer < 0.65f && fishing.fishOnHook) ? fishing.fishY : fishing.bobberY;
+                drawLineBlend(fb, W, H, tipX, tipY, lx, ly, lineC, 0.72f, 1.0f);
+                float bx = tipX + (lx - tipX) * 0.68f, by = tipY + (ly - tipY) * 0.68f;
+                fillCircleBlend(fb, W, H, bx, by - 1.0f * S, fmaxf(1.1f, 1.5f * S), rgb565(242, 52, 52), 0.95f);
+                fillCircleBlend(fb, W, H, bx, by + 0.5f * S, fmaxf(1.0f, 1.3f * S), rgb565(250, 250, 250), 0.95f);
+                // Cute small splash droplets popping from the bucket rim right as the fish slips into the water!
+                if (fishing.timer >= 1.65f && fishing.timer < 2.08f) {
+                    float sp = (fishing.timer - 1.65f) / 0.43f;
+                    float a = (1.0f - sp) * 0.90f;
+                    uint16_t spCol = lerp565(rgb565(232, 248, 255), rgb565(126, 150, 174), nightBlend * 0.55f);
+                    float arcH = sinf(sp * 3.1415926f) * 5.2f * S;
+                    for (int k = -1; k <= 1; ++k) {
+                        fillCircleBlend(fb, W, H, fishing.bucketX + k * (1.8f + sp * 3.4f) * S,
+                                        fishing.bucketY - 9.2f * S - arcH * (k == 0 ? 1.0f : 0.72f),
+                                        fmaxf(0.85f, (1.35f - sp * 0.5f) * S), spCol, a);
+                    }
+                }
+            } else if (fishing.stage == 14) {
+                // Dad calmly resting rod while watching Child / deciding to cave in & fish again!
+                drawDockedLine(handX, handY, tipX, tipY);
+                if (fishing.childNegotiateMode == 2 && fishing.timer >= 2.15f && fishing.timer < 3.5f) {
+                    // Dad pondering ("…しょうがないな、もう1回やるか！") cleanly ABOVE Dad's head!
+                    float ex = angler->x, ey = angler->y - 29.8f * sc;
+                    fillEllipseRot(fb, W, H, ex, ey, 6.2f * sc, 3.8f * sc, 0.0f, rgb565(24, 30, 44), 0.80f);
+                    int dots = 1 + (int)((fishing.timer - 2.15f) * 2.6f) % 3;
+                    for (int k = 0; k < dots; ++k) {
+                        fillCircleBlend(fb, W, H, ex + (k - 1) * 2.4f * sc, ey, fmaxf(0.85f, 0.95f * sc), rgb565(232, 240, 252), 0.96f);
+                    }
+                }
+            } else if (!fishing.fishOnHook) {
+                drawDockedLine(handX, handY, tipX, tipY);
+            }
+            // Clearly visible wiggling caught fish hanging tautly from the SINGLE fishing line (stage 5/6) or carried in hand into bucket (stage 7)!
+            if (fishing.fishOnHook) {
+                float wig = sinf(fishing.fishWiggle) * 0.32f;
+                if (fishing.stage == 5 || fishing.stage == 6) {
+                    float mouthX = fishing.fishX - 3.6f * S;
+                    float mouthY = fishing.fishY;
+                    drawLineBlend(fb, W, H, tipX, tipY, mouthX, mouthY, lineC, 0.78f, 1.0f);
+                    float bx = tipX + (mouthX - tipX) * 0.68f;
+                    float by = tipY + (mouthY - tipY) * 0.68f;
+                    fillCircleBlend(fb, W, H, bx, by - 1.1f * S, fmaxf(1.1f, 1.6f * S), rgb565(242, 52, 52), 0.96f);
+                    fillCircleBlend(fb, W, H, bx, by + 0.5f * S, fmaxf(1.0f, 1.4f * S), rgb565(250, 250, 250), 0.96f);
+                }
+                drawCaughtFish(fishing.fishX, fishing.fishY, wig, 1.0f, (fishing.stage != 7 || fishing.timer < 0.65f));
             }
         }
     }
@@ -6418,7 +7189,7 @@ void NatureScene::drawGroundStageSorted(uint16_t* fb, bool isNight) {
     if (fishing.active) {
         float fishSortY = pond.cy + 3.0f * S;
         for (const auto& r : house.residents) {
-            if (r.alive && r.action == RES_ACT_FISHING && r.style == STYLE_DAD) {
+            if (r.alive && r.action == RES_ACT_FISHING && r.style == fishing.leadStyle) {
                 fishSortY = ((r.state == 3 || r.state == 5) ? r.y : r.baseY) + 1.5f;
                 break;
             }

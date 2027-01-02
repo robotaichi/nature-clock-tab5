@@ -562,10 +562,11 @@ bool TimeWifiManager::fetchCurrentLocation(float& outLat, float& outLon, String&
 }
 
 bool TimeWifiManager::fetchOpenMeteoWeather(float lat, float lon, const String& locName, RealWeatherData& outW) {
-    char query[224];
+    char query[288];
     snprintf(query, sizeof(query),
              "api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
-             "&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m,wind_gusts_10m,surface_pressure&timezone=auto",
+             "&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m,wind_gusts_10m,surface_pressure"
+             "&daily=sunrise,sunset&forecast_days=1&timezone=auto",
              lat, lon);
 
     String body;
@@ -635,9 +636,48 @@ bool TimeWifiManager::fetchOpenMeteoWeather(float lat, float lon, const String& 
     outW.locationName = locName;
     outW.updatedEpoch = time(nullptr);
 
-    Serial.printf("[Weather] %s: WMO=%d (%s) %.1fC cloud=%d%% wind=%.1fkm/h gust=%.1fkm/h %.0fhPa\n",
+    // Parse daily real-world sunrise & sunset ("YYYY-MM-DDTHH:MM") from Open-Meteo daily section!
+    outW.hasSolarTimes = false;
+    int dailyIdx = body.indexOf("\"daily\":{");
+    if (dailyIdx >= 0) {
+        auto parseIsoTime = [&](const char* key, float& outH, int& outM, int& outD) -> bool {
+            String pat = String("\"") + key + "\":[\"";
+            int p = body.indexOf(pat, dailyIdx);
+            if (p < 0) return false;
+            p += pat.length();
+            if (p + 16 > (int)body.length()) return false;
+            String iso = body.substring(p, p + 16); // e.g. "2027-01-02T06:51"
+            int yr = 0, mo = 0, dy = 0, hr = 0, mn = 0;
+            if (sscanf(iso.c_str(), "%d-%d-%dT%d:%d", &yr, &mo, &dy, &hr, &mn) == 5) {
+                outH = (float)hr + (float)mn / 60.0f;
+                outM = mo;
+                outD = dy;
+                return true;
+            }
+            return false;
+        };
+        float srH = 6.0f, ssH = 18.0f;
+        int srM = 0, srD = 0, ssM = 0, ssD = 0;
+        if (parseIsoTime("sunrise", srH, srM, srD) && parseIsoTime("sunset", ssH, ssM, ssD) &&
+            srH >= 2.5f && srH <= 10.5f && ssH >= 13.5f && ssH <= 22.5f && ssH > srH + 2.0f) {
+            outW.hasSolarTimes = true;
+            outW.sunriseHour = srH;
+            outW.sunsetHour = ssH;
+            outW.solarMonth = srM;
+            outW.solarDay = srD;
+        }
+    }
+
+    Serial.printf("[Weather] %s: WMO=%d (%s) %.1fC cloud=%d%% wind=%.1fkm/h gust=%.1fkm/h %.0fhPa%s\n",
                   locName.c_str(), outW.wmoCode, weatherLabelJa(outW.weather),
-                  outW.temperatureC, outW.cloudCoverPct, outW.windSpeedKmh, outW.windGustsKmh, outW.pressureHpa);
+                  outW.temperatureC, outW.cloudCoverPct, outW.windSpeedKmh, outW.windGustsKmh, outW.pressureHpa,
+                  outW.hasSolarTimes ? " (+Solar)" : "");
+    if (outW.hasSolarTimes) {
+        int srh = (int)outW.sunriseHour, srm = (int)roundf((outW.sunriseHour - srh) * 60.0f);
+        int ssh = (int)outW.sunsetHour,  ssm = (int)roundf((outW.sunsetHour  - ssh) * 60.0f);
+        Serial.printf("[Solar/API] %02d/%02d Sunrise=%02d:%02d Sunset=%02d:%02d\n",
+                      outW.solarMonth, outW.solarDay, srh, srm, ssh, ssm);
+    }
     return true;
 }
 

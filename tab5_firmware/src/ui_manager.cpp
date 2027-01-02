@@ -1573,9 +1573,17 @@ void UiManager::drawSettingsDebugTab(M5Canvas& canvas, int ox, int oy, int ow, i
     drawInfoTile(ox + 16, y2 + 214, "メモリ・サウンド", ICON_SPEAKER, 0xF59E0BU, m1, m2, m3);
 
     String w1 = timeWifi->isWifiConnectedOk() ? ("接続済: " + settings->wifiSsid) : "未接続";
-    String w2 = "IP: " + (timeWifi->getLastIp().length() > 0 ? timeWifi->getLastIp() : String("-"));
+    char solBuf[64];
+    if (scene) {
+        float sr = scene->getSunriseHour(), ss = scene->getSunsetHour();
+        int srh = (int)sr, srm = (int)roundf((sr - srh) * 60.0f); if (srm >= 60) { srh++; srm -= 60; }
+        int ssh = (int)ss, ssm = (int)roundf((ss - ssh) * 60.0f); if (ssm >= 60) { ssh++; ssm -= 60; }
+        snprintf(solBuf, sizeof(solBuf), "日の出 %02d:%02d / 日の入 %02d:%02d", srh, srm, ssh, ssm);
+    } else {
+        snprintf(solBuf, sizeof(solBuf), "IP: %s", timeWifi->getLastIp().length() > 0 ? timeWifi->getLastIp().c_str() : "-");
+    }
     String w3 = "最終NTP同期: " + timeWifi->getLastSyncString();
-    drawInfoTile(ox + 28 + tw, y2 + 214, "ネットワーク・時刻", ICON_WIFI, 0x60A5FAU, w1, w2, w3);
+    drawInfoTile(ox + 28 + tw, y2 + 214, "ネットワーク・太陽時刻", ICON_WIFI, 0x60A5FAU, w1, solBuf, w3);
 }
 
 void UiManager::drawKeyboardModal(M5Canvas& canvas) {

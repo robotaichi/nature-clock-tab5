@@ -650,32 +650,68 @@ struct PondState {
     float critterSpawnTimer = 4.0f;
 };
 
-// Realistic multi-stage Pond Fishing Event (Solo or Parent+Child + Family Catch Showcase!)
+// Realistic multi-stage Pond Fishing Event (Solo or Parent+Child + Situational Family Celebration OR Disappointed Return!)
 struct FishingState {
     bool active = false;
-    bool withChild = false;
+    bool withChild = false; // true when a companion (Child or Spouse!) joins the lead angler
     bool momCalled = false;
+    ResidentStyle leadStyle    = STYLE_DAD;   // Primary angler (STYLE_DAD or STYLE_MOM!) — carries bucket + main rod
+    ResidentStyle partnerStyle = STYLE_CHILD; // Companion angler when withChild==true (STYLE_CHILD or STYLE_MOM!)
+    ResidentStyle greeterStyle = STYLE_MOM;   // Family member greeting the catch at home (STYLE_MOM, STYLE_DAD, or STYLE_CHILD!)
     // 0:walking to pond, 1:baiting hook, 2:casting, 3:waiting, 4:bite! bobber plunges,
     // 5:reeling fish, 6:celebrating catch, 7:unhooking into bucket, 8:no-bite shrug,
-    // 9:walking to showcase/home, 10:showing caught fish proudly to family in yard!
+    // 9:walking to showcase/home, 10:showing caught fish to family (porch doorway OR yard),
+    // 11:walking inside after outdoor showcase, 12:celebrating catch INSIDE house (1F window!),
+    // 13:disappointed slump & sigh at pond bank when 0 fish caught,
+    // 14:parent-child negotiation / Child keeps fishing solo or convinces Dad to continue!
     uint8_t stage = 0;
+    // 0:front doorway/porch (玄関), 1:inside house 1F window (部屋の中), 2:outside on yard (外の庭)
+    uint8_t celebrateMode = 0;
+    float indoorCelebrateTimer = 0.0f;
     float timer = 0.0f;
-    float bobberX = 0, bobberY = 0, bobberSubmerge = 0;
+    // Unified physical rod angle (0=straight up, negative=forward toward pond, positive=pulled BACK behind shoulder!)
+    float rodAng = -0.58f;
+    float bobberX = 0, bobberY = 0, bobberSubmerge = 0, bobberSubmergeVel = 0;
+    float bobberVx = 0, bobberVy = 0;
+    float bobberTargetX = 0, bobberTargetY = 0;
+    float reelStartX = 0, reelStartY = 0;
+    bool bobberReleased = false;
+    bool castSwishPlayed = false;
     float rippleT = 0.0f;
     float fishX = 0, fishY = 0, fishWiggle = 0;
     float bucketX = 0, bucketY = 0;
+    float bucketCarryBlend = 1.0f; // 1.0: held in Dad's far hand (wire handle raised) .. 0.0: resting smoothly on ground!
     float showcaseX = 0, showcaseY = 0;
     bool lineInWater = false;
     bool willBite = false;
+    bool unluckyTrip = false;
+    bool disappointed = false;
+    bool lookBackDone = false;
+    float lookBackTimer = 0.0f;
     bool fishOnHook = false;
     uint8_t fishInBucket = 0;
     uint8_t castsLeft = 2;
     uint8_t caughtColorIdx = 0;
-    // Independent Child fishing state (Child baits, swings & casts separately from Dad!)
-    uint8_t childStage = 0; // 0:not arrived, 1:baiting, 2:casting swing, 3:bobber floating, 4:reeled in
+    // Independent Child fishing state & human parent-child dynamics (Child NEVER telepathically quits when Dad does!)
+    // 0:not arrived, 1:baiting, 2:casting, 3:waiting, 4:finished, 5:backward pull & reel-in,
+    // 6:bite plunge!, 7:reeling fish!, 8:celebrating catch & dropping into bucket!
+    uint8_t childStage = 0;
     float childTimer = 0.0f;
-    float childBobberX = 0, childBobberY = 0;
+    float childHoldDuration = 10.5f;
+    float childRodAng = -0.55f;
+    float childBobberX = 0, childBobberY = 0, childBobberSubmerge = 0, childBobberSubmergeVel = 0;
+    float childBobberVx = 0, childBobberVy = 0;
+    float childBobberTargetX = 0, childBobberTargetY = 0;
+    float childReelStartX = 0, childReelStartY = 0;
+    bool childBobberReleased = false;
+    bool childSwishPlayed = false;
     bool childLineInWater = false;
+    bool childExtraDone = false;
+    uint8_t childNegotiateMode = 0; // 0:Dad waits patiently, 1:Child insists & fishes solo longer, 2:Child begs -> Dad continues too!
+    uint8_t childExtraCasts = 0;
+    bool childBiteChecked = false;
+    bool childCaughtFish = false;
+    float childFishX = 0, childFishY = 0;
 };
 
 // Realistic Pond Stone Skipping Event ("水切り / 石切り" — multi-bounce physics + final splash!)
@@ -968,6 +1004,13 @@ public:
     bool isWeatherLockedByRealApi() const { return weatherLockedByRealApi; }
     void restoreNormalState(bool hasRealWeather, WeatherType realW, float realWindKmh, float realTempC);
 
+    // Real-world daily Sunrise & Sunset sync (NOAA/Jean Meeus astronomical ephemeris + Open-Meteo daily API!)
+    void setObserverLocation(float lat, float lon, float tzOffsetHours);
+    void setRealSolarTimes(float sunriseH, float sunsetH, int month1Based, int dayOfMonth);
+    float getSunriseHour() const { return sunriseHour; }
+    float getSunsetHour() const { return sunsetHour; }
+    bool isNightAt(float hF) const { return (hF < sunriseHour || hF >= sunsetHour); }
+
     // Event triggers (random events & Debug Mode)
     void spawnFireworksDisplay();
     void spawnRainbow();
@@ -1118,6 +1161,25 @@ private:
     time_t lastMoonEpoch = 0;
     bool loggedMoonPhase = false;
     int lastRealEclipseDay = -1;
+    // Daily real-world Sunrise / Sunset astronomy state
+    float obsLat = 35.6812f;
+    float obsLon = 139.7671f;
+    float obsTzOffset = 9.0f;
+    float sunriseHour = 6.0f;
+    float sunsetHour = 18.0f;
+    int lastSolarDayKey = -1;
+    bool hasApiSolar = false;
+    float apiSunriseHour = 6.0f;
+    float apiSunsetHour = 18.0f;
+    int apiSolarDayKey = -1;
+    static void computeRealSolarTimes(int year, int month1Based, int dayOfMonth,
+                                      float latDeg, float lonDeg, float tzOffsetHours,
+                                      float& outSunriseH, float& outSunsetH);
+    void refreshDailySolarTimes();
+    float mapRealHourToSolarSkyHour(float hF) const;
+    double computeLocalSiderealDeg(float hF) const;
+    bool projectStarToSky(float raHours, float decDeg, double lstDeg,
+                          float& outX, float& outY, float& outAltDeg, float& outExtinction) const;
     static float computeRealMoonPhase(time_t utcEp);
     bool isRealFullMoon() const;
     bool isRealNewMoon() const;
@@ -1156,6 +1218,7 @@ private:
     SantaEventState santa;
     PondState pond;
     FishingState fishing;
+    uint8_t lastFishingCelebrateMode = 2; // Avoid repeating exact same catch celebration venue back-to-back!
     StoneSkipState stoneSkip;
     DuckPrankState duckPrank;
     CuteGhostState cuteGhost;
